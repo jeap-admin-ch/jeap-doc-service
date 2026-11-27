@@ -13,7 +13,7 @@ flowchart LR
   DB[("architecture_* tables")]
   Build["Documentation build"]
 
-  RO["Reaction observer<br/>/api/graphs"]
+  RO["Reaction observer<br/>/api/v2/graphs"]
   AR -->|" model: fetched whole "| Job
   AR -->|" artifacts: only what moved "| Job
   RO -->|" graphs: only what moved "| Job
@@ -274,7 +274,7 @@ reactions name is never visited - and it could draw nothing anyway. That one fai
 environment with an architecture repository and no observer is the ordinary case and is not an error.
 
 **Only the complete environment graph is fetched.** An unchanged environment costs one conditional
-request to `/api/graphs`. The old system, component and message indexes are no longer requested.
+request to `/api/v2/graphs`. The old system, component and message indexes are no longer requested.
 
 ### Retiring the subject imports
 
@@ -286,7 +286,7 @@ generation has no reaction observations to embed. The first successful full impo
 
 ### The complete environment graph
 
-`FULL_REACTIONS` is the only reaction import step. It fetches `/api/graphs` (V1) once per environment.
+`FULL_REACTIONS` is the only reaction import step. It fetches `/api/v2/graphs` (V2) once per environment.
 The API is selected in the observer adapter's code; there is no configuration property for it.
 Only an ETag belonging to that API is sent. It reuses the observer client, authentication, bounded reads and retry policy. It never
 joins the independently fetched subgraphs. The `max-graph-size` limit bounds this complete response.
@@ -325,10 +325,9 @@ the blob. A missing or different format causes an unconditional fetch. Switching
 fetch keeps the previous snapshot, which stays readable regardless of the API used for new imports. A successful switch
 replaces the snapshot and identity scheme; old viewer links need not survive.
 
-When adopting V2, change `FULL_GRAPH_PATH` to `/api/v2/graphs` and `FULL_GRAPH_FORMAT` to `observer-v2`
-together in `ReactionObserverUpstream`. The format selects the matching parser; the domain, persistence and
-browser publication and page projections already support V2. The V2 interface
-index is not needed for the complete-graph import; no interface URL is constructed from its FQN.
+New imports require an observer serving the V2 API. Existing V1 snapshots remain readable until a successful
+V2 replacement arrives; there is no automatic conversion of old IDs. The V2 interface index is not needed
+for the complete-graph import; no interface URL is constructed from its FQN.
 
 See [Reaction graphs](reaction-graphs.md#complete-reaction-graph-data) for the published browser format.
 

@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.reactionobserver;
 
+import ch.admin.bit.jeap.doc.domain.architecture.ObservedReactions.*;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ReactionGraph;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelUnavailableException;
 import ch.admin.bit.jeap.doc.domain.port.GraphFetch;
@@ -50,14 +51,84 @@ class ReactionObserverUpstreamTest {
 
     @Test
     void fullGraphNeverReusesATagFromAnotherApiVersion() {
-        stub("/api/graphs", 200, fullGraphPayload("0"), "\"v1-tag\"");
-        GraphFetch.Stored stored = (GraphFetch.Stored) upstream.fullGraph(ENVIRONMENT, "\"v2-tag\"", "observer-v2");
-        observer.verify(getRequestedFor(urlEqualTo("/api/graphs")).withoutHeader("If-None-Match"));
-        assertThat(stored.graph().sourceFormat()).isEqualTo("observer-v1");
+        stub("/api/v2/graphs", 200, fullGraphPayload("0"), "\"new-tag\"");
+        GraphFetch.Stored stored = (GraphFetch.Stored) upstream.fullGraph(ENVIRONMENT, "\"old-tag\"", "observer-v1");
+        observer.verify(getRequestedFor(urlEqualTo("/api/v2/graphs")).withoutHeader("If-None-Match"));
+        assertThat(stored.graph().sourceFormat()).isEqualTo("observer-v2");
         var content = new ReactionObserverGraphContent(tools.jackson.databind.json.JsonMapper.builder().build());
-        assertThat(content.readFull(stored.graph().data()).identityScheme()).isEqualTo("observer-v1");
-        stub("/api/graphs", 304, "", null);
-        assertThat(upstream.fullGraph(ENVIRONMENT, "\"v2-tag\"", "observer-v2")).isInstanceOf(GraphFetch.Skipped.class);
+        assertThat(content.readFull(stored.graph().data()).identityScheme()).isEqualTo("observer-v2");
+        stub("/api/v2/graphs", 304, "", null);
+        assertThat(upstream.fullGraph(ENVIRONMENT, "\"old-tag\"", "observer-v1")).isInstanceOf(GraphFetch.Skipped.class);
+    }
+
+    @Test
+    void v1PayloadAtV2EndpointIsRejectedButStoredV1RemainsReadable() {
+        String payload = """
+                {"graph":{"nodes":[
+                  {"nodeType":"MESSAGE","id":9007199254740993,"messageType":"OrderCreatedEvent"},
+                  {"nodeType":"REACTION","id":1,"component":"intake","median":0}],
+                 "edges":[{"edgeType":"TRIGGER","sourceId":9007199254740993,"targetReactionId":1}]}}
+                """;
+        stub("/api/v2/graphs", 200, payload, "tag");
+        assertThat(upstream.fullGraph(ENVIRONMENT, "old", "observer-v1"))
+                .isInstanceOf(GraphFetch.Skipped.class);
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        byte[] stored = json.writeValueAsBytes(java.util.Map.of("sourceFormat", "observer-v1",
+                "graph", json.readTree(payload).path("graph")));
+        var previous = new ReactionObserverGraphContent(json).readFull(stored);
+        assertThat(previous.identityScheme()).isEqualTo("observer-v1");
+        assertThat(previous.messages().getFirst().identity()).isEqualTo(new Identity("MESSAGE", "9007199254740993"));
+        assertThat(previous.triggers()).containsExactly(new ObservedTrigger(
+                previous.messages().getFirst().identity(), previous.reactions().getFirst().identity()));
+    }
+
+    @Test
+    void mixedV2ContractRetainsExtensionsAndPropagatesStatusChanges() {
+        String payload = """
+                {"fingerprint":"mixed","futureField":true,"graph":{"nodes":[
+                  {"nodeType":"MESSAGE","id":"I1","interfaceType":"event","fqn":"OrderCreatedEvent/priority","messageType":"OrderCreatedEvent","variant":"priority"},
+                  {"nodeType":"HTTP_OPERATION","id":"I2","interfaceType":"http_request","fqn":"catalog GET /items/{id}?name=a&b#% ü","provider":"catalog","method":"GET","path":"/items/{id}?name=a&b#% ü"},
+                  {"nodeType":"INTERFACE","id":"I3","interfaceType":"scheduled","fqn":"nightly"},
+                  {"nodeType":"FUTURE_INTERFACE","id":"I4","interfaceType":"future","fqn":"future:/?#% & ü","extra":true},
+                  {"nodeType":"REACTION","id":"R1","system":"orders","component":"intake","median":0,"status":"ACTIVE","reactionModelVersion":7,"unidentifiedActionsRatio":0.25,"groupKey":"orders/intake"},
+                  {"nodeType":"REACTION","id":"R0","system":"orders","component":"intake","median":2,"status":"FUTURE_STATUS"}],
+                 "edges":[
+                  {"edgeType":"TRIGGER","sourceId":"I1","targetId":"R1"},
+                  {"edgeType":"ACTION","sourceId":"R1","targetId":"I2"},
+                  {"edgeType":"ACTION","sourceId":"R1","targetId":"I3"},
+                  {"edgeType":"ACTION","sourceId":"R0","targetId":"I4"},
+                  {"edgeType":"PREDECESSOR","sourceId":"R1","targetId":"R0"},
+                  {"edgeType":"FUTURE_EDGE","sourceId":"I3","targetId":"I4"}]}}
+                """;
+        var content = new ReactionObserverGraphContent(tools.jackson.databind.json.JsonMapper.builder().build());
+        stub("/api/v2/graphs", 200, payload, "first");
+        var first = ((GraphFetch.Stored) upstream.fullGraph(ENVIRONMENT, null, null)).graph();
+        var mapped = content.readFull(first.data());
+        assertThat(first.drawableNodes()).isEqualTo(6);
+        assertThat(mapped.interfaces()).hasSize(4);
+        assertThat(mapped.interfaces().get(1)).isEqualTo(new ObservedHttpOperation(
+                new Identity("INTERFACE", "I2"),
+                "http_request", "catalog GET /items/{id}?name=a&b#% ü", "catalog", "GET", "/items/{id}?name=a&b#% ü"));
+        assertThat(mapped.interfaces().get(3)).isEqualTo(new ObservedGenericInterface(
+                new Identity("INTERFACE", "I4"),
+                "FUTURE_INTERFACE", "future", "future:/?#% & ü"));
+        assertThat(mapped.reactions().getFirst().status()).isEqualTo(ReactionStatus.ACTIVE);
+        assertThat(mapped.reactions().getFirst().reactionModelVersion()).isEqualTo(7);
+        assertThat(mapped.reactions().getFirst().unidentifiedActionsRatio()).isEqualByComparingTo("0.25");
+        assertThat(mapped.reactions().getFirst().groupKey()).isEqualTo("orders/intake");
+        assertThat(mapped.reactions().getLast().status()).isEqualTo(ReactionStatus.UNKNOWN);
+        assertThat(mapped.actions()).hasSize(3);
+        assertThat(mapped.triggers()).hasSize(1);
+        assertThat(mapped.predecessors()).singleElement().satisfies(edge -> {
+            assertThat(edge.successor()).isEqualTo(mapped.reactions().getFirst().identity());
+            assertThat(edge.predecessor()).isEqualTo(mapped.reactions().getLast().identity());
+        });
+        stub("/api/v2/graphs", 200, payload.replace("ACTIVE", "SUPERSEDED"), "second");
+        var second = ((GraphFetch.Stored) upstream.fullGraph(ENVIRONMENT, first.etag(), first.sourceFormat())).graph();
+        assertThat(second.etag()).isEqualTo("second");
+        assertThat(content.readFull(second.data()).reactions().getFirst().status()).isEqualTo(ReactionStatus.SUPERSEDED);
+        observer.verify(getRequestedFor(urlEqualTo("/api/v2/graphs")).withHeader("If-None-Match", equalTo("first")));
+        assertThat(observer.getAllServeEvents()).hasSize(2);
     }
 
     @Test
@@ -68,14 +139,14 @@ class ReactionObserverUpstreamTest {
 
     @Test
     void fullGraphPreservesCrossComponentEdgesVariantsAndZeroMedians() {
-        stub("/api/graphs", 200, fullGraphPayload("0"), "\"full-tag\"");
+        stub("/api/v2/graphs", 200, fullGraphPayload("0"), "\"full-tag\"");
         GraphFetch fetched = upstream.fullGraph(ENVIRONMENT, null, null);
         assertThat(fetched).isInstanceOf(GraphFetch.Stored.class);
         ReactionGraph graph = ((GraphFetch.Stored) fetched).graph();
         var mapped = new ReactionObserverGraphContent(tools.jackson.databind.json.JsonMapper.builder().build())
                 .readFull(graph.data());
         assertThat(mapped.messages()).singleElement().satisfies(message -> {
-            assertThat(message.identity().key()).isEqualTo("9007199254740993");
+            assertThat(message.identity().key()).isEqualTo("I9007199254740993");
             assertThat(message.variant()).isEqualTo("priority");
         });
         assertThat(mapped.reactions()).hasSize(2);
@@ -89,9 +160,9 @@ class ReactionObserverUpstreamTest {
             assertThat(action.interfaceId()).isEqualTo(mapped.messages().getFirst().identity());
         });
         assertThat(graph.etag()).isEqualTo("\"full-tag\"");
-        stub("/api/graphs", 304, "");
+        stub("/api/v2/graphs", 304, "");
         assertThat(upstream.fullGraph(ENVIRONMENT, graph.etag(), graph.sourceFormat())).isInstanceOf(GraphFetch.Unchanged.class);
-        observer.verify(getRequestedFor(urlEqualTo("/api/graphs"))
+        observer.verify(getRequestedFor(urlEqualTo("/api/v2/graphs"))
                 .withHeader("If-None-Match", equalTo("\"full-tag\"")));
     }
 
@@ -100,33 +171,33 @@ class ReactionObserverUpstreamTest {
     void fullGraphRetainsTheObserversContextPath(String contextPath) {
         upstream = new ReactionObserverUpstream(
                 TestClients.of(ENVIRONMENT, observer.baseUrl() + contextPath, client -> client.setRetries(0)), properties);
-        stub("/observer/api/graphs", 200, fullGraphPayload("1"), "tag");
+        stub("/observer/api/v2/graphs", 200, fullGraphPayload("1"), "tag");
         assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Stored.class);
-        observer.verify(getRequestedFor(urlEqualTo("/observer/api/graphs")));
+        observer.verify(getRequestedFor(urlEqualTo("/observer/api/v2/graphs")));
     }
 
     @Test
     void invalidFullGraphIsNotOfferedForStorage() {
         for (String median : List.of("null", "-1", "\"unknown\"")) {
-            stub("/api/graphs", 200, fullGraphPayload(median), "tag");
+            stub("/api/v2/graphs", 200, fullGraphPayload(median), "tag");
             assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Skipped.class);
         }
-        stub("/api/graphs", 200, fullGraphPayload("1").replace("targetReactionId\":3", "targetReactionId\":4"), "tag");
+        stub("/api/v2/graphs", 200, fullGraphPayload("1").replace("targetId\":\"R3\"", "targetId\":\"R4\""), "tag");
         assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Skipped.class);
-        stub("/api/graphs", 200, "{\"graph\":{}}", "tag");
+        stub("/api/v2/graphs", 200, "{\"graph\":{}}", "tag");
         assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Skipped.class);
     }
 
     @Test
     void distinctTriggersOfOneReactionAreNotOfferedForStorage() {
-        stub("/api/graphs", 200, """
+        stub("/api/v2/graphs", 200, """
                 {"graph":{"nodes":[
-                  {"nodeType":"MESSAGE","id":1,"messageType":"A"},
-                  {"nodeType":"MESSAGE","id":2,"messageType":"B"},
-                  {"nodeType":"REACTION","id":3,"component":"service","median":1}],
+                  {"nodeType":"MESSAGE","id":"I1","interfaceType":"event","fqn":"A","messageType":"A"},
+                  {"nodeType":"MESSAGE","id":"I2","interfaceType":"event","fqn":"B","messageType":"B"},
+                  {"nodeType":"REACTION","id":"R3","component":"service","median":1}],
                  "edges":[
-                  {"edgeType":"TRIGGER","sourceId":1,"targetReactionId":3},
-                  {"edgeType":"TRIGGER","sourceId":2,"targetReactionId":3}]}}
+                  {"edgeType":"TRIGGER","sourceId":"I1","targetId":"R3"},
+                  {"edgeType":"TRIGGER","sourceId":"I2","targetId":"R3"}]}}
                 """, "new-tag");
         assertThat(upstream.fullGraph(ENVIRONMENT, "old-tag", "observer-v1"))
                 .isEqualTo(GraphFetch.skipped("A reaction cannot have multiple triggers"));
@@ -134,25 +205,25 @@ class ReactionObserverUpstreamTest {
 
     @Test
     void unsuccessfulResponsesAreNeverOfferedForStorage() {
-        stub("/api/graphs", 200, fullGraphPayload("1"), null);
+        stub("/api/v2/graphs", 200, fullGraphPayload("1"), null);
         assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Skipped.class);
-        stub("/api/graphs", 200, "not json", "tag");
+        stub("/api/v2/graphs", 200, "not json", "tag");
         assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Skipped.class);
-        stub("/api/graphs", 200, "{}", "tag");
+        stub("/api/v2/graphs", 200, "{}", "tag");
         assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Skipped.class);
-        observer.stubFor(get(urlEqualTo("/api/graphs")).willReturn(aResponse().withStatus(302)
+        observer.stubFor(get(urlEqualTo("/api/v2/graphs")).willReturn(aResponse().withStatus(302)
                 .withHeader("Location", "/elsewhere")));
         assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Skipped.class);
         observer.verify(0, getRequestedFor(urlEqualTo("/elsewhere")));
         properties.setMaxGraphSize(DataSize.ofBytes(10));
-        stub("/api/graphs", 200, fullGraphPayload("1"), "tag");
+        stub("/api/v2/graphs", 200, fullGraphPayload("1"), "tag");
         assertThat(upstream.fullGraph(ENVIRONMENT, null, null)).isInstanceOf(GraphFetch.Skipped.class);
     }
 
     @Test
     void failedRequestsNameTheEnvironmentAndStatus() {
         for (int status : List.of(401, 403, 404, 500)) {
-            stub("/api/graphs", status, "", null);
+            stub("/api/v2/graphs", status, "", null);
             assertThatThrownBy(() -> upstream.fullGraph(ENVIRONMENT, null, null))
                     .isInstanceOf(ArchitectureModelUnavailableException.class)
                     .hasMessageContaining(ENVIRONMENT).hasMessageContaining(Integer.toString(status));
@@ -162,11 +233,11 @@ class ReactionObserverUpstreamTest {
     private static String fullGraphPayload(String median) {
         return """
                 {"fingerprint":"full","graph":{"nodes":[
-                  {"nodeType":"MESSAGE","id":9007199254740993,"messageType":"OrderCreatedEvent","variant":"priority"},
-                  {"nodeType":"REACTION","id":2,"component":"orders","median":%s},
-                  {"nodeType":"REACTION","id":3,"component":"shipping","median":12}],
-                 "edges":[{"edgeType":"ACTION","sourceReactionId":2,"targetId":9007199254740993},
-                          {"edgeType":"TRIGGER","sourceId":9007199254740993,"targetReactionId":3}]}}
+                  {"nodeType":"MESSAGE","id":"I9007199254740993","interfaceType":"event","fqn":"OrderCreatedEvent/priority","messageType":"OrderCreatedEvent","variant":"priority"},
+                  {"nodeType":"REACTION","id":"R2","component":"orders","median":%s},
+                  {"nodeType":"REACTION","id":"R3","component":"shipping","median":12}],
+                 "edges":[{"edgeType":"ACTION","sourceId":"R2","targetId":"I9007199254740993"},
+                          {"edgeType":"TRIGGER","sourceId":"I9007199254740993","targetId":"R3"}]}}
                 """.formatted(median);
     }
 

@@ -655,5 +655,5 @@ sets any of these itself wins**; they are defaults, not decisions.
 - [Uploads](uploads.md)
 - [Security](security.md)
 
-The reaction graph size limit applies to the complete `/api/graphs` response. Size it for the whole
+The reaction graph size limit applies to the complete `/api/v2/graphs` response. Size it for the whole
 environment; an oversized replacement leaves the last valid snapshot available.

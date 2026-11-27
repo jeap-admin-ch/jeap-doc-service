@@ -926,8 +926,8 @@ The full snapshot supports both APIs with the same domain and browser format. V2
 SUPERSEDED reactions, and never traverse PREDECESSOR as execution flow. V2 ownership is authoritative.
 The local stored envelope carries `sourceFormat`; the stored `sourceFormat` (in the `source_format` column) carries that format
 beside the ETag too. Never send a V1 tag to V2 or vice versa. Stored full snapshots require a format envelope; missing format metadata never authorizes reuse of an ETag.
-The API is fixed in `ReactionObserverUpstream`: change `FULL_GRAPH_PATH` and `FULL_GRAPH_FORMAT` together
-when adopting V2. This must not change how an already stored snapshot is read.
+New imports use `/api/v2/graphs` and `observer-v2` in `ReactionObserverUpstream`.
+Existing V1 snapshots stay readable until a successful V2 replacement; never reuse their ETags for V2.
 
 
 ## Reaction viewer

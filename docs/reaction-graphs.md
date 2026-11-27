@@ -57,7 +57,7 @@ imports keep the stored graph, and failed builds keep the last successful public
 Disabling an observer makes subsequent publications unavailable rather than republishing its old data.
 
 The file follows the site's existing access policy, cache revalidation and retention. The browser needs no
-observer access. There is no historical graph lookup or browser snapshot cache. A future V2 migration may
+observer access. There is no historical graph lookup or browser snapshot cache. The switch to V2 may
 invalidate links referencing V1 node identities. Further exploration actions are separate work.
 
 

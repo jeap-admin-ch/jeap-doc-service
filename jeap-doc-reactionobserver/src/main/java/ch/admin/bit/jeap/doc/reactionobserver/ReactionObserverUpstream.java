@@ -16,9 +16,9 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 class ReactionObserverUpstream implements ReactionGraphUpstream {
     private static final String GRAPH = "graph";
-    // Switch path and format together when adopting V2. Stored snapshots keep their own format.
-    private static final String FULL_GRAPH_PATH = "/api/graphs";
-    private static final String FULL_GRAPH_FORMAT = "observer-v1";
+    // Path and format describe new imports; stored snapshots keep their own format.
+    private static final String FULL_GRAPH_PATH = "/api/v2/graphs";
+    private static final String FULL_GRAPH_FORMAT = "observer-v2";
     private final ReactionObserverClients clients;
     private final ReactionObserverProperties properties;
 
