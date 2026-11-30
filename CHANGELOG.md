@@ -7,9 +7,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [4.21.0] - 2026-11-27
 
+### Added
+
+- Download the displayed reaction graph as a standalone PNG, including offscreen contents, existing layout,
+  pins and a legend in the light palette. Export resolution adapts to image limits.
+
 ### Changed
+
 - Import complete reaction graphs from the Observer V2 API, including HTTP operations, generic interfaces
   and reaction metadata. Existing V1 snapshots remain readable until replaced; their ETags are not reused.
+- REST nodes omit the provider name when a directly connected visible reaction group supplies it and
+  no other visible provider exposes the same method and path.
+- Reaction viewer controls stay right-aligned when the toolbar wraps.
 
 ## [4.20.0] - 2026-11-26
 
