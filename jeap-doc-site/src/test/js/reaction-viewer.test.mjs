@@ -842,3 +842,29 @@ test('connected hiding from a group includes its visible and collapsed members w
     assert.ok(result.visible.has(mid('A')));
     assert.ok(!result.hidden.has(rid('old')));
 });
+
+test('HTTP labels omit a provider only when the visible connected group supplies an unambiguous name', () => {
+    const data = payload();
+    const http = (id, provider) => ({identity: key(id), nodeType: 'HTTP_OPERATION',
+        interfaceDetails: {http: {provider, method: 'GET', path: '/items'}}});
+    data.graph.nodes.push(http('http', 'c'), http('other-http', 'other-provider'));
+    data.graph.edges = data.graph.edges.filter(edge => edge.edgeType !== 'TRIGGER'
+        || !['r1', 'r2'].includes(edge.target.key));
+    data.graph.edges.push(edge('http', 'r1', 'TRIGGER'), edge('other-http', 'r2', 'TRIGGER'));
+    const graph = readGraph(data, 'site', 'dev');
+    const initial = entryView(graph, entry);
+    const httpId = identity(key('http')), otherId = identity(key('other-http'));
+    const label = state => project(graph, state).elements.find(element => element.data.id === httpId).data;
+    assert.equal(label(initial).displayLabel, 'c\nGET /items');
+    const visible = new Set(initial.visible);
+    visible.delete(otherId);
+    const partial = {...initial, visible};
+    assert.equal(label(partial).displayLabel, 'GET /items');
+    assert.equal(label(expandGroups(graph, partial)).displayLabel, 'GET /items');
+    assert.equal(label(partial).label, 'c\nGET /items');
+    assert.equal(label({...partial, edges: new Set()}).displayLabel, 'c\nGET /items');
+    const hidden = new Set(partial.hidden);
+    hidden.add(graph.groupOf.get(identity(key('r1', 'REACTION'))));
+    assert.equal(label({...partial, hidden}).displayLabel, 'c\nGET /items');
+    assert.equal(label(initial).displayLabel, 'c\nGET /items');
+});

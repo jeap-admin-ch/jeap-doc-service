@@ -245,6 +245,36 @@ export function missingGroupActions(graph, state, groupId) {
     return edges;
 }
 
+// Only the displayed projection can supply the provider name omitted from an HTTP label.
+function shortenHttpLabels(graph, elements) {
+    const nodes = new Map(elements.filter(element => !element.data.source).map(({data}) => [data.id, data]));
+    const providers = new Map();
+    const httpNodes = [...nodes.values()].filter(node => node.kind === 'http' && graph.nodes.get(node.id).interfaceDetails?.http);
+    for (const node of httpNodes) {
+        const http = graph.nodes.get(node.id).interfaceDetails.http;
+        const endpoint = JSON.stringify([http.method, http.path]);
+        if (!providers.has(endpoint)) providers.set(endpoint, new Set());
+        providers.get(endpoint).add(http.provider);
+    }
+    const adjacentComponents = new Map();
+    for (const {data} of elements.filter(element => element.data.source)) {
+        for (const [id, neighbour] of [[data.source, data.target], [data.target, data.source]]) {
+            const node = nodes.get(neighbour);
+            const group = node?.kind === 'group' ? node : nodes.get(node?.parent);
+            if (!group) continue;
+            if (!adjacentComponents.has(id)) adjacentComponents.set(id, new Set());
+            adjacentComponents.get(id).add(group.component);
+        }
+    }
+    for (const node of httpNodes) {
+        const http = graph.nodes.get(node.id).interfaceDetails.http;
+        if (http.provider && adjacentComponents.get(node.id)?.has(http.provider)
+            && providers.get(JSON.stringify([http.method, http.path])).size === 1) {
+            node.displayLabel = `${http.method} ${http.path}`;
+        }
+    }
+}
+
 export function project(graph, state) {
     const elements = [], bundles = new Map();
     const foreign = system => Boolean(state.system && system && fold(system) !== fold(state.system));
@@ -303,6 +333,7 @@ export function project(graph, state) {
             : `Sum of individual medians – approximation: ${sum}\n` + [...bundle.contributions].map(([key, value]) => `${graph.nodes.get(key).identity.key}: ${value}`).join('\n');
         elements.push({data: {id: 'edge:' + id, source: bundle.source, target: bundle.target, width: widthOf(sum), bundled: values.length > 1, tooltip}});
     }
+    shortenHttpLabels(graph, elements);
     // Boundary markers expand only the missing direct connections in their arrow direction.
     for (const id of state.visible) {
         for (const direction of ['incoming', 'outgoing']) {

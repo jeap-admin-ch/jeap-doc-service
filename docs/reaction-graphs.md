@@ -193,6 +193,9 @@ Clicking adds no detail text below the diagram.
 
 Diagram labels follow the original view: message names omit `Event` or `Command`, component names omit
 `-service` or `-scs`, variants appear in brackets and reactions show their daily median as `12`.
+HTTP labels omit the provider when a directly connected visible reaction group names the same component
+and the visible selection has no matching method/path from another provider. Hiding that connection or
+showing a competing provider restores the name. This also applies to PNG exports.
 Reaction IDs remain in the JSON source; the tooltip identifies the value as `Median per day`. Group titles sit inside
 the frame above the reactions. The legend uses SVG symbols
 with the same shapes and colour definitions as the canvas, including in dark mode.
