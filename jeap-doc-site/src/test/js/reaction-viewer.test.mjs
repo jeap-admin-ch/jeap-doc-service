@@ -3,6 +3,7 @@ import {orderGroupChildren} from '../../main/resources/site/src/components/React
 import assert from 'node:assert/strict';
 import remarkReactionView from '../../main/resources/site/plugins/remark-reaction-view/index.js';
 import {overviewFrame, overviewPoint, overviewSize} from '../../main/resources/site/src/components/ReactionViewer/overview.mjs';
+import {pngFilename} from '../../main/resources/site/src/components/ReactionViewer/pngExport.mjs';
 import {viewSource} from '../../main/resources/site/src/components/ReactionViewer/source.mjs';
 import {componentHref, interfaceDestination, documentationDestinations} from '../../main/resources/site/src/components/ReactionViewer/navigation.mjs';
 import {readGraph, entryView, expandGroups, setGroupExpanded, project, widthOf, identity, labelOf, focusedReactionCount, visibleReactionRows} from '../../main/resources/site/src/components/ReactionViewer/model.mjs';
@@ -16,6 +17,11 @@ function payload() {
         edges: [edge('A','r1','TRIGGER'), edge('A','r2','TRIGGER'), edge('r1','B','ACTION'), edge('r2','B','ACTION'), edge('A','foreign','TRIGGER'), edge('A','old','TRIGGER')]}};
 }
 const entry = {kind: 'SYSTEM', system: 's'};
+test('PNG download filenames use a safe entry slug and the local calendar date', () => {
+    const date = new Date(2026, 0, 5);
+    assert.equal(pngFilename('  Hôtel / GET? [v2]  ', date), 'reaction-chain-hotel-get-v2-2026-01-05.png');
+    assert.equal(pngFilename('///', date), 'reaction-chain-graph-2026-01-05.png');
+});
 test('each reaction fence owns only its adjacent fallback table, including nested and tableless entries', () => {
     const fence = {type: 'code', lang: 'reaction-view', value: 'kind=SYSTEM&system=s'};
     const table = {type: 'table', children: []};

@@ -16,7 +16,7 @@ export function viewSource(elements, entry, site, environment, graph) {
         throw new Error('Unknown source reference');
     };
     const exported = elements.map(({data}) => {
-        const {id, parent, source, target, anchor, restore, explore, ...details} = data;
+        const {id, parent, source, target, anchor, restore, explore, bundled, ...details} = data;
         return {data: {id: reference(id), ...details,
             ...(parent ? {parent: reference(parent)} : {}),
             ...(source ? {source: reference(source), target: reference(target)} : {}),

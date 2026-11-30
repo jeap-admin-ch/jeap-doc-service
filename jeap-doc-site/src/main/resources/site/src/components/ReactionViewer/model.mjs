@@ -301,7 +301,7 @@ export function project(graph, state) {
         if (!Number.isFinite(sum)) throw new Error('Invalid frequency sum');
         const tooltip = values.length === 1 ? `Median per day: ${sum}`
             : `Sum of individual medians – approximation: ${sum}\n` + [...bundle.contributions].map(([key, value]) => `${graph.nodes.get(key).identity.key}: ${value}`).join('\n');
-        elements.push({data: {id: 'edge:' + id, source: bundle.source, target: bundle.target, width: widthOf(sum), tooltip}});
+        elements.push({data: {id: 'edge:' + id, source: bundle.source, target: bundle.target, width: widthOf(sum), bundled: values.length > 1, tooltip}});
     }
     // Boundary markers expand only the missing direct connections in their arrow direction.
     for (const id of state.visible) {

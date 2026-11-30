@@ -19,6 +19,7 @@ import NodeMenu from './NodeMenu';
 import Tooltip from './Tooltip';
 import Minimap from './Minimap';
 import SourceView from './SourceView';
+import PngDownload from './PngDownload';
 import ReactionTable from './ReactionTable';
 import ExplorerControls from '../ReactionExplorer/Controls';
 import SearchPicker from './SearchPicker';
@@ -69,6 +70,7 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const url = baseUrl + routePrefixOf(environment).replace(/^\//, '') + (environment.main ? '' : '/') + 'reaction-graph.json';
     const [snapshot, setSnapshot] = useState(null), [failed, setFailed] = useState(false);
     const [notice, setNotice] = useState('');
+    const [pngError, setPngError] = useState('');
     const [addressError, setAddressError] = useState('');
     const [sharedLink, setSharedLink] = useState('');
     const [sharing, setSharing] = useState(false);
@@ -90,7 +92,7 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const [menu, setMenu] = useState(null), [dialog, setDialog] = useState(null);
     useEffect(() => { setEditedView(null); setDialog(null); setMenu(null); setHover(null); setNotice('');
         setMinimapOpen(false); setSourceOpen(false); setTableReady(false); setSharedLink('');
-        setAddressError(''); addressPath.current = pathname;
+        setAddressError(''); setPngError(''); addressPath.current = pathname;
         setSharing(false); setCopyFeedback(null); shareRequest.current++;
         return () => { shareRequest.current++; addressUpdates.cancel(addressOwner); }; }, [entry, url, sharedHash, addressUpdates]);
     const container = useRef(null), panel = useRef(null), controls = useRef(null);
@@ -364,22 +366,26 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const count = view.reactionCount;
     const direct = ['MESSAGE', 'INTERFACE'].includes(currentEntry.kind) && !view.state.explored;
     const summary = `${count} ${direct ? 'directly connected ' : ''}${count === 1 ? 'reaction' : 'reactions'}`;
-    const feedback = notice || addressError || copyFeedback?.message;
-    const feedbackStyle = notice ? styles.errorFeedback : addressError ? styles.warningFeedback : '';
-    const dismissFeedback = () => { setAddressError(''); setNotice(''); setCopyFeedback(null); };
+    const feedback = pngError || notice || addressError || copyFeedback?.message;
+    const feedbackStyle = pngError || notice ? styles.errorFeedback : addressError ? styles.warningFeedback : '';
+    const dismissFeedback = () => { setPngError(''); setAddressError(''); setNotice(''); setCopyFeedback(null); };
     const closeDialog = () => { setDialog(null); container.current?.focus({preventScroll: true}); };
     return <>{entrySearch}<section ref={panel} className={styles.viewer} aria-label="Reaction chains"
         data-reaction-state={tableReady ? 'ready' : activatedView === viewKey ? 'rendering' : 'idle'}>
         <div className={styles.toolbar}>
             <div><strong>{focus}</strong><span className={styles.caption}>{summary}</span></div>
-            <div className={styles.actions} role="group" aria-label="Graph view">
+            <div className={`${styles.actions} ${styles.graphActions}`} role="group" aria-label="Graph view">
                 <SearchPicker compact label="Search this graph" placeholder="Search this graph…" candidates={localCandidates}
                     disabled={sourceOpen || !renderer} onSelect={candidate => controls.current?.locate(candidate.members)}/>
                 {historyControls}
-                <span className={styles.actionGroup} role="group" aria-label="Share and source">
+                <span className={styles.actionGroup} role="group" aria-label="Share, export and source">
                     <button type="button" disabled={sharing} aria-busy={sharing} onClick={share} aria-label="Share link" title="Share link">
                         <ActionIcon path="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/>
                     </button>
+                    <PngDownload renderer={renderer} entry={focus} disabled={sourceOpen || !view.elements.length}
+                        onFailure={setPngError}>
+                        <ActionIcon path="M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4"/>
+                    </PngDownload>
                     <button ref={sourceToggle} type="button" aria-expanded={sourceOpen} aria-controls={sourceId}
                         aria-label={sourceOpen ? 'Hide source' : 'Show source'} title={sourceOpen ? 'Hide source' : 'Show source'}
                         onClick={() => { setSourceOpen(open => !open); setMenu(null); setHover(null); }}><SourceIcon/></button>

@@ -18,6 +18,9 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -757,11 +760,28 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
                 .setName("Open path view"))).hasCount(0);
         var buttons = viewer.getByRole(AriaRole.GROUP, new Locator.GetByRoleOptions()
                 .setName("Graph view").setExact(true)).locator("button:not([aria-label=\"Open path view\"])");
-        assertThat(buttons).hasCount(9);
+        assertThat(buttons).hasCount(10);
         Assertions.assertThat(buttons.evaluateAll("buttons => buttons.map(button => button.getAttribute('aria-label'))"))
-                .isEqualTo(List.of("Back", "Reset view", "Share link", "Show source", "Zoom out", "Zoom in", "Fit all", "Show minimap", "Fullscreen"));
+                .isEqualTo(List.of("Back", "Reset view", "Share link", "Download PNG", "Show source", "Zoom out", "Zoom in", "Fit all", "Show minimap", "Fullscreen"));
         var toolbar = viewer.getByRole(AriaRole.GROUP, new Locator.GetByRoleOptions().setName("Graph view").setExact(true));
         assertThat(toolbar.locator(":scope > [role='group']")).hasCount(3);
+        assertThat(toolbar.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download PNG"))).isEnabled();
+        var desktop = page.viewportSize();
+        page.setViewportSize(480, desktop.height);
+        Assertions.assertThat(toolbar.evaluate("""
+                el => {
+                    const parent = el.parentElement;
+                    const toolbar = el.getBoundingClientRect();
+                    const expectedRight = parent.getBoundingClientRect().right
+                        - parseFloat(getComputedStyle(parent).paddingRight);
+                    const search = el.querySelector('input').getBoundingClientRect();
+                    const fullscreen = el.querySelector('button[aria-label="Fullscreen"]').getBoundingClientRect();
+                    return fullscreen.top > search.top && Math.abs(toolbar.right - expectedRight) < 1
+                        && Math.abs(fullscreen.right - toolbar.right) < 1;
+                }
+                """)).isEqualTo(true);
+        page.setViewportSize(desktop.width, desktop.height);
+
         for (var button : buttons.all()) {
             assertThat(button).hasText("");
             assertThat(button.locator("svg")).hasCount(1);
@@ -1353,6 +1373,132 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     }
 
     @Test
+    void pngDownloadContainsTheOffscreenPartialGraphAndLegendWithoutChangingTheViewer() throws IOException {
+        open("/" + MESSAGE_REACTIONS_ROUTE + "/");
+        showExpandedReactionViewer(0);
+        var viewer = page.locator("section[aria-label='Reaction chains']").first();
+        String group = groupOfReaction(viewer, "4243");
+        openReactionMenu(viewer, "4243");
+        menuAction(viewer, "Pin");
+        awaitPinned("4243");
+        openGroupMenu(viewer, group);
+        menuAction(viewer, "Collapse group");
+        awaitGroupMembers(group, 1);
+        var canvas = viewer.locator("div[aria-label^='Reaction graph.']");
+        var downloadButton = viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download PNG"));
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Show source")).click();
+        assertThat(downloadButton).isDisabled();
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Hide source")).click();
+
+        canvas.evaluate("el => { const cy = el._cyreg.cy; cy.stop(); cy.zoom(2); cy.pan({x: -10000, y: 0}); }");
+        Assertions.assertThat(canvas.evaluate("el => el._cyreg.cy.elements().renderedBoundingBox().x2 < 0")).isEqualTo(true);
+        String projection = semanticProjection(viewer);
+        Object presentation = presentationOf(viewer);
+        var download = page.waitForDownload(downloadButton::click);
+        Assertions.assertThat(download.suggestedFilename())
+                .matches("reaction-chain-orderspaymentacceptedevent(?:-[a-z0-9-]+)?-[0-9]{4}-[0-9]{2}-[0-9]{2}\\.png");
+        BufferedImage png = ImageIO.read(download.path().toFile());
+        Assertions.assertThat(png).isNotNull();
+        Assertions.assertThat(png.getRGB(0, 0)).isEqualTo(0xffffffff);
+        Assertions.assertThat(png.getRGB(png.getWidth() - 1, png.getHeight() - 1)).isEqualTo(0xffffffff);
+
+        int legendTop = pngLegendTop(png);
+        Assertions.assertThat(png.getHeight()).isGreaterThan(400);
+        assertPngColor(png, 0xe6f4fc, 0, legendTop); // Message
+        assertPngColor(png, 0xfff3d6, 0, legendTop); // Reaction
+        assertPngColor(png, 0xdce7f3, 0, legendTop); // Hidden-content marker
+        assertPngColor(png, 0xc43d4f, 0, legendTop); // Pin in the graph
+        assertPngColor(png, 0x6b7280, 0, legendTop); // Flow arrows
+        assertPngColor(png, 0x172b4d, 0, legendTop); // Graph labels
+        assertPngColor(png, 0x606770, legendTop, png.getHeight()); // Legend text
+        assertPngColor(png, 0xe6f4fc, legendTop, png.getHeight()); // Message symbol
+        assertPngColor(png, 0xf0edfc, legendTop, png.getHeight()); // REST symbol
+        assertPngColor(png, 0xdce7f3, legendTop, png.getHeight()); // Hidden-content symbol
+        assertPngColor(png, 0xc43d4f, legendTop, png.getHeight()); // Pin symbol
+
+        Assertions.assertThat(semanticProjection(viewer)).isEqualTo(projection);
+        Assertions.assertThat(presentationOf(viewer)).isEqualTo(presentation);
+        assertThat(page.locator("html")).hasAttribute("data-theme", "dark");
+        assertThat(viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Back").setExact(true))).isEnabled();
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    @Test
+    void pngDownloadIncludesVisibleV2InterfacesAndRevealedSupersededReactions() throws IOException {
+        page.emulateMedia(new Page.EmulateMediaOptions().setColorScheme(ColorScheme.LIGHT));
+        installVisibilityFixture(false, true);
+        open("/" + SYSTEM_REACTIONS_ROUTE + "/");
+        showExpandedReactionViewer(0);
+        var viewer = page.locator("section[aria-label='Reaction chains']");
+        var downloadButton = viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download PNG"));
+        awaitGraphKeys(List.of("B", "C"), true);
+        awaitGraphKeys(List.of("old"), false);
+        viewer.locator("summary").filter(new Locator.FilterOptions().setHasText("superseded reactions hidden")).click();
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Show shipping-dispatch: old")).click();
+        awaitGraphKeys(List.of("old"), true);
+        openReactionMenu(viewer, "old");
+        menuAction(viewer, "Pin");
+        awaitPinned("old");
+        Assertions.assertThat(viewer.locator("div[aria-label^='Reaction graph.']").evaluate("""
+                el => {
+                    const cy = el._cyreg.cy;
+                    return cy.edges().every(edge => !edge.source().is('[kind="reaction"]') || !edge.target().is('[kind="reaction"]'));
+                }
+                """)).isEqualTo(true);
+
+        var download = page.waitForDownload(downloadButton::click);
+        BufferedImage png = ImageIO.read(download.path().toFile());
+        int graphBottom = pngLegendTop(png);
+        assertPngColor(png, 0xf0edfc, 0, graphBottom); // HTTP operation
+        assertPngColor(png, 0xedf3fa, 0, graphBottom); // Generic interface
+        assertPngColor(png, 0xc43d4f, 0, graphBottom); // Pin on the revealed reaction
+        assertPngColor(png, 0xedf3fa, graphBottom, png.getHeight()); // Generic interface symbol
+        assertThat(page.locator("html")).hasAttribute("data-theme", "light");
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    @Test
+    void pngDownloadLimitsLargeImagesAndReportsAnUnreadableExport() throws IOException {
+        open("/" + MESSAGE_REACTIONS_ROUTE + "/");
+        showReactionViewer(0);
+        var viewer = page.locator("section[aria-label='Reaction chains']").first();
+        var canvas = viewer.locator("div[aria-label^='Reaction graph.']");
+        String move = "(el, x) => el._cyreg.cy.nodes('[kind=\"message\"]').first().position('x', x)";
+        var downloadButton = viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download PNG"));
+        canvas.evaluate(move, 6000);
+        var download = page.waitForDownload(downloadButton::click);
+        BufferedImage png = ImageIO.read(download.path().toFile());
+        Assertions.assertThat(png.getWidth()).isBetween(7800, 8192);
+        Assertions.assertThat((long) png.getWidth() * png.getHeight()).isLessThanOrEqualTo(16L * 1024 * 1024);
+
+        canvas.evaluate(move, 100000);
+        var downloads = new AtomicInteger();
+        page.onDownload(ignored -> downloads.incrementAndGet());
+        downloadButton.click();
+        assertThat(viewer.getByRole(AriaRole.STATUS).filter(new Locator.FilterOptions()
+                .setHasText("PNG konnte nicht erstellt werden"))).isVisible();
+        assertThat(downloadButton).isEnabled();
+        Assertions.assertThat(downloads.get()).isZero();
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    private static int pngLegendTop(BufferedImage png) {
+        for (int y = 0; y < png.getHeight(); y++) {
+            if (png.getRGB(0, y) == 0xffebedf0) return y;
+        }
+        throw new AssertionError("Missing legend divider in the PNG");
+    }
+
+    private static void assertPngColor(BufferedImage png, int color, int top, int bottom) {
+        for (int y = top; y < bottom; y++) {
+            for (int x = 0; x < png.getWidth(); x++) {
+                if (png.getRGB(x, y) == (0xff000000 | color)) return;
+            }
+        }
+        Assertions.fail("Missing PNG colour #%06x between rows %d and %d", color, top, bottom);
+    }
+
+    @Test
     void minimap_tracksViewportAndSupportsClickDragKeyboardAndGroupChanges() {
         open("/" + MESSAGE_REACTIONS_ROUTE + "/");
         var viewers = page.locator("section[aria-label='Reaction chains']");
@@ -1925,6 +2071,10 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     }
 
     private void installVisibilityFixture(boolean cycle) {
+        installVisibilityFixture(cycle, false);
+    }
+
+    private void installVisibilityFixture(boolean cycle, boolean mixedInterfaces) {
         page.route("**/reaction-graph.json", route -> {
             var response = route.fetch();
             var mapper = JsonMapper.builder().build();
@@ -1935,8 +2085,17 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
             for (String name : List.of("A", "B", "C", "D", "E")) {
                 var node = nodes.addObject();
                 node.putObject("identity").put("nodeType", "INTERFACE").put("key", name);
-                node.put("nodeType", "MESSAGE");
-                node.putObject("interfaceDetails").putObject("message").put("messageType", name).put("variant", "");
+                var details = node.putObject("interfaceDetails");
+                if (mixedInterfaces && name.equals("B")) {
+                    node.put("nodeType", "HTTP_OPERATION");
+                    details.putObject("http").put("provider", "orders-api").put("method", "GET").put("path", "/orders");
+                } else if (mixedInterfaces && name.equals("C")) {
+                    node.put("nodeType", "OTHER");
+                    details.put("interfaceType", "FILE").put("fqn", "orders.csv");
+                } else {
+                    node.put("nodeType", "MESSAGE");
+                    details.putObject("message").put("messageType", name).put("variant", "");
+                }
             }
             for (String name : List.of("r1", "r2", "r3", "r4", "old")) {
                 var node = nodes.addObject();
@@ -2587,6 +2746,7 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         assertThat(table).isVisible();
         assertThat(table.locator("tbody tr")).hasCount(0);
         assertThat(page.locator(".jeapReactionTableFallback")).isHidden();
+        assertThat(viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download PNG"))).isDisabled();
         assertThat(viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Back").setExact(true))).isDisabled();
         viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Reset view").setExact(true)).click();
         awaitGraphKeys(List.of("A", "B", "C", "D", "E"), true);

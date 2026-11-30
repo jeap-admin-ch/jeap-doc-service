@@ -374,6 +374,25 @@ pins, semantic history and the Reset baseline stay unchanged: local search is a 
 The usual automatic URL update retains the new viewport. Opening a new entry view remains the job of the
 Explorer's global **Find an entry** tab.
 
+## Downloading the graph as PNG
+
+**Download PNG**, in the graph toolbar, saves the current graph selection in its existing layout, including nodes beyond the
+viewport. The image includes groups, labels, arrows, pins and the markers that indicate hidden content.
+Visible HTTP operations, generic interfaces and explicitly revealed superseded reactions are included.
+Hidden nodes, predecessor relationships, tooltips and viewer controls stay outside the image.
+
+The standalone PNG uses the light palette on white and the same legend as the viewer, with an additional explanation of line widths.
+The legend identifies bundled lines as an approximation based on the sum of individual medians. The
+download is named `reaction-chain-<entry>-<YYYY-MM-DD>.png`, using a normalized entry label and the
+reader's local date. Export leaves the viewer's theme, viewport and history intact.
+
+The browser renders at up to twice the graph's layout resolution. The complete image, including the
+legend and margins, is limited to 8,192 pixels per side and 16,777,216 pixels overall. Each full-sized RGBA buffer can
+use up to 64 MiB, and rendering and composing the PNG can temporarily require several buffers. For
+large graphs, the export reduces resolution to fit both limits. If the label font size would fall below 12 pixels
+or PNG creation fails, the viewer displays `PNG konnte nicht erstellt werden`. The action is disabled
+for an empty graph.
+
 ## Standalone Reaction Graph Explorer
 
 The graph icon to the right of the header search shows **Reaction Graph Explorer** on hover or keyboard focus. The mobile menu keeps

@@ -1,5 +1,5 @@
 import React from 'react';
-import {nodeAppearance, foreignAppearance, pinBadgeImage} from './appearance.mjs';
+import {nodeAppearance, foreignAppearance, lightArrowColor, pinBadgeImage} from './appearance.mjs';
 import styles from './styles.module.css';
 
 function Symbol({kind, appearance}) {
@@ -21,11 +21,11 @@ function Symbol({kind, appearance}) {
     </svg>;
 }
 
-export default function Legend({dark, elements}) {
+export default function Legend({dark, elements, exported = false}) {
     const appearance = nodeAppearance(dark);
     const kinds = new Set(elements.map(element => element.data.kind));
     kinds.add('http');
-    return <div className={styles.legend} aria-label="Legend">
+    return <div className={exported ? `${styles.legend} ${styles.exportLegend}` : styles.legend} aria-label="Legend">
         {Object.entries({message: 'Message', http: 'REST', interface: 'Interface', reaction: 'Reaction',
             group: 'Group', marker: 'Hidden reactions'}).filter(([kind]) => kinds.has(kind)).map(([kind, label]) =>
             <span key={kind}><Symbol kind={kind} appearance={appearance[kind]}/>{label}</span>)}
@@ -33,5 +33,16 @@ export default function Legend({dark, elements}) {
             <span><img src={pinBadgeImage} width="24" height="24" alt="" aria-hidden="true"/>Pinned</span>}
         {elements.some(element => element.data.foreign) &&
             <span><Symbol kind="message" appearance={{...appearance.message, ...foreignAppearance}}/>Other system</span>}
+        {exported &&
+            <span className={styles.legendNote}>
+                <svg viewBox="0 0 36 24" width="36" height="24" aria-hidden="true" focusable="false">
+                    <path d="M4 7h28" stroke={lightArrowColor}/>
+                    <path d="M4 17h28" stroke={lightArrowColor} strokeWidth="5"/>
+                </svg>
+                {elements.some(element => element.data.bundled)
+                    ? 'Line width: daily median; bundles sum medians (approximation)'
+                    : 'Line width: wider arrows represent higher daily medians'}
+            </span>
+        }
     </div>;
 }

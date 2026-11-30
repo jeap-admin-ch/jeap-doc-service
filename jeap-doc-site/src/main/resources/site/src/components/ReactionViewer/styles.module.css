@@ -6,6 +6,7 @@
 .reactionTable { margin: 1rem 0; overflow-x: auto; }
 :global(.jeapReactionView):has(.reactionTable) > :global(.jeapReactionTableFallback) { display: none; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; column-gap: 18px; row-gap: 10px; }
+.graphActions { margin-inline-start: auto; justify-content: flex-end; }
 .actionGroup { display: inline-flex; align-items: center; gap: 6px; }
 .actionGroup + .actionGroup { padding-left: 18px; border-left: 1px solid var(--ifm-color-emphasis-300); }
 .actions button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 5px; background: var(--ifm-background-color); color: var(--ifm-font-color-base); cursor: pointer; padding: 6px; font: inherit; font-size: 1rem; width: 32px; height: 32px; }
@@ -33,7 +34,9 @@
 .groupMenu button:disabled { color: var(--ifm-color-emphasis-500); cursor: default; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.75rem; color: var(--ifm-color-emphasis-700); padding: 12px 18px; border-top: 1px solid var(--ifm-color-emphasis-200); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend svg { flex: none; }
+.legend svg, .legend img { flex: none; }
+.exportLegend { color: var(--ifm-color-gray-700); border-top-color: var(--ifm-color-gray-200); }
+.exportLegend .legendNote { flex-basis: 100%; }
 .tooltip { position: absolute; z-index: 3; pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; max-width: min(360px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow: hidden; padding: 8px 12px; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 5px; background: var(--ifm-background-color); color: var(--ifm-font-color-base); box-shadow: 0 3px 12px #0003; font-size: 0.85rem; }
 .viewer > p { margin: 12px 18px; }
 .viewer:fullscreen { border: 0; border-radius: 0; display: flex; flex-direction: column; overflow: auto; }

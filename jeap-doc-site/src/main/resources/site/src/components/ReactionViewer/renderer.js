@@ -2,8 +2,10 @@ import cytoscape from 'cytoscape';
 import dagre from 'cytoscape-dagre';
 import {expansionViewport} from './expansionViewport.mjs';
 import {orderGroupChildren} from './layout.mjs';
-import {nodeAppearance, foreignAppearance, pinnedAppearance} from './appearance.mjs';
+import {nodeAppearance, foreignAppearance, pinnedAppearance, lightArrowColor} from './appearance.mjs';
 import {presentationPan} from './presentation.mjs';
+import {exportPng} from './pngExport.mjs';
+import {prepareLegend} from './pngLegend';
 cytoscape.use(dagre);
 
 function wrap(label, kind) {
@@ -26,6 +28,36 @@ const httpHeight = node => Math.max(60, node.data('displayLabel').split('\n')
     .reduce((lines, line) => lines + Math.max(1, Math.ceil(line.length / 22)), 0) * 20 + 20);
 
 const groupPadding = node => node.data('displayLabel').split('\n').length * 18 + 18;
+
+function graphStyle(dark) {
+    const color = dark ? '#e5edf8' : '#172b4d';
+    const arrow = dark ? '#9CA3AF' : lightArrowColor;
+    const appearance = nodeAppearance(dark);
+    return [
+        {selector: 'node', style: {label: 'data(displayLabel)', color, 'font-family': 'system-ui, sans-serif',
+            'font-size': 15, 'text-wrap': 'wrap', 'text-max-width': 180, 'text-valign': 'center',
+            'text-overflow-wrap': 'anywhere', width: 210, height: 72,
+            'background-color': dark ? '#25354d' : '#edf3fa', 'border-color': dark ? '#8296af' : '#8c9eb5', 'border-width': 1.5}},
+        {selector: '[kind="message"]', style: {...appearance.message, 'text-max-width': 160,
+            height: node => Math.max(72, node.data('displayLabel').split('\n')
+                .reduce((lines, line) => lines + Math.max(1, Math.ceil(line.length / 18)), 0) * 20 + 24)}},
+        {selector: '[kind="http"]', style: {...appearance.http, width: 200, height: httpHeight}},
+        {selector: '[kind="interface"]', style: appearance.interface},
+        {selector: '[kind="reaction"]', style: {...appearance.reaction, width: 130, height: 36}},
+        {selector: '[kind="group"]', style: {...appearance.group, 'text-valign': 'top',
+            'text-margin-y': node => groupPadding(node) - 8,
+            'font-weight': 600, 'text-max-width': 210, 'min-width': 130, padding: groupPadding}},
+        {selector: '[kind="marker"]', style: {...appearance.marker, width: 34, height: 34, 'font-weight': 700,
+            'z-compound-depth': 'top', 'z-index': 10}},
+        {selector: 'node[?pinned]', style: pinnedAppearance},
+        {selector: 'node[?foreign][kind != "reaction"]', style: foreignAppearance},
+        {selector: 'edge', style: {width: 'data(width)', 'line-color': arrow, 'target-arrow-color': arrow,
+            'target-arrow-shape': 'triangle', 'arrow-scale': 1.15, 'curve-style': 'bezier', 'line-style': 'solid',
+            // Keep left-to-right reaction arrows attached to the box edges, away from labels.
+            'target-endpoint': edge => edge.target().data('kind') === 'reaction' ? '-50% 0%' : 'outside-to-node',
+            'source-endpoint': edge => edge.source().data('kind') === 'reaction' ? '50% 0%' : 'outside-to-node'}},
+    ];
+}
 
 export function render(container, elements, dark, onZoom, {onNodeMenu, onDismissMenu, onHover, onRestore, onExpand, viewport, actionFocus} = {}) {
     // Route between groups, then place their children inside. Dagre cannot route to compound parents.
@@ -75,35 +107,10 @@ export function render(container, elements, dark, onZoom, {onNodeMenu, onDismiss
         return {...element, data, position};
     });
     layout.destroy();
-    const color = dark ? '#e5edf8' : '#172b4d';
-    const arrow = dark ? '#9CA3AF' : '#6B7280';
-    const appearance = nodeAppearance(dark);
     const cy = cytoscape({container, elements: positioned, layout: {name: 'preset', fit: false},
-        minZoom: minimumZoom, maxZoom: 3, autoungrabify: true,
-        style: [
-            {selector: 'node', style: {label: 'data(displayLabel)', color, 'font-family': 'system-ui, sans-serif',
-                'font-size': 15, 'text-wrap': 'wrap', 'text-max-width': 180, 'text-valign': 'center',
-                'text-overflow-wrap': 'anywhere', width: 210, height: 72,
-                'background-color': dark ? '#25354d' : '#edf3fa', 'border-color': dark ? '#8296af' : '#8c9eb5', 'border-width': 1.5}},
-            {selector: '[kind="message"]', style: {...appearance.message, 'text-max-width': 160,
-                height: node => Math.max(72, node.data('displayLabel').split('\n')
-                    .reduce((lines, line) => lines + Math.max(1, Math.ceil(line.length / 18)), 0) * 20 + 24)}},
-            {selector: '[kind="http"]', style: {...appearance.http, width: 200, height: httpHeight}},
-            {selector: '[kind="interface"]', style: appearance.interface},
-            {selector: '[kind="reaction"]', style: {...appearance.reaction, width: 130, height: 36}},
-            {selector: '[kind="group"]', style: {...appearance.group, 'text-valign': 'top',
-                'text-margin-y': node => groupPadding(node) - 8,
-                'font-weight': 600, 'text-max-width': 210, 'min-width': 130, padding: groupPadding}},
-            {selector: '[kind="marker"]', style: {...appearance.marker, width: 34, height: 34, 'font-weight': 700,
-                'z-compound-depth': 'top', 'z-index': 10}},
+        minZoom: minimumZoom, maxZoom: 3, autoungrabify: true, style: [
+            ...graphStyle(dark),
             {selector: '.newlyExpanded', style: {'underlay-color': '#e8a23b', 'underlay-opacity': 0.35, 'underlay-padding': 7}},
-            {selector: 'node[?pinned]', style: pinnedAppearance},
-            {selector: 'node[?foreign][kind != "reaction"]', style: foreignAppearance},
-            {selector: 'edge', style: {width: 'data(width)', 'line-color': arrow, 'target-arrow-color': arrow,
-                'target-arrow-shape': 'triangle', 'arrow-scale': 1.15, 'curve-style': 'bezier', 'line-style': 'solid',
-                // Keep left-to-right reaction arrows attached to the box edges, away from labels.
-                'target-endpoint': edge => edge.target().data('kind') === 'reaction' ? '-50% 0%' : 'outside-to-node',
-                'source-endpoint': edge => edge.source().data('kind') === 'reaction' ? '50% 0%' : 'outside-to-node'}},
         ]});
     // Group padding grows with its title; keep the action opener outside the actual frame.
     cy.nodes('[kind="marker"]').forEach(marker => {
@@ -206,7 +213,9 @@ export function render(container, elements, dark, onZoom, {onNodeMenu, onDismiss
         }
     }
     // A pointer gesture takes precedence over the automatic viewport movement.
-    const stopFollowing = () => cy.stop();
+    const stopFollowing = event => {
+        if (!event.target.closest('[data-png-download]')) cy.stop();
+    };
     const gestureArea = container.closest('section') ?? container;
     gestureArea.addEventListener('pointerdown', stopFollowing);
     container.addEventListener('wheel', stopFollowing, {passive: true});
@@ -214,6 +223,10 @@ export function render(container, elements, dark, onZoom, {onNodeMenu, onDismiss
     resize.observe(container);
     return {
         fit, reset,
+        png: () => exportPng(cy, (container, elements) => cytoscape({
+            container, elements, layout: {name: 'preset', fit: false}, style: graphStyle(false),
+            pixelRatio: 1,
+        }), prepareLegend),
         locate: ids => {
             let targets = cy.collection(ids.flatMap(id => cy.getElementById(id).toArray())).nodes();
             // A component is represented by its visible groups, whether their members are expanded or collapsed.

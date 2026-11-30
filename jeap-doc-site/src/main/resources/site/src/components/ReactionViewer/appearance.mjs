@@ -12,6 +12,8 @@ export function nodeAppearance(dark) {
     };
 }
 
+export const lightArrowColor = '#6B7280';
+
 export const foreignAppearance = {'border-color': '#4a90d9', 'border-width': 3};
 
 // A separate badge keeps ownership borders visible, including on pinned foreign nodes.
