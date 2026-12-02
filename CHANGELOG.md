@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.23.0] - 2026-12-02
+
+### Dependencies
+- **http-proxy-middleware**: 2.0.10 → 2.0.12, fixes CVE-2026-140102 and CVE-2026-140103
+- **terser**: 5.50.0 → 5.51.3, fixes CVE-2026-140012
+- **websocket-driver**: 0.7.5 → 0.8.1, fixes CVE-2026-140001 to CVE-2026-140005
+- **ws**: 7.5.13 → 7.5.14 and 8.21.3 → 8.23.0, fixes CVE-2026-140009
+
 ## [4.22.0] - 2026-12-01
 
 ### Dependencies
