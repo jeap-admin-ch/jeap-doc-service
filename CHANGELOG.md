@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-12-02
+
+### Dependencies
+- **ch.admin.bit.jeap:jeap-spring-boot-parent**: 41.44.0 → 41.45.1 (minor)
+- **websocket-driver**: 0.8.1 → 0.8.2 (patch)
+- **terser**: 5.51.3 → 5.51.4 (patch)
+- **http-proxy-middleware**: 2.0.12 → 4.2.2 (major)
+
 ## [4.23.0] - 2026-12-02
 
 ### Dependencies
