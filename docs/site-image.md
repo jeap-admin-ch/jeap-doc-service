@@ -25,6 +25,9 @@ runs.
 
 ## The Maven build of the instance
 
+Install the site's dependencies from the public npm registry at `https://registry.npmjs.org/`.
+The template's `.npmrc` selects this registry for local development; the image build below selects it explicitly.
+
 `npm ci` reads two files, and they come out of the ordinary `jeap-doc-site` artifact:
 
 ```xml
@@ -82,7 +85,7 @@ USER node
 WORKDIR /home/node/build
 
 COPY --chown=node:node target/site/package.json target/site/package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund
+RUN npm ci --registry=https://registry.npmjs.org/ --omit=dev --no-audit --no-fund
 
 # ---------------------------------------------------------------------------
 # 2. The service, on the jEAP runtime image. That image creates the user

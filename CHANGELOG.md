@@ -9,6 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - Update transitive parse5 to 8.1.1 to fix SNYK-JS-PARSE5-22742152.
+- Resolve site dependencies exclusively from the public npm registry.
 
 ## [5.1.0] - 2026-12-02
 
