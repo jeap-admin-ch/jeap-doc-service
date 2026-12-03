@@ -1,7 +1,7 @@
 publiccodeYmlVersion: 0.7.0
 name: jeap-doc-service
 applicationSuite: jEAP
-softwareVersion: 5.1.1
+softwareVersion: 6.0.0
 releaseDate: 2026-12-03
 url: "https://github.com/jeap-admin-ch/jeap-doc-service.git"
 landingURL: "https://github.com/jeap-admin-ch/jeap"
