@@ -1,0 +1,50 @@
+/* The theme shows the docs sidebar from 997px up; below that it lives in the mobile menu, with nothing to
+ * resize. */
+.handle {
+    display: none;
+}
+
+@media (min-width: 997px) {
+    /* A flex item beside the sidebar, pulled over its right border by negative margins, so it takes no width
+     * from the main column - whose max-width the theme derives from --doc-sidebar-width. */
+    .handle {
+        display: block;
+        flex: 0 0 auto;
+        position: relative;
+        z-index: 2;
+        width: 9px;
+        margin: 0 -5px 0 -4px;
+        cursor: col-resize;
+        touch-action: none;
+    }
+
+    .handle::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 3px;
+        width: 3px;
+        background: transparent;
+        transition: background-color var(--ifm-transition-fast) ease;
+    }
+
+    .handle:hover::after,
+    .handle:focus-visible::after,
+    .handleActive::after {
+        background: var(--ifm-color-primary);
+    }
+
+    .handle:focus-visible {
+        outline: none;
+    }
+
+    :global(html.doc-sidebar-resizing) {
+        cursor: col-resize;
+        user-select: none;
+    }
+
+    :global(html.doc-sidebar-resizing .theme-doc-sidebar-container) {
+        transition: none;
+    }
+}

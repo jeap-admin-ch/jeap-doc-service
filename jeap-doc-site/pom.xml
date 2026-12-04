@@ -7,7 +7,7 @@
     <parent>
         <groupId>ch.admin.bit.jeap</groupId>
         <artifactId>jeap-doc-service</artifactId>
-        <version>6.0.0-SNAPSHOT</version>
+        <version>6.0.1-SNAPSHOT</version>
     </parent>
 
     <artifactId>jeap-doc-site</artifactId>
@@ -62,6 +62,16 @@
                             <skip>${skipSiteInstall}</skip>
                             <executable>node</executable>
                             <arguments><argument>src/test/js/excerpts.test.mjs</argument></arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>test-sidebar-width-model</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipSiteInstall}</skip>
+                            <executable>node</executable>
+                            <arguments><argument>src/test/js/sidebar-width.test.mjs</argument></arguments>
                         </configuration>
                     </execution>
                 </executions>

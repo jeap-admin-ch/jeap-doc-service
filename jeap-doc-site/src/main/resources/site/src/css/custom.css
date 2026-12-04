@@ -56,7 +56,9 @@ html {
 /* --- Sidebar -------------------------------------------------------------------------------------------- */
 
 /* Wider than the Docusaurus default of 300px: the entries are generated page titles - a system name, a
- * message type name, a whitebox view - and at 300px many of them wrap or are cut off. */
+ * message type name, a whitebox view - and at 300px many of them wrap or are cut off. This is the default
+ * only: a reader can resize the sidebar with the handle on its edge (`SidebarResizeHandle`), which overrides
+ * the variable on <html>. */
 :root {
     --doc-sidebar-width: 450px;
 }

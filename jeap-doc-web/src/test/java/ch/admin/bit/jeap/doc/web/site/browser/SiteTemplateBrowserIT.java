@@ -3,8 +3,10 @@ package ch.admin.bit.jeap.doc.web.site.browser;
 import ch.admin.bit.jeap.doc.domain.DisplayTime;
 import ch.admin.bit.jeap.doc.domain.SiteEnvironment;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Mouse;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.BoundingBox;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -377,6 +379,70 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
 
         assertThat(reacting).hasClass(COLLAPSED);
         assertNothingWentWrongInTheBrowser();
+    }
+
+    /**
+     * The sidebar is as wide as the reader drags it, and stays so on the next page load. Only a browser can tell:
+     * the width is a CSS variable the handle sets on {@code <html>}, and the theme sizes the sidebar from it.
+     */
+    @Test
+    void sidebar_whenItsEdgeIsDragged_thenItKeepsTheNewWidthAcrossAReload() {
+        open("/" + COMPONENT_REACTIONS_ROUTE + "/");
+        double initial = settledSidebarWidth();
+        BoundingBox handle = sidebarResizeHandle().boundingBox();
+        double x = handle.x + handle.width / 2;
+        double y = handle.y + 200;
+
+        page.mouse().move(x, y);
+        page.mouse().down();
+        page.mouse().move(x - 120, y, new Mouse.MoveOptions().setSteps(10));
+        page.mouse().up();
+
+        double dragged = settledSidebarWidth();
+        Assertions.assertThat(dragged).describedAs("the sidebar narrowed by the distance dragged")
+                .isCloseTo(initial - 120, Assertions.within(2.0));
+        open("/" + COMPONENT_REACTIONS_ROUTE + "/");
+        awaitSidebarWidth(dragged);
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    /** A keyboard resizes the sidebar too, and Enter - like a double-click - returns to the default width. */
+    @Test
+    void sidebar_whenResizedFromTheKeyboard_thenEnterReturnsToTheDefault() {
+        open("/" + COMPONENT_REACTIONS_ROUTE + "/");
+        double initial = settledSidebarWidth();
+
+        sidebarResizeHandle().focus();
+        page.keyboard().press("ArrowLeft");
+        page.keyboard().press("ArrowLeft");
+        awaitSidebarWidth(initial - 40);
+        assertThat(sidebarResizeHandle()).hasAttribute("aria-valuenow", String.valueOf((int) initial - 40));
+
+        page.keyboard().press("Enter");
+        awaitSidebarWidth(initial);
+        page.keyboard().press("End");
+        sidebarResizeHandle().dblclick();
+        awaitSidebarWidth(initial);
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    private Locator sidebarResizeHandle() {
+        return page.getByRole(AriaRole.SEPARATOR, new Page.GetByRoleOptions().setName("Resize sidebar"));
+    }
+
+    /** The sidebar's width once its width transition has finished, so a reading is not taken halfway. */
+    private double settledSidebarWidth() {
+        page.waitForFunction("() => document.querySelector('aside.theme-doc-sidebar-container')"
+                + ".getAnimations().length === 0");
+        return page.locator("aside.theme-doc-sidebar-container").boundingBox().width;
+    }
+
+    /** Waits until the sidebar has settled at the given width - it changes after hydration and transitions. */
+    private void awaitSidebarWidth(double expected) {
+        page.waitForFunction("expected => {"
+                + " const sidebar = document.querySelector('aside.theme-doc-sidebar-container');"
+                + " return sidebar.getAnimations().length === 0"
+                + " && Math.abs(sidebar.getBoundingClientRect().width - expected) < 0.5; }", expected);
     }
 
     private static final String TRANSPARENT = "rgba(0, 0, 0, 0)";

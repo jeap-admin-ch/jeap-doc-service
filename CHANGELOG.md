@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.1] - 2026-12-04
+
+### Changed
+- The sidebar of the documentation site can be resized: drag its right edge, or focus the handle and use the
+  arrow keys, Home and End. A double-click or Enter returns to the default width. The width is remembered in the
+  browser.
+
 ## [6.0.0] - 2026-12-03
 
 ### Dependencies
