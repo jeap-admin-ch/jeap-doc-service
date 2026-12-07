@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ReactionDocumentationTest {
@@ -43,7 +44,7 @@ class ReactionDocumentationTest {
         var unresolved = views.get(1).view();
         assertThat(ids(unresolved)).containsExactly("unresolved");
         assertThat(unresolved.components()).isEmpty();
-        assertThat(unresolved.rows().getFirst().trigger()).isEqualTo("AcceptedEvent [a-b]");
+        assertThat(unresolved.rows().getFirst().trigger()).isEqualTo("AcceptedEvent [a-b] (Topic unknown)");
     }
 
     @Test
@@ -75,7 +76,20 @@ class ReactionDocumentationTest {
         var view = new ReactionDocumentation(snapshot, MODEL).ofSystem(A).ofMessage("AcceptedEvent").getFirst().view();
         assertThat(ids(view)).containsExactly("producer");
         assertThat(view.rows().getFirst().trigger()).isNull();
-        assertThat(view.rows().getFirst().answers()).containsExactly("AcceptedEvent");
+        assertThat(view.rows().getFirst().answers()).containsExactly("AcceptedEvent (Topic unknown)");
+    }
+
+    @Test
+    void messageLabelsShowKnownTopicsAndTreatBlankTopicsAsUnknown() {
+        Map.of("orders-a", "AcceptedEvent [a-b] (Topic: orders-a)",
+                " orders-a ", "AcceptedEvent [a-b] (Topic: orders-a)",
+                " \t", "AcceptedEvent [a-b] (Topic unknown)").forEach((topic, label) -> {
+            var input = new ObservedMessage(id("input"), "MESSAGE", "AcceptedEvent/a-b", "AcceptedEvent", "a-b", topic);
+            var reaction = reaction("consumer", "a", "gateway", "1", null, ReactionStatus.ACTIVE);
+            var snapshot = snapshot(List.of(input), List.of(reaction), List.of(trigger(input, reaction)), List.of(), List.of());
+            var view = new ReactionDocumentation(snapshot, MODEL).ofSystem(A).ofMessage("AcceptedEvent").getFirst().view();
+            assertThat(view.rows().getFirst().trigger()).isEqualTo(label);
+        });
     }
 
     @Test

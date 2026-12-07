@@ -26,8 +26,8 @@ Each node has `identity` (`{nodeType, key}`), its representation `nodeType`, and
 its identity. Keys are opaque strings even when V1 supplied integers; V2 IDs are not durable across database
 resets or environments.
 
-- `interfaceDetails`: `interfaceType`, `fqn`, optional `message` (`messageType`, `variant`) and optional `http`
-  (`provider`, `method`, `path`). Unknown V2 interface kinds retain their type, FQN and connections.
+- `interfaceDetails`: `interfaceType`, `fqn`, optional `message` (`messageType`, `variant`, optional `topic`, null when unknown)
+  and optional `http` (`provider`, `method`, `path`). Unknown V2 interface kinds retain their type, FQN and connections.
 - `reaction`: `system`, `component`, numeric `median`, `status` (`ACTIVE`, `SUPERSEDED`, `UNKNOWN`),
   `reactionModelVersion`, `unidentifiedActionsRatio` and optional `groupKey`. V1 supplies only component and
   median; its status is `UNKNOWN`, and missing metadata remains null. No event/command type is guessed.
@@ -219,6 +219,21 @@ Reaction viewers share one snapshot request per URL within a page visit. Navigat
 and returning creates a fresh request with HTTP cache revalidation; the server supplies an ETag and
 `Cache-Control: no-cache`. Completed requests are not retained across page visits.
 
+## Message topics
+
+Message nodes retain the Kafka topic supplied by Observer V2. Selection labels, reaction tables and search results
+show the topic so messages of the same type and variant remain distinguishable. Search also matches topic names.
+Diagram labels omit topics and keep the existing message-name shortening of `Event` and `Command`.
+Tables, search and selection labels retain the full topic name. Entry and path searches and the live table filter
+match actual topic names, but ignore the display-only wording `Topic:` and `Topic unknown`.
+Missing, empty or blank topics, including older snapshots without the field, are shown as **Topic unknown**. The service
+does not infer topics from message names or parse the FQN, which never carries the topic.
+
+Shared links distinguish known topics as part of an interface's semantic identity. A link whose target changed
+or became ambiguous is rejected instead of selecting a different topic. Links created before a topic was known
+no longer resolve once the observer delivers it. Message documentation pages still group
+all topics of the same message type and variant.
+
 ## Focusing and exploring reaction chains
 
 **Focus** in a node menu starts a new selection without pinning the node. An interface shows its directly connected
@@ -318,7 +333,7 @@ starts with empty undo history after opening a link. No server-side link storage
 used. The fragment is part of the link, so anyone receiving it can read its semantic state.
 
 Interface targets carry their upstream key and their semantic identity: representation, interface type,
-FQN, message type and variant, or HTTP provider, method and path. Resolution requires exactly one matching
+FQN, message type, variant and topic when known, or HTTP provider, method and path. Resolution requires exactly one matching
 semantic identity on the current graph. Changing or reusing the key cannot redirect a link to another
 interface. Group targets use their system, component and `groupKey`; legacy groups without that key use
 their trigger's semantic identity. An individual reaction additionally matches
@@ -355,9 +370,9 @@ zoom only replace the viewport tuple before compression.
 ## Search this graph
 
 Every reaction viewer has **Search this graph**, marked with a magnifying-glass icon, to the left of Back and Reset, including prepared message,
-component and system views. It searches messages by type and variant, components by name and system,
+component and system views. It searches messages by type, variant and known topic, components by name and system,
 HTTP operations by provider/method/path, and generic interfaces by type/FQN. Results carry the available
-system, variant and interface context; reactions, groups and systems are not separate search targets.
+system, variant, topic and interface context; reactions, groups and systems are not separate search targets.
 
 The scope is the displayed graph selection, including nodes outside the viewport and components represented
 by collapsed groups. Explicitly hidden contents are excluded. Hide, restore and expansion update the
@@ -433,11 +448,11 @@ temporary feedback. Invalid shared links and actual restore/share failures retai
 and take precedence over copy confirmations.
 
 The entry search covers the complete published graph, including content outside the current view. It
-matches message type and variant, component name and system, HTTP provider/method/path, and generic
-interface type/FQN. The displayed label is also searchable, including the identity of an interface whose
+matches message type, variant and known topic, component name and system, HTTP provider/method/path, and generic
+interface type/FQN. The displayed label, apart from its topic text, is also searchable, including the identity of an interface whose
 type or details are unknown. Matching ignores case and surrounding whitespace, ranks exact names before prefixes
 and substrings, and keeps all results reachable in a scrollable list. Arrow keys navigate, Enter selects,
-and Escape dismisses results. Labels retain system, variant and interface context and render as text.
+and Escape dismisses results. Labels retain system, variant, topic and interface context and render as text.
 Typing changes neither the graph nor its pins and makes no additional network request. The initial page
 allocates no graph canvas. An interface selection pins that interface and displays its incident reaction
 groups. Both interface and component selections start with collapsed groups. Components without a known system are not offered as

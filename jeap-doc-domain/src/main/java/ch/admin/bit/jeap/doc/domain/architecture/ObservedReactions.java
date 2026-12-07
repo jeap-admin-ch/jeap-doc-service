@@ -49,9 +49,17 @@ public record ObservedReactions(String identityScheme, List<ObservedInterface> i
      * A message type as named by its publisher.
      *
      * @param variant the observer's exact variant, or null or empty when unqualified
+     * @param topic the Kafka topic without surrounding whitespace, or null when unknown (null, empty or blank)
      */
     public record ObservedMessage(Identity identity, String interfaceType, String fqn,
-                                  String messageType, String variant) implements ObservedInterface {
+                                  String messageType, String variant, String topic) implements ObservedInterface {
+        public ObservedMessage {
+            topic = topic == null || topic.isBlank() ? null : topic.strip();
+        }
+
+        public ObservedMessage(Identity identity, String interfaceType, String fqn, String messageType, String variant) {
+            this(identity, interfaceType, fqn, messageType, variant, null);
+        }
         /** V1 supplies no interface type or FQN. */
         public ObservedMessage(Identity identity, String messageType, String variant) {
             this(identity, null, null, messageType, variant);

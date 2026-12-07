@@ -3,6 +3,7 @@ import {advanceHistory, startHistory} from './history.mjs';
 import {sharedPresentation, validPresentation} from './presentation.mjs';
 import {decodeLinkText, encodeLinkText, MAX_LINK_LENGTH} from './linkCodec.mjs';
 import {compactState, expandState, MAX_REPLAY_STEPS} from './linkState.mjs';
+import {knownTopic} from './messageLabels.mjs';
 
 export {MAX_LINK_LENGTH} from './linkCodec.mjs';
 export const LINK_PREFIX = '#reaction-view=';
@@ -49,7 +50,7 @@ function interfaceIdentity(node) {
     if (!text(message?.messageType) && !(text(http?.provider) && text(http?.method) && text(http?.path))
         && !text(details.fqn)) return null;
     return {representation: node.nodeType, type: details.interfaceType ?? null, fqn: details.fqn ?? null,
-        message: message ? [message.messageType, message.variant ?? ''] : null,
+        message: message ? [message.messageType, message.variant ?? '', ...[knownTopic(message)].filter(Boolean)] : null,
         http: http ? [http.provider, http.method, http.path] : null};
 }
 
@@ -240,7 +241,7 @@ function matchesViewer(graph, linked, viewer) {
     if (viewer.kind === 'MESSAGE') {
         // The variant still identifies its viewer even if its interface disappeared from the snapshot.
         return Array.isArray(linked.targets) && linked.targets.length > 0 && linked.targets.every(target =>
-            json(target.identity?.message) === json([viewer.message, viewer.variant ?? '']));
+            json(target.identity?.message?.slice(0, 2)) === json([viewer.message, viewer.variant ?? '']));
     }
     const semantic = value => JSON.stringify(value, function(key, item) {
         return key === 'key' && this.kind === 'interface' ? undefined : item;

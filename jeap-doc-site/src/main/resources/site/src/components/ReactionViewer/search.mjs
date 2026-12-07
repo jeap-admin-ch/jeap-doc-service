@@ -1,4 +1,5 @@
-import {interfaceLabel} from './exploration.mjs';
+import {interfaceCandidate} from './exploration.mjs';
+import {knownTopic} from './messageLabels.mjs';
 
 const indexes = new WeakMap();
 const fold = value => String(value ?? '').trim().toLowerCase();
@@ -13,10 +14,10 @@ export function entryCandidates(graph, {scope, visibleIds} = {}) {
         for (const node of graph.nodes.values()) {
             if (node.reaction) continue;
             const {message, http, interfaceType, fqn} = node.interfaceDetails ?? {};
-            const terms = message ? [message.messageType, message.variant, `${message.messageType} ${message.variant ?? ''}`]
+            const terms = message ? [message.messageType, message.variant, knownTopic(message), `${message.messageType} ${message.variant ?? ''}`]
                 : http ? [http.provider, http.method, http.path, `${http.method} ${http.path}`]
                     : [interfaceType, fqn];
-            entries.push({id: node.id, label: interfaceLabel(graph, node.id), terms: terms.filter(Boolean),
+            entries.push({...interfaceCandidate(graph, node.id), terms: terms.filter(Boolean),
                 entry: {kind: 'INTERFACE', id: node.id}, members: [node.id]});
         }
         for (const group of graph.groups.values()) {
@@ -39,7 +40,7 @@ export function entryCandidates(graph, {scope, visibleIds} = {}) {
 export function matchingEntries(candidates, query) {
     const term = fold(query);
     if (!term) return [];
-    const rank = entry => Math.min(...[entry.label, ...(entry.terms ?? [])].map(value => {
+    const rank = entry => Math.min(...[entry.searchLabel ?? entry.label, ...(entry.terms ?? [])].map(value => {
         const text = fold(value);
         return text === term ? 0 : text.startsWith(term) ? 1 : text.includes(term) ? 2 : 3;
     }));

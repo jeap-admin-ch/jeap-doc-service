@@ -11,7 +11,7 @@ export default function ReactionTable({rows}) {
     const [sort, setSort] = useState({column: -1, direction: 'none'});
     const shown = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-        const filtered = rows.filter(row => words.every(word => values(row).join(' ').toLowerCase().includes(word)));
+        const filtered = rows.filter(row => words.every(word => row.searchText.toLowerCase().includes(word)));
         if (sort.direction === 'none') return filtered;
         return filtered.sort((left, right) => {
             const compared = sort.column === 3 ? left.median - right.median

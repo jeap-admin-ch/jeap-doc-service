@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.2.0] - 2026-12-07
+
+### Added
+- Show Kafka topics in reaction graph details, tables and search. Missing or blank topics are shown as unknown.
+  Diagram labels show message names without topics and retain the existing `Event`/`Command` suffix shortening.
+- Preserve message topics from Observer V2 snapshots and distinguish them in shared reaction links.
+
+### Changed
+- Shared reaction links created before a message's topic was known no longer resolve once the observer
+  delivers the topic.
+
+### Fixed
+- Exclude synthetic topic labels from Explorer path search and live reaction-table filters; known topics remain searchable.
+
 ## [6.1.1] - 2026-12-07
 
 ### Changed

@@ -174,7 +174,8 @@ public final class ReactionDocumentation {
     private String label(Identity id) {
         return switch (interfaces.get(id)) {
             case ObservedMessage message -> message.messageType()
-                    + (message.variant() == null || message.variant().isEmpty() ? "" : " [" + message.variant() + "]");
+                    + (message.variant() == null || message.variant().isEmpty() ? "" : " [" + message.variant() + "]")
+                    + (message.topic() == null ? " (Topic unknown)" : " (Topic: " + message.topic() + ")");
             case ObservedHttpOperation http -> http.provider() + " " + http.method() + " " + http.path();
             case ObservedGenericInterface generic -> Objects.requireNonNullElse(generic.interfaceType(), generic.representation())
                     + " " + Objects.requireNonNullElse(generic.fqn(), id.key());

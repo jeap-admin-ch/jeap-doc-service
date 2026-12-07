@@ -19,7 +19,7 @@ final class ReactionGraphJson {
                 case ObservedHttpOperation _ -> "HTTP_OPERATION";
                 case ObservedGenericInterface generic -> generic.representation();
             };
-            Message message = observed instanceof ObservedMessage m ? new Message(m.messageType(), m.variant()) : null;
+            Message message = observed instanceof ObservedMessage m ? new Message(m.messageType(), m.variant(), m.topic()) : null;
             HttpOperation http = observed instanceof ObservedHttpOperation h ? new HttpOperation(h.provider(), h.method(), h.path()) : null;
             nodes.add(new Node(observed.identity(), type,
                     new InterfaceDetails(observed.interfaceType(), observed.fqn(), message, http), null));
@@ -39,7 +39,7 @@ final class ReactionGraphJson {
     record Graph(String identityScheme, List<Node> nodes, List<Edge> edges) {}
     record Node(Identity identity, String nodeType, InterfaceDetails interfaceDetails, ReactionDetails reaction) {}
     record InterfaceDetails(String interfaceType, String fqn, Message message, HttpOperation http) {}
-    record Message(String messageType, String variant) {}
+    record Message(String messageType, String variant, String topic) {}
     record HttpOperation(String provider, String method, String path) {}
     record ReactionDetails(String system, String component, BigDecimal median, ReactionStatus status,
                            Integer reactionModelVersion, BigDecimal unidentifiedActionsRatio, String groupKey) {}

@@ -79,10 +79,14 @@ function endpoints(graph, ids) {
     }
 }
 
-export function interfaceLabel(graph, id) {
+export function interfaceLabel(graph, id, options) {
     const node = graph.nodes.get(id);
     const owner = graph.messageSystems.get(String(node.interfaceDetails?.message?.messageType ?? '').toLowerCase());
-    return labelOf(node).replaceAll('\n', ' · ') + (owner ? ` (${owner})` : '') + ` — ${node.identity.key}`;
+    return labelOf(node, options).replaceAll('\n', ' · ') + (owner ? ` (${owner})` : '') + ` — ${node.identity.key}`;
+}
+
+export function interfaceCandidate(graph, id) {
+    return {id, label: interfaceLabel(graph, id), searchLabel: interfaceLabel(graph, id, {search: true})};
 }
 
 export function pathCandidates(graph, state, ids) {
@@ -93,7 +97,7 @@ export function pathCandidates(graph, state, ids) {
     }
     return [...graph.nodes.values()].filter(node => !node.reaction && !ids.includes(node.id)
         && (!ids.length || connected.has(node.id)))
-        .map(node => ({id: node.id, label: interfaceLabel(graph, node.id)}))
+        .map(node => interfaceCandidate(graph, node.id))
         .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
 }
 

@@ -35,6 +35,44 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 /** The React viewer consumes the real published JSON under the service's CSP. */
 class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     @Test
+    void messageTopicsAppearInSearchAndRenderedNodes() {
+        page.route("**/reaction-graph.json", route -> {
+            var response = route.fetch();
+            var json = JsonMapper.builder().build();
+            var payload = (ObjectNode) json.readTree(response.text());
+            for (String topic : List.of("orders-a", "orders-b", "")) {
+                var node = ((ArrayNode) payload.path("graph").path("nodes")).addObject();
+                node.putObject("identity").put("nodeType", "INTERFACE").put("key", "topic-" + topic);
+                node.put("nodeType", "MESSAGE");
+                var details = node.putObject("interfaceDetails");
+                details.put("interfaceType", "event").put("fqn", "TopicScopedOrderCreatedEvent");
+                details.putObject("message").put("messageType", "TopicScopedOrderCreatedEvent").put("topic", topic);
+            }
+            route.fulfill(new FulfillOptions().setResponse(response).setBody(json.writeValueAsString(payload)));
+        });
+        open("/reactions/");
+        var search = page.getByRole(AriaRole.COMBOBOX, new Page.GetByRoleOptions().setName("Find an entry"));
+        page.getByRole(AriaRole.TAB, new Page.GetByRoleOptions().setName("Find paths")).click();
+        var endpoint = page.getByRole(AriaRole.COMBOBOX, new Page.GetByRoleOptions().setName("Add interface"));
+        endpoint.fill("unknown");
+        assertThat(page.getByRole(AriaRole.OPTION)).hasCount(0);
+        endpoint.fill("orders-a");
+        assertThat(page.getByRole(AriaRole.OPTION)).hasCount(1);
+        assertThat(page.getByRole(AriaRole.OPTION)).containsText("Topic: orders-a");
+        page.getByRole(AriaRole.TAB, new Page.GetByRoleOptions().setName("Find an entry")).click();
+        search.fill("orders-a");
+        assertThat(page.getByRole(AriaRole.OPTION)).hasCount(1);
+        assertThat(page.getByRole(AriaRole.OPTION)).containsText("Topic: orders-a");
+        search.press("Enter");
+        showReactionViewer(0);
+        awaitGraphKeys(List.of("topic-orders-a"), true);
+        search.fill("TopicScopedOrderCreatedEvent");
+        assertThat(page.getByRole(AriaRole.OPTION)).hasCount(3);
+        assertThat(page.getByRole(AriaRole.OPTION).filter(new Locator.FilterOptions().setHasText("Topic unknown"))).hasCount(1);
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    @Test
     void navigationOmitsWholeListItemsWithoutReactionsIncludingOnTheSearchPage() {
         for (String route : List.of("/abn/", "/dev/", "/search/?env=abn", "/search/?env=dev")) {
             boolean enabled = route.contains("dev");
@@ -203,7 +241,7 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         search.fill("   ");
         assertThat(viewer.getByRole(AriaRole.LISTBOX)).hasCount(0);
         search.fill(" c ");
-        var cResult = viewer.getByRole(AriaRole.OPTION, new Locator.GetByRoleOptions().setName("C — C").setExact(true));
+        var cResult = viewer.getByRole(AriaRole.OPTION, new Locator.GetByRoleOptions().setName("C (Topic unknown) — C").setExact(true));
         assertThat(cResult).isVisible();
         viewer.locator("div[aria-label^='Reaction graph.']").evaluate("element => element._cyreg.cy.pan({x: 5000, y: 5000})");
         assertThat(cResult).isVisible();
@@ -397,7 +435,7 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         var viewer = page.locator("section[aria-label='Reaction chains']");
         assertThat(viewer.locator("output[aria-label='Zoom']")).isVisible();
         search.fill("D");
-        assertThat(page.getByRole(AriaRole.OPTION, new Page.GetByRoleOptions().setName("D — D").setExact(true))).isVisible();
+        assertThat(page.getByRole(AriaRole.OPTION, new Page.GetByRoleOptions().setName("D (Topic unknown) — D").setExact(true))).isVisible();
         search.press("Escape");
         assertThat(page.getByRole(AriaRole.LISTBOX)).hasCount(0);
         assertThat(search).not().hasAttribute("aria-controls", Pattern.compile(".*"));
@@ -478,21 +516,21 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         assertThat(show).isDisabled();
         search.fill("A");
         search.press("Enter");
-        assertThat(panel.getByRole(AriaRole.LIST, new Locator.GetByRoleOptions().setName("Selected interfaces"))).containsText("A — A");
+        assertThat(panel.getByRole(AriaRole.LIST, new Locator.GetByRoleOptions().setName("Selected interfaces"))).containsText("A (Topic unknown) — A");
         entryTab.click();
         page.getByRole(AriaRole.COMBOBOX, new Page.GetByRoleOptions().setName("Find an entry")).fill("draft");
         pathTab.click();
-        assertThat(panel.getByRole(AriaRole.LIST, new Locator.GetByRoleOptions().setName("Selected interfaces"))).containsText("A — A");
+        assertThat(panel.getByRole(AriaRole.LIST, new Locator.GetByRoleOptions().setName("Selected interfaces"))).containsText("A (Topic unknown) — A");
         search.fill("D"); // a separate chain cannot be used as the next endpoint
         assertThat(search).hasValue("D");
         assertThat(panel.getByText("No matches.", new Locator.GetByTextOptions().setExact(true))).isVisible();
         search.fill("B");
-        panel.getByRole(AriaRole.OPTION, new Locator.GetByRoleOptions().setName("B — B").setExact(true)).click();
+        panel.getByRole(AriaRole.OPTION, new Locator.GetByRoleOptions().setName("B (Topic unknown) — B").setExact(true)).click();
         search.fill("C");
         search.press("ArrowDown");
         search.press("Enter");
         assertThat(panel.getByRole(AriaRole.LIST, new Locator.GetByRoleOptions().setName("Selected interfaces")).locator("li")).hasCount(3);
-        panel.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Remove B — B")).press("Enter");
+        panel.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Remove B (Topic unknown) — B")).press("Enter");
         assertThat(panel.getByRole(AriaRole.LIST, new Locator.GetByRoleOptions().setName("Selected interfaces")).locator("li")).hasCount(2);
         assertThat(show).isEnabled();
         search.fill("pending query");
@@ -568,7 +606,7 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         assertThat(panel).isVisible();
         assertThat(panel.getByRole(AriaRole.LIST,
                 new Locator.GetByRoleOptions().setName("Selected interfaces")))
-                .containsText("A — A");
+                .containsText("A (Topic unknown) — A");
         assertNothingWentWrongInTheBrowser();
     }
 
@@ -850,9 +888,9 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
                             .first().data('displayLabel'),
                         titles: groups.filter(group => group.data('label') === 'shipping / shipping-dispatch')
                             .map(group => group.data('displayLabel')),
-                        foreignBorder: cy.nodes('[kind="message"]').filter(node => node.data('label') === 'BillingSettledEvent')
+                        foreignBorder: cy.nodes('[kind="message"]').filter(node => node.data('label') === 'BillingSettledEvent (Topic unknown)')
                             .first().style('border-color'),
-                        ownBorder: cy.nodes('[kind="message"]').filter(node => node.data('label') === 'ShippingDispatchedEvent')
+                        ownBorder: cy.nodes('[kind="message"]').filter(node => node.data('label') === 'ShippingDispatchedEvent (Topic unknown)')
                             .first().style('border-color'),
                         titlesInside: groups.every(group => {
                             const box = group.boundingBox({includeLabels: false, includeOverlays: false, includeUnderlays: false});
@@ -1023,6 +1061,10 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         String group = groupOfReaction(viewer, "4243");
         var filter = entries.first().getByRole(AriaRole.SEARCHBOX,
                 new Locator.GetByRoleOptions().setName("Filter the rows of this table"));
+        for (String syntheticTerm : List.of("topic", "unknown")) {
+            filter.fill(syntheticTerm);
+            assertThat(table.locator("tbody tr")).hasCount(0);
+        }
         filter.fill(BUSY_COMPONENT);
         assertThat(table.locator("tbody tr")).hasCount(3);
         table.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Sort by Median per day")).click();
@@ -1113,11 +1155,11 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
             String prefix = environment.isEmpty() ? "" : "/" + environment;
             open(prefix + "/reactions/");
             var search = page.getByRole(AriaRole.COMBOBOX, new Page.GetByRoleOptions().setName("Find an entry"));
-            search.fill("OrdersPaymentAcceptedEvent");
+            search.fill("OrdersPaymentAcceptedEvent " + VARIANT);
             search.press("Enter");
             showReactionViewer(0);
             var viewer = page.locator("section[aria-label='Reaction chains']");
-            openInterfaceMenu(viewer, "OrdersPaymentAcceptedEvent\n" + VARIANT);
+            openInterfaceMenu(viewer, "OrdersPaymentAcceptedEvent [" + VARIANT + "] (Topic unknown)");
             var eventLink = viewer.getByRole(AriaRole.MENUITEM,
                     new Locator.GetByRoleOptions().setName("Go to event documentation" + suffix).setExact(true));
             assertThat(eventLink).hasAttribute("href", prefix + "/" + MESSAGE_REACTIONS_ROUTE + "/");
@@ -1229,11 +1271,11 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
             open(prefix + "/" + SYSTEM_REACTIONS_ROUTE + "/");
             var viewer = page.locator("section[aria-label='Reaction chains']").first();
             showReactionViewer(0);
-            openInterfaceMenu(viewer, UNDOCUMENTED_MESSAGE);
+            openInterfaceMenu(viewer, UNDOCUMENTED_MESSAGE + " (Topic unknown)");
             assertThat(viewer.getByRole(AriaRole.MENUITEM,
                     new Locator.GetByRoleOptions().setName("Documentation unavailable"))).isDisabled();
             page.keyboard().press("Escape");
-            openInterfaceMenu(viewer, "OrdersPaymentAcceptedEvent");
+            openInterfaceMenu(viewer, "OrdersPaymentAcceptedEvent (Topic unknown)");
             var eventLink = viewer.getByRole(AriaRole.MENUITEM,
                     new Locator.GetByRoleOptions().setName("Go to event documentation"));
             assertThat(eventLink).hasAttribute("href", prefix + "/" + MESSAGE_REACTIONS_ROUTE + "/");
@@ -2329,7 +2371,7 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
                         if (!cy) return false;
                         const pins = cy.nodes('[?pinned]');
                         return pins.length === 1 && pins[0].data('identity')?.key === '5'
-                            && pins[0].data('label') === 'ShippingDispatchedEvent';
+                            && pins[0].data('label') === 'ShippingDispatchedEvent (Topic unknown)';
                     }
                     """);
             assertThat(document.getByText("This view cannot be restored on the current graph.",

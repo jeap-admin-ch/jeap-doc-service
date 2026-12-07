@@ -1,3 +1,4 @@
+import {messageLabel, messageSearchText} from './messageLabels.mjs';
 // Identity namespaces are independent of how an interface is drawn. Never coerce keys to numbers.
 export const identity = value => JSON.stringify([value.nodeType, value.key]);
 const fold = value => String(value ?? '').toLowerCase();
@@ -14,7 +15,7 @@ export function readGraph(payload, site, environment) {
         if (typeof node.nodeType !== 'string' || (node.nodeType === 'REACTION') !== Boolean(node.reaction)) throw new Error('Invalid node kind');
         const details = node.interfaceDetails;
         const labels = node.reaction ? [node.reaction.component, node.reaction.system, node.reaction.groupKey]
-            : [details?.interfaceType, details?.fqn, details?.message?.messageType, details?.message?.variant,
+            : [details?.interfaceType, details?.fqn, details?.message?.messageType, details?.message?.variant, details?.message?.topic,
                 details?.http?.provider, details?.http?.method, details?.http?.path];
         if (labels.some(label => label != null && typeof label !== 'string')) throw new Error('Invalid label');
         const id = identity(node.identity);
@@ -160,26 +161,30 @@ export function visibleReactionRows(graph, state) {
     for (const id of state.visible) {
         const reaction = graph.nodes.get(id).reaction;
         if (reaction && state.selected.has(graph.groupOf.get(id))) {
-            rows.set(id, {id, component: reaction.component, trigger: null, answers: new Set(), median: reaction.median});
+            rows.set(id, {id, component: reaction.component, trigger: null, answers: new Set(), median: reaction.median,
+                searchTerms: [reaction.component, reaction.median]});
         }
     }
     for (const edge of graph.flow.values()) {
         if (!state.edges.has(edge.id) || !state.visible.has(edge.source) || !state.visible.has(edge.target)) continue;
         if (edge.edgeType === 'TRIGGER' && rows.has(edge.target)) {
             rows.get(edge.target).trigger = tableInterfaceLabel(graph.nodes.get(edge.source));
+            rows.get(edge.target).searchTerms.push(labelOf(graph.nodes.get(edge.source), {search: true}));
         } else if (edge.edgeType === 'ACTION' && rows.has(edge.source)) {
             rows.get(edge.source).answers.add(tableInterfaceLabel(graph.nodes.get(edge.target)));
+            rows.get(edge.source).searchTerms.push(labelOf(graph.nodes.get(edge.target), {search: true}));
         }
     }
     const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
-    return [...rows.values()].map(row => ({...row, answers: [...row.answers].sort()}))
+    return [...rows.values()].map(({searchTerms, ...row}) => ({...row, answers: [...row.answers].sort(),
+        searchText: searchTerms.join(' ')}))
         .sort((left, right) => compare(left.component, right.component)
             || compare(left.trigger ?? '', right.trigger ?? '') || compare(left.id, right.id));
 }
 
 function tableInterfaceLabel(node) {
     const message = node.interfaceDetails?.message;
-    if (message) return message.messageType + (message.variant ? ` [${message.variant}]` : '');
+    if (message) return messageLabel(message);
     return labelOf(node).replaceAll('\n', ' ');
 }
 
@@ -209,10 +214,10 @@ function membersOf(graph, state, groupId) {
     return graph.groups.get(groupId).members.filter(id => state.reactions.has(id));
 }
 
-export function labelOf(node) {
+export function labelOf(node, {search = false} = {}) {
     const details = node.interfaceDetails;
     if (node.reaction) return node.reaction.component + '\n' + node.identity.key;
-    if (details?.message) return details.message.messageType + (details.message.variant ? '\n' + details.message.variant : '');
+    if (details?.message) return search ? messageSearchText(details.message) : messageLabel(details.message);
     if (details?.http) return `${details.http.provider}\n${details.http.method} ${details.http.path}`;
     return `${details?.interfaceType ?? node.nodeType}\n${details?.fqn ?? node.identity.key}`;
 }

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readGraph, identity, project} from '../../main/resources/site/src/components/ReactionViewer/model.mjs';
+import {pathCandidates} from '../../main/resources/site/src/components/ReactionViewer/exploration.mjs';
 import {entryCandidates, matchingEntries} from '../../main/resources/site/src/components/ReactionViewer/search.mjs';
 import {startHistory, advanceHistory, backHistory} from '../../main/resources/site/src/components/ReactionViewer/history.mjs';
 import {shareLink, restoreLink} from '../../main/resources/site/src/components/ReactionViewer/sharing.mjs';
@@ -126,4 +127,88 @@ test('interfaces with unknown types or missing details are searchable by their d
     }
     assert.equal(matchingEntries(global, 'future_interface')[0].id, id('opaque-v2'));
     assert.equal(matchingEntries([{id: 'empty', label: 'Fallback label', terms: []}], 'fallback')[0].id, 'empty');
+});
+
+
+test('topics distinguish search results and shared targets without parsing the FQN', async () => {
+    const graph = fixture();
+    for (const [name, topic] of [['a', 'orders-a'], ['b', 'orders-b']]) {
+        const node = graph.nodes.get(id(name));
+        node.interfaceDetails.message = {messageType: 'OrderEvent', variant: 'fast', topic};
+        node.interfaceDetails.fqn = 'OrderEvent/fast';
+    }
+    const entries = entryCandidates(graph, {scope: 'graph'});
+    assert.equal(matchingEntries(entries, 'orders-a')[0].id, id('a'));
+    assert.equal(matchingEntries(entries, 'orders-b')[0].id, id('b'));
+    assert.match(matchingEntries(entries, 'orders-a')[0].label, /Topic: orders-a/);
+    assert.match(entries.find(e => e.id === id('c')).label, /Topic unknown/);
+    const session = startHistory(graph, {kind: 'INTERFACE', id: id('a')});
+    const url = await shareLink(graph, session, context, explorer, 'https://docs.example' + context.path);
+    const restored = await restoreLink(graph, new URL(url).hash, context, explorer);
+    assert.deepEqual(restored.state, session.state);
+    const changed = fixture();
+    for (const name of ['a', 'b']) {
+        changed.nodes.get(id(name)).interfaceDetails = structuredClone(graph.nodes.get(id(name)).interfaceDetails);
+    }
+    changed.nodes.get(id('a')).interfaceDetails.message.topic = 'replacement-topic';
+    await assert.rejects(() => restoreLink(changed, new URL(url).hash, context, explorer));
+});
+
+test('domain-normalized topics are used in labels, search and shared targets', async () => {
+    const graph = fixture();
+    graph.nodes.get(id('a')).interfaceDetails.message.topic = '';
+    graph.nodes.get(id('b')).interfaceDetails.message.topic = 'orders-b';
+    const entries = entryCandidates(graph, {scope: 'graph'});
+    assert.match(entries.find(e => e.id === id('a')).label, /Topic unknown/);
+    assert.match(entries.find(e => e.id === id('b')).label, /\(Topic: orders-b\)/);
+    assert.equal(matchingEntries(entries, 'orders-b')[0].id, id('b'));
+    const session = startHistory(fixture(), {kind: 'INTERFACE', id: id('a')});
+    const url = await shareLink(fixture(), session, context, explorer, 'https://docs.example' + context.path);
+    assert.deepEqual((await restoreLink(graph, new URL(url).hash, context, explorer)).state, session.state);
+});
+
+test('a link shared before its topic was known is rejected once the topic is delivered (accepted break)', async () => {
+    const withoutTopics = fixture();
+    const session = startHistory(withoutTopics, {kind: 'INTERFACE', id: id('a')});
+    const url = await shareLink(withoutTopics, session, context, explorer, 'https://docs.example' + context.path);
+    assert.deepEqual((await restoreLink(fixture(), new URL(url).hash, context, explorer)).state, session.state);
+    const withTopic = fixture();
+    withTopic.nodes.get(id('a')).interfaceDetails.message.topic = 'orders-a';
+    await assert.rejects(() => restoreLink(withTopic, new URL(url).hash, context, explorer));
+});
+
+
+test('browser labels preserve the domain value including non-breaking spaces and BOM', () => {
+    for (const topic of ['\u00a0', '\ufeff', '\u00a0orders-a']) {
+        const graph = fixture();
+        graph.nodes.get(id('a')).interfaceDetails.message.topic = topic;
+        const entry = entryCandidates(graph, {scope: 'graph'}).find(e => e.id === id('a'));
+        assert.ok(entry.label.includes(`(Topic: ${topic})`));
+    }
+});
+
+test('synthetic topic text is not searchable while known topics and displayed labels remain', () => {
+    const graph = fixture();
+    graph.nodes.get(id('a')).interfaceDetails.message.topic = 'unknown-orders';
+    for (const entries of [entryCandidates(graph, {scope: 'graph'}), pathCandidates(graph, {}, [])]) {
+        assert.deepEqual(matchingEntries(entries, 'unknown').map(e => e.id), [id('a')]);
+        assert.equal(matchingEntries(entries, 'topic').length, 0);
+        assert.match(matchingEntries(entries, 'unknown-orders')[0].label, /\(Topic: unknown-orders\)/);
+        assert.match(matchingEntries(entries, 'slow')[0].label, /\(Topic unknown\)/);
+    }
+});
+
+test('message viewer links restore every topic of their variant and are ignored by other variants', async () => {
+    const graph = fixture();
+    for (const [name, topic] of [['a', 'orders-a'], ['b', 'orders-b']]) {
+        graph.nodes.get(id(name)).interfaceDetails.message = {messageType: 'OrderEvent', variant: 'fast', topic};
+    }
+    const viewer = {kind: 'MESSAGE', message: 'OrderEvent', variant: 'fast'};
+    const session = startHistory(graph, viewer);
+    assert.deepEqual(session.state.pins, new Set([id('a'), id('b')]));
+    const url = await shareLink(graph, session, context, viewer, 'https://docs.example' + context.path);
+    const restored = await restoreLink(graph, new URL(url).hash, context, viewer);
+    assert.deepEqual(restored.state, session.state);
+    assert.deepEqual(restored.baseline, session.baseline);
+    assert.equal(await restoreLink(graph, new URL(url).hash, context, {...viewer, variant: 'slow'}), null);
 });

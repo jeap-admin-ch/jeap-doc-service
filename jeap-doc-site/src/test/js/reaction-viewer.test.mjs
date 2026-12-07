@@ -51,11 +51,11 @@ test('live rows follow visible reactions with exact medians and deduplicated typ
     const graph = readGraph(data, 'site', 'dev');
     const state = expandGroups(graph, entryView(graph, entry));
     const before = visibleReactionRows(graph, state);
-    assert.deepEqual(before, [
+    assert.deepEqual(before.map(({searchText, ...row}) => row), [
         {id: identity(key('alone', 'REACTION')), component: 'c', trigger: null, answers: [], median: 0},
-        {id: identity(key('r1', 'REACTION')), component: 'c', trigger: 'A [express]',
-            answers: ['B', 'FUTURE <queue>', 'api GET /items'], median: 1.25},
-        {id: identity(key('r2', 'REACTION')), component: 'c', trigger: 'A [express]', answers: ['B'], median: 80},
+        {id: identity(key('r1', 'REACTION')), component: 'c', trigger: 'A [express] (Topic unknown)',
+            answers: ['B (Topic unknown)', 'FUTURE <queue>', 'api GET /items'], median: 1.25},
+        {id: identity(key('r2', 'REACTION')), component: 'c', trigger: 'A [express] (Topic unknown)', answers: ['B (Topic unknown)'], median: 80},
     ]);
     const group = graph.groupOf.get(identity(key('r1', 'REACTION')));
     const collapsed = setGroupExpanded(graph, state, group, false);
@@ -248,7 +248,7 @@ test('message view excludes sibling reactions and every edge not touching the se
     assert.deepEqual([...expandGroups(graph, state).visible].sort(),
         [identity(key('B')), identity(key('r1', 'REACTION'))].sort());
     assert.deepEqual(visibleReactionRows(graph, state), [{id: identity(key('r1', 'REACTION')),
-        component: 'c', trigger: null, answers: ['B'], median: 10}]);
+        component: 'c', trigger: null, answers: ['B (Topic unknown)'], median: 10, searchText: 'c 10 B'}]);
 });
 test('internal cycles terminate and preserve both directed paths',()=>{
     const data=payload(); data.graph.nodes.push(reaction('cycle'));
@@ -338,13 +338,25 @@ test('diagram labels match legacy suffix and variant conventions without changin
             const {elements} = project(graph, expandGroups(graph, entryView(graph, entry)));
             const find = id => elements.find(element => element.data.id === id).data;
             assert.equal(find(identity(key('A'))).displayLabel, expected + '\n[express]');
-            assert.equal(find(identity(key('A'))).label, name + '\nexpress');
+            assert.equal(find(identity(key('A'))).label, name + ' [express] (Topic unknown)');
             const reaction = find(identity(key('r1', 'REACTION')));
             assert.equal(reaction.displayLabel, '10');
             assert.equal(reaction.tooltip, 'Median per day: 10');
             assert.equal(reaction.label, component + '\nr1');
             assert.equal(find(reaction.parent).displayLabel, 'orders');
         }
+    }
+});
+
+test('diagram labels omit topics while full names remain available', () => {
+    for (const topic of ['OrderAcceptedTopic', 'orders', '', null]) {
+        const data = payload();
+        data.graph.nodes[0].interfaceDetails.message = {messageType: 'OrderAcceptedEvent', topic};
+        const graph = readGraph(data, 'site', 'dev');
+        const {elements} = project(graph, expandGroups(graph, entryView(graph, entry)));
+        const node = elements.find(element => element.data.id === identity(key('A'))).data;
+        assert.equal(node.displayLabel, 'OrderAccepted');
+        assert.equal(node.label, `OrderAcceptedEvent (${topic ? `Topic: ${topic}` : 'Topic unknown'})`);
     }
 });
 
@@ -423,12 +435,12 @@ test('JSON source explains readable group ids with ownership and structured grou
     const group = source.elements.find(element => element.data.grouping?.trigger?.key === 'A').data;
     assert.equal(group.system, 's');
     assert.equal(group.component, 'c');
-    assert.deepEqual(group.grouping, {trigger: {nodeType: 'INTERFACE', key: 'A', label: 'OrderAcceptedEvent\nexpress'}});
+    assert.deepEqual(group.grouping, {trigger: {nodeType: 'INTERFACE', key: 'A', label: 'OrderAcceptedEvent [express] (Topic unknown)'}});
     const standalone = source.elements.find(element => element.data.grouping?.reaction?.key === 'alone').data;
     assert.deepEqual(standalone.grouping, {reaction: key('alone', 'REACTION')});
     const node = source.elements.find(element => element.data.identity?.key === 'A').data;
     assert.deepEqual(node.identity, key('A'));
-    assert.equal(node.label, 'OrderAcceptedEvent\nexpress');
+    assert.equal(node.label, 'OrderAcceptedEvent [express] (Topic unknown)');
 });
 
 test('JSON source preserves quoted identity keys and labels as data without nested JSON ids', () => {
@@ -443,7 +455,7 @@ test('JSON source preserves quoted identity keys and labels as data without nest
     assert.match(node.id, /^node-\d+$/);
     assert.equal(source.entry.target, node.id);
     assert.deepEqual(node.identity, key(special));
-    assert.equal(node.label, 'Quotes " and \\ and <script>');
+    assert.equal(node.label, 'Quotes " and \\ and <script> (Topic unknown)');
     assert.deepEqual(graph, original);
 });
 
@@ -733,11 +745,11 @@ test('live rows exclude hidden trigger and action connections and restore them w
     const graph = readGraph(data, 'site', 'dev');
     const initial = expandGroups(graph, entryView(graph, entry));
     initial.pins.add(rid('r1'));
-    const row = {id: rid('r1'), component: 'c', trigger: 'A', answers: ['B'], median: 10};
+    const row = {id: rid('r1'), component: 'c', trigger: 'A (Topic unknown)', answers: ['B (Topic unknown)'], median: 10, searchText: 'c 10 A B'};
     assert.deepEqual(visibleReactionRows(graph, initial), [row]);
     for (const [action, endpoint, expected] of [
-        [{type: 'outgoing', id: rid('r1')}, mid('B'), {...row, answers: []}],
-        [{type: 'hide', id: mid('A')}, mid('A'), {...row, trigger: null}],
+        [{type: 'outgoing', id: rid('r1')}, mid('B'), {...row, answers: [], searchText: 'c 10 A'}],
+        [{type: 'hide', id: mid('A')}, mid('A'), {...row, trigger: null, searchText: 'c 10 B'}],
     ]) {
         const hidden = changeVisibility(graph, initial, action);
         assert.deepEqual(hidden.edges, initial.edges);
@@ -867,4 +879,15 @@ test('HTTP labels omit a provider only when the visible connected group supplies
     hidden.add(graph.groupOf.get(identity(key('r1', 'REACTION'))));
     assert.equal(label({...partial, hidden}).displayLabel, 'c\nGET /items');
     assert.equal(label(initial).displayLabel, 'c\nGET /items');
+});
+
+test('live row search uses actual topics and never the unknown-topic display wording', () => {
+    const data = payload();
+    data.graph.nodes.find(node => node.identity.key === 'A').interfaceDetails.message.topic = 'unknown-orders';
+    const graph = readGraph(data, 'site', 'dev');
+    const rows = visibleReactionRows(graph, expandGroups(graph, entryView(graph, entry)));
+    assert.ok(rows.some(row => row.searchText.includes('unknown-orders')));
+    assert.ok(rows.every(row => !row.searchText.toLowerCase().includes('topic')));
+    assert.ok(rows.every(row => !row.searchText.includes('Topic unknown')));
+    assert.ok(rows.some(row => row.answers.includes('B (Topic unknown)')));
 });

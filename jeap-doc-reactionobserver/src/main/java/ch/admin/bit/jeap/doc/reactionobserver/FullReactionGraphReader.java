@@ -158,7 +158,7 @@ final class FullReactionGraphReader {
         String fqn = text(node, "fqn");
         return switch (type) {
             case MESSAGE -> new ObservedMessage(identity, interfaceType, fqn,
-                    text(node, "messageType"), optionalText(node, "variant"));
+                    text(node, "messageType"), optionalText(node, "variant"), optionalText(node, "topic"));
             case "HTTP_OPERATION" -> new ObservedHttpOperation(identity, interfaceType, fqn,
                     text(node, "provider"), text(node, "method"), text(node, "path"));
             default -> new ObservedGenericInterface(identity, type, interfaceType, fqn);

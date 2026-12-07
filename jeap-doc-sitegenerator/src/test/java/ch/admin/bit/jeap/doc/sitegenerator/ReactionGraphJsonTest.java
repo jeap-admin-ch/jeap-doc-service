@@ -15,7 +15,7 @@ class ReactionGraphJsonTest {
 
     @Test
     void typedObservationsKeepTheExistingBrowserContractIncludingHistoryAndUnknownInterfaces() {
-        var message = new ObservedMessage(new Identity("INTERFACE", "event/priority"), "event", "orders.Accepted/priority", "Accepted", "priority");
+        var message = new ObservedMessage(new Identity("INTERFACE", "event/priority"), "event", "orders.Accepted/priority", "Accepted", "priority", "orders-a");
         var http = new ObservedHttpOperation(new Identity("INTERFACE", "http"), "http_request", "catalog.GET./items", "catalog", "GET", "/items");
         var generic = new ObservedGenericInterface(new Identity("INTERFACE", "unknown"), "FUTURE_INTERFACE", "future", "future.fqn");
         var reaction = new ObservedReaction(new Identity("REACTION", "R1"), "orders", "gateway", new BigDecimal("1.25"),
@@ -33,7 +33,7 @@ class ReactionGraphJsonTest {
                 {"identityScheme":"observer-v2","nodes":[
                   {"identity":{"nodeType":"INTERFACE","key":"event/priority"},"nodeType":"MESSAGE",
                    "interfaceDetails":{"interfaceType":"event","fqn":"orders.Accepted/priority",
-                     "message":{"messageType":"Accepted","variant":"priority"},"http":null},"reaction":null},
+                     "message":{"messageType":"Accepted","variant":"priority","topic":"orders-a"},"http":null},"reaction":null},
                   {"identity":{"nodeType":"INTERFACE","key":"http"},"nodeType":"HTTP_OPERATION",
                    "interfaceDetails":{"interfaceType":"http_request","fqn":"catalog.GET./items","message":null,
                      "http":{"provider":"catalog","method":"GET","path":"/items"}},"reaction":null},

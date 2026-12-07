@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.doc.reactionobserver;
 import ch.admin.bit.jeap.doc.domain.architecture.ObservedReactions;
 import ch.admin.bit.jeap.doc.domain.architecture.ObservedReactions.*;
 import org.junit.jupiter.api.Test;
+import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,6 +30,15 @@ class FullReactionGraphReaderTest {
               {"edgeType":"FUTURE_RELATIONSHIP","sourceId":"I1","targetId":"I3"}
             ]}
             """;
+
+    @Test
+    void preservesTopicsAndTreatsMissingEmptyOrBlankTopicsAsUnknown() {
+        assertThat(read(V2).messages().getFirst().topic()).isNull();
+        for (String topic : List.of("orders-a", "orders-b", "", "  ")) {
+            String payload = V2.replace("\"variant\":\"priority\"", "\"variant\":\"priority\",\"topic\":\"" + topic + "\"");
+            assertThat(read(payload).messages().getFirst().topic()).isEqualTo(topic.isBlank() ? null : topic);
+        }
+    }
 
     @Test
     void retainsAllInterfaceKindsAndHistoryWithTheirMetadata() {
