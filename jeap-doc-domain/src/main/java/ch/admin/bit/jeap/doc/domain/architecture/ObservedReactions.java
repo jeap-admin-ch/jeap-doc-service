@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.architecture;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -80,10 +81,16 @@ public record ObservedReactions(String identityScheme, List<ObservedInterface> i
      *
      * @param median the daily median within the observer's statistics window, shared by all trigger and
      *               action connections; missing values are invalid, never interpreted as zero
+     * @param lastObserved last day in the statistics window with a positive count; null when none or unavailable
      */
     public record ObservedReaction(Identity identity, String system, String component, BigDecimal median,
                                    ReactionStatus status, Integer reactionModelVersion,
-                                   BigDecimal unidentifiedActionsRatio, String groupKey) {
+                                   BigDecimal unidentifiedActionsRatio, String groupKey, LocalDate lastObserved) {
+        public ObservedReaction(Identity identity, String system, String component, BigDecimal median,
+                                ReactionStatus status, Integer reactionModelVersion,
+                                BigDecimal unidentifiedActionsRatio, String groupKey) {
+            this(identity, system, component, median, status, reactionModelVersion, unidentifiedActionsRatio, groupKey, null);
+        }
         /** V1 supplies only a component and a median. */
         public ObservedReaction(Identity identity, String component, BigDecimal median) {
             this(identity, null, component, median, ReactionStatus.UNKNOWN, null, null, null);

@@ -891,3 +891,15 @@ test('live row search uses actual topics and never the unknown-topic display wor
     assert.ok(rows.every(row => !row.searchText.includes('Topic unknown')));
     assert.ok(rows.some(row => row.answers.includes('B (Topic unknown)')));
 });
+
+test('reaction observation dates appear only in tooltips and leave the median label unchanged', () => {
+    for (const date of ['2026-11-30', '2026-12-08', null, undefined]) {
+        const data = payload();
+        data.graph.nodes.find(node => node.identity.key === 'r1').reaction.lastObserved = date;
+        const graph = readGraph(data, 'site', 'dev');
+        const state = expandGroups(graph, entryView(graph, entry));
+        const node = project(graph, state).elements.find(e => e.data.id === identity(key('r1', 'REACTION'))).data;
+        assert.equal(node.displayLabel, '10');
+        assert.equal(node.tooltip, 'Median per day: 10' + (date ? `\nLast observed: ${date}` : ''));
+    }
+});

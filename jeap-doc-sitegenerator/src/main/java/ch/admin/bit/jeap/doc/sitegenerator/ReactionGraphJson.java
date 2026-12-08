@@ -27,7 +27,8 @@ final class ReactionGraphJson {
         observations.reactions().stream()
                 .map(reaction -> new Node(reaction.identity(), "REACTION", null,
                         new ReactionDetails(reaction.system(), reaction.component(), reaction.median(), reaction.status(),
-                                reaction.reactionModelVersion(), reaction.unidentifiedActionsRatio(), reaction.groupKey())))
+                                reaction.reactionModelVersion(), reaction.unidentifiedActionsRatio(), reaction.groupKey(),
+                                reaction.lastObserved() == null ? null : reaction.lastObserved().toString())))
                 .forEach(nodes::add);
         List<Edge> edges = new ArrayList<>();
         observations.triggers().forEach(trigger -> edges.add(new Edge("TRIGGER", trigger.interfaceId(), trigger.reactionId())));
@@ -42,6 +43,6 @@ final class ReactionGraphJson {
     record Message(String messageType, String variant, String topic) {}
     record HttpOperation(String provider, String method, String path) {}
     record ReactionDetails(String system, String component, BigDecimal median, ReactionStatus status,
-                           Integer reactionModelVersion, BigDecimal unidentifiedActionsRatio, String groupKey) {}
+                           Integer reactionModelVersion, BigDecimal unidentifiedActionsRatio, String groupKey, String lastObserved) {}
     record Edge(String edgeType, Identity source, Identity target) {}
 }

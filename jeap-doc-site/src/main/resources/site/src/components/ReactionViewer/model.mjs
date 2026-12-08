@@ -311,7 +311,8 @@ export function project(graph, state) {
             : graph.messageSystems.get(fold(node.interfaceDetails?.message?.messageType));
         elements.push({data: {id, identity: node.identity, parent: graph.groupOf.get(id), label: labelOf(node), displayLabel: diagramLabelOf(node),
             foreign: foreign(system), system,
-            tooltip: node.reaction ? `Median per day: ${node.reaction.median}` : undefined,
+            tooltip: node.reaction ? `Median per day: ${node.reaction.median}`
+                + (node.reaction.lastObserved ? `\nLast observed: ${node.reaction.lastObserved}` : '') : undefined,
             kind: node.reaction ? 'reaction' : node.nodeType === 'MESSAGE' ? 'message'
                 : node.nodeType === 'HTTP_OPERATION' ? 'http' : 'interface', pinned: state.pins.has(id)}});
     }

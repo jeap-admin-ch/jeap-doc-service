@@ -94,7 +94,7 @@ class ReactionNetworkPublicationIT extends DocServiceIntegrationTestBase {
         byte[] v2 = """
                 {"sourceFormat":"observer-v2","graph":{"nodes":[
                   {"nodeType":"HTTP_OPERATION","id":"I1","interfaceType":"http_request","fqn":"catalog GET /items","provider":"catalog","method":"GET","path":"/items"},
-                  {"nodeType":"REACTION","id":"R1","system":"orders","component":"intake","median":0,"status":"ACTIVE","reactionModelVersion":3,"unidentifiedActionsRatio":0.25},
+                  {"nodeType":"REACTION","id":"R1","system":"orders","component":"intake","median":0,"status":"ACTIVE","reactionModelVersion":3,"unidentifiedActionsRatio":0.25,"lastObserved":"2026-11-30"},
                   {"nodeType":"REACTION","id":"R0","system":"orders","component":"intake","median":1,"status":"SUPERSEDED","reactionModelVersion":2,"unidentifiedActionsRatio":1}],
                   "edges":[{"edgeType":"ACTION","sourceId":"R1","targetId":"I1"},{"edgeType":"PREDECESSOR","sourceId":"R1","targetId":"R0"}]}}
                 """.getBytes(StandardCharsets.UTF_8);
@@ -107,6 +107,7 @@ class ReactionNetworkPublicationIT extends DocServiceIntegrationTestBase {
                 .andExpect(jsonPath("$.identityScheme").value("observer-v2"))
                 .andExpect(jsonPath("$.graph.nodes[0].interfaceDetails.http.path").value("/items"))
                 .andExpect(jsonPath("$.graph.nodes[1].reaction.reactionModelVersion").value(3))
+                .andExpect(jsonPath("$.graph.nodes[1].reaction.lastObserved").value("2026-11-30"))
                 .andExpect(jsonPath("$.graph.nodes[1].reaction.unidentifiedActionsRatio").value(0.25))
                 .andExpect(jsonPath("$.graph.nodes[2].reaction.status").value("SUPERSEDED"))
                 .andExpect(jsonPath("$.graph.edges[1].edgeType").value("PREDECESSOR"))

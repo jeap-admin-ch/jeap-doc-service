@@ -417,7 +417,7 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
         }
         source.reactions().forEach(reaction -> reactions.add(new ObservedReaction(reaction.identity(), system,
                 reaction.component(), reaction.median(), reaction.status(), reaction.reactionModelVersion(),
-                reaction.unidentifiedActionsRatio(), reaction.groupKey())));
+                reaction.unidentifiedActionsRatio(), reaction.groupKey(), reaction.lastObserved())));
         source.reactions().forEach(reaction -> ownership.add(new PublishedReactions.Ownership(reaction.identity(), system, reaction.component())));
         source.triggers().forEach(trigger -> triggers.add(new ObservedTrigger(messageIds.get(trigger.interfaceId()), trigger.reactionId())));
         source.actions().forEach(action -> actions.add(new ObservedAction(action.reactionId(), messageIds.get(action.interfaceId()))));

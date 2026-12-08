@@ -19,7 +19,7 @@ class ReactionGraphJsonTest {
         var http = new ObservedHttpOperation(new Identity("INTERFACE", "http"), "http_request", "catalog.GET./items", "catalog", "GET", "/items");
         var generic = new ObservedGenericInterface(new Identity("INTERFACE", "unknown"), "FUTURE_INTERFACE", "future", "future.fqn");
         var reaction = new ObservedReaction(new Identity("REACTION", "R1"), "orders", "gateway", new BigDecimal("1.25"),
-                ReactionStatus.ACTIVE, 2, new BigDecimal("0.25"), "checkout");
+                ReactionStatus.ACTIVE, 2, new BigDecimal("0.25"), "checkout", java.time.LocalDate.of(2026, 11, 30));
         var prior = new ObservedReaction(new Identity("REACTION", "R0"), null, "gateway", BigDecimal.ZERO,
                 ReactionStatus.SUPERSEDED, 1, null, null);
         var observations = new ObservedReactions("observer-v2", List.of(message, http, generic), List.of(reaction, prior),
@@ -41,10 +41,10 @@ class ReactionGraphJsonTest {
                    "interfaceDetails":{"interfaceType":"future","fqn":"future.fqn","message":null,"http":null},"reaction":null},
                   {"identity":{"nodeType":"REACTION","key":"R1"},"nodeType":"REACTION","interfaceDetails":null,
                    "reaction":{"system":"orders","component":"gateway","median":1.25,"status":"ACTIVE",
-                     "reactionModelVersion":2,"unidentifiedActionsRatio":0.25,"groupKey":"checkout"}},
+                     "reactionModelVersion":2,"unidentifiedActionsRatio":0.25,"groupKey":"checkout","lastObserved":"2026-11-30"}},
                   {"identity":{"nodeType":"REACTION","key":"R0"},"nodeType":"REACTION","interfaceDetails":null,
                    "reaction":{"system":null,"component":"gateway","median":0,"status":"SUPERSEDED",
-                     "reactionModelVersion":1,"unidentifiedActionsRatio":null,"groupKey":null}}
+                     "reactionModelVersion":1,"unidentifiedActionsRatio":null,"groupKey":null,"lastObserved":null}}
                 ],"edges":[
                   {"edgeType":"TRIGGER","source":{"nodeType":"INTERFACE","key":"event/priority"},"target":{"nodeType":"REACTION","key":"R1"}},
                   {"edgeType":"ACTION","source":{"nodeType":"REACTION","key":"R1"},"target":{"nodeType":"INTERFACE","key":"http"}},

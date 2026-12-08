@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.doc.domain.architecture.ObservedReactions.*;
 import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HashMap;
@@ -122,7 +123,18 @@ final class FullReactionGraphReader {
         BigDecimal median = number(node, "median");
         require(median.signum() >= 0, "A daily median cannot be negative");
         return new ObservedReaction(identity, owner(node), text(node, "component"), median, status(node),
-                modelVersion(node), unidentifiedActionsRatio(node), optionalText(node, "groupKey"));
+                modelVersion(node), unidentifiedActionsRatio(node), optionalText(node, "groupKey"), lastObserved(node));
+    }
+
+    private static LocalDate lastObserved(JsonNode node) {
+        String value = optionalText(node, "lastObserved");
+        if (value == null) return null; // Older snapshots did not carry this field.
+        require(value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"), "Invalid lastObserved date");
+        try {
+            return LocalDate.parse(value);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalArgumentException("Invalid lastObserved date", e);
+        }
     }
 
     private static ReactionStatus status(JsonNode node) {

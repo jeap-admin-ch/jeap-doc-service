@@ -29,7 +29,7 @@ resets or environments.
 - `interfaceDetails`: `interfaceType`, `fqn`, optional `message` (`messageType`, `variant`, optional `topic`, null when unknown)
   and optional `http` (`provider`, `method`, `path`). Unknown V2 interface kinds retain their type, FQN and connections.
 - `reaction`: `system`, `component`, numeric `median`, `status` (`ACTIVE`, `SUPERSEDED`, `UNKNOWN`),
-  `reactionModelVersion`, `unidentifiedActionsRatio` and optional `groupKey`. V1 supplies only component and
+  `reactionModelVersion`, `unidentifiedActionsRatio`, optional `groupKey` and nullable `lastObserved` (YYYY-MM-DD). V1 supplies only component and
   median; its status is `UNKNOWN`, and missing metadata remains null. No event/command type is guessed.
 - `edges`: `edgeType` (`TRIGGER`, `ACTION`, `PREDECESSOR`) and `source`/`target` identities. A predecessor edge
   goes from successor to predecessor; it is history, not execution flow. Unknown V2 edge kinds are ignored.
@@ -62,6 +62,11 @@ invalidate links referencing V1 node identities. Further exploration actions are
 
 
 ## Browser reaction viewer
+
+Reaction nodes show only their median. Their tooltip includes every known `lastObserved` date as
+`Last observed: YYYY-MM-DD`, regardless of its age. This is the last day in the statistics window with
+a positive count, not a lifecycle status. Null (only zero counts in the window) and older snapshots
+without the field show no date.
 
 REST provider destinations are indexed once per environment and included only for HTTP interfaces in the
 entry view. Views without HTTP observations carry no REST destination metadata. Provider names shared by

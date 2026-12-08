@@ -32,6 +32,22 @@ class FullReactionGraphReaderTest {
             """;
 
     @Test
+    void readsLastObservedAndAllowsNullOrOlderSnapshots() {
+        assertThat(read(V2).reactions().getFirst().lastObserved()).isNull();
+        assertThat(read(V2.replace("\"median\":0", "\"median\":0,\"lastObserved\":null"))
+                .reactions().getFirst().lastObserved()).isNull();
+        assertThat(read(V2.replace("\"median\":0", "\"median\":0,\"lastObserved\":\"2026-11-30\""))
+                .reactions().getFirst().lastObserved()).isEqualTo(java.time.LocalDate.of(2026, 11, 30));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"2026-02-30\"", "\"2026-11-30T00:00:00Z\"", "\"\"", "123"})
+    void rejectsInvalidLastObserved(String value) {
+        assertThatThrownBy(() -> read(V2.replace("\"median\":0", "\"median\":0,\"lastObserved\":" + value)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void preservesTopicsAndTreatsMissingEmptyOrBlankTopicsAsUnknown() {
         assertThat(read(V2).messages().getFirst().topic()).isNull();
         for (String topic : List.of("orders-a", "orders-b", "", "  ")) {
