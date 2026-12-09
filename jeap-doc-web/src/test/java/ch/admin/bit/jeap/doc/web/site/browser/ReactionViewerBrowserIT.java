@@ -1475,7 +1475,11 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         var downloadButton = viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download PNG"));
         awaitGraphKeys(List.of("B", "C"), true);
         awaitGraphKeys(List.of("old"), false);
-        viewer.locator("summary").filter(new Locator.FilterOptions().setHasText("superseded reactions hidden")).click();
+        viewer.locator("summary").filter(new Locator.FilterOptions().setHasText("Superseded reactions")).click();
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Show shipping-dispatch: old")).click();
+        awaitGraphKeys(List.of("old"), true);
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Hide shipping-dispatch: old")).click();
+        awaitGraphKeys(List.of("old"), false);
         viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Show shipping-dispatch: old")).click();
         awaitGraphKeys(List.of("old"), true);
         openReactionMenu(viewer, "old");
@@ -1822,7 +1826,7 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         open("/" + SYSTEM_REACTIONS_ROUTE + "/");
         showExpandedReactionViewer(0);
         var viewer = page.locator("section[aria-label='Reaction chains']");
-        viewer.locator("summary").filter(new Locator.FilterOptions().setHasText("superseded reactions hidden")).click();
+        viewer.locator("summary").filter(new Locator.FilterOptions().setHasText("Superseded reactions")).click();
         viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Show shipping-dispatch: old")).click();
         awaitGraphKeys(List.of("old"), true);
         openReactionMenu(viewer, "old");

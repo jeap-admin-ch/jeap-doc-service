@@ -362,3 +362,9 @@ export function project(graph, state) {
 export function availableReaction(graph, state, id) {
     return !state.hidden.has(id) && (graph.nodes.get(id).reaction.status !== 'SUPERSEDED' || state.revealed.has(id));
 }
+
+/** Keep superseded controls available after revealing or hiding a reaction. */
+export function supersededControls(graph, state) {
+    return [...state.reactions].filter(id => graph.nodes.get(id).reaction.status === 'SUPERSEDED')
+        .map(id => ({id, shown: availableReaction(graph, state, id) && !state.hidden.has(graph.groupOf.get(id))}));
+}

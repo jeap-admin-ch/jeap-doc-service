@@ -9,6 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - Show the last observed date from Reaction Observer V2 in reaction tooltips when available.
+- Restyle superseded-reaction controls and retain each Show/Hide toggle after revealing a reaction.
 
 ## [6.2.0] - 2026-12-07
 

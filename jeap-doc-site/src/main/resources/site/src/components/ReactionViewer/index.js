@@ -411,8 +411,8 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
             </div>}
         </div>
         {!snapshot.graph.ownershipComplete && <p role="status">Incomplete ownership: Not all reactions can be assigned to a system.</p>}
-        <HiddenContent title={`${view.superseded} superseded reactions hidden (presumed superseded)`}
-            ids={view.supersededIds} graph={snapshot.graph} onShow={id => applyAction({type: 'show', id})}/>
+        <HiddenContent graph={snapshot.graph} state={view.state}
+            onToggle={(id, shown) => applyAction({type: shown ? 'hide' : 'show', id})}/>
         <div className={styles.graph} onContextMenuCapture={event => { if (!sourceOpen) event.preventDefault(); }}>
             <div ref={container} className={`${styles.canvas} ${sourceOpen ? styles.coveredCanvas : ''}`} tabIndex={sourceOpen ? -1 : 0} role="group"
                 aria-hidden={sourceOpen || undefined}

@@ -77,3 +77,17 @@
 .warningFeedback { border-color: var(--ifm-color-warning); background: var(--ifm-color-warning-contrast-background); color: var(--ifm-color-warning-contrast-foreground); }
 .copyFeedback button, .explorerError button { pointer-events: auto; display: flex; flex-shrink: 0; padding: 2px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .copyFeedback button svg, .explorerError button svg { width: 16px; height: 16px; }
+
+.supersededPanel { margin: 12px 18px; padding: 0 14px; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 10px; background: var(--ifm-background-surface-color); }
+.supersededPanel summary { padding: 12px 0; cursor: pointer; font-size: .85rem; color: var(--ifm-font-color-base); }
+.supersededHeading { font-weight: 600; margin-left: 6px; }
+.supersededCount { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 20px; background: var(--ifm-color-emphasis-200); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.supersededStatus { display: inline-block; margin-left: 12px; color: var(--ifm-color-emphasis-600); font-size: .8rem; }
+.supersededHint { margin: 0 0 10px; color: var(--ifm-color-emphasis-600); font-size: .8rem; }
+.supersededList { list-style: none; padding: 0; margin: 0 0 6px; }
+.supersededList li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--ifm-color-emphasis-200); }
+.supersededLabel { min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
+.supersededToggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 84px; flex-shrink: 0; padding: 7px 12px; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 7px; background: var(--ifm-background-color); color: var(--ifm-font-color-base); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.supersededToggle:hover { background: var(--ifm-color-emphasis-100); border-color: var(--ifm-color-primary); }
+.supersededToggle[aria-pressed="true"] { color: var(--ifm-color-primary); border-color: var(--ifm-color-primary); background: var(--ifm-color-primary-contrast-background); }
+.supersededToggle:focus-visible, .supersededPanel summary:focus-visible { outline: 2px solid var(--ifm-color-primary); outline-offset: 3px; }

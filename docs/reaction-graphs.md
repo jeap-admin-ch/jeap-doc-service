@@ -68,6 +68,9 @@ Reaction nodes show only their median. Their tooltip includes every known `lastO
 a positive count, not a lifecycle status. Null (only zero counts in the window) and older snapshots
 without the field show no date.
 
+The superseded-reactions panel keeps each reaction listed after it is shown. Its Show/Hide button
+toggles visibility through the usual viewer history, so Back and Reset also apply to these changes.
+
 REST provider destinations are indexed once per environment and included only for HTTP interfaces in the
 entry view. Views without HTTP observations carry no REST destination metadata. Provider names shared by
 multiple components remain unlinked, even if only one of them exposes REST. Adding an unrelated provider

@@ -6,7 +6,7 @@ import {overviewFrame, overviewPoint, overviewSize} from '../../main/resources/s
 import {pngFilename} from '../../main/resources/site/src/components/ReactionViewer/pngExport.mjs';
 import {viewSource} from '../../main/resources/site/src/components/ReactionViewer/source.mjs';
 import {componentHref, interfaceDestination, documentationDestinations} from '../../main/resources/site/src/components/ReactionViewer/navigation.mjs';
-import {readGraph, entryView, expandGroups, setGroupExpanded, project, widthOf, identity, labelOf, focusedReactionCount, visibleReactionRows} from '../../main/resources/site/src/components/ReactionViewer/model.mjs';
+import {readGraph, entryView, supersededControls, expandGroups, setGroupExpanded, project, widthOf, identity, labelOf, focusedReactionCount, visibleReactionRows} from '../../main/resources/site/src/components/ReactionViewer/model.mjs';
 const key = (key, nodeType = 'INTERFACE') => ({nodeType, key});
 const message = name => ({identity: key(name), nodeType: 'MESSAGE', interfaceDetails: {message: {messageType: name, variant: ''}}});
 const reaction = (name, system = 's', median = 10, extra = {}) => ({identity: key(name, 'REACTION'), nodeType: 'REACTION', reaction: {system, component: 'c', median, status: 'ACTIVE', ...extra}});
@@ -902,4 +902,19 @@ test('reaction observation dates appear only in tooltips and leave the median la
         assert.equal(node.displayLabel, '10');
         assert.equal(node.tooltip, 'Median per day: 10' + (date ? `\nLast observed: ${date}` : ''));
     }
+});
+
+test('superseded controls persist across show, hide and show again without including active reactions', () => {
+    const graph = readGraph(payload(), 'site', 'dev');
+    const initial = expandGroups(graph, entryView(graph, entry));
+    const id = rid('old');
+    assert.deepEqual(supersededControls(graph, initial), [{id, shown: false}]);
+    const shown = act(graph, initial, 'show', id);
+    assert.deepEqual(supersededControls(graph, shown), [{id, shown: true}]);
+    const hidden = act(graph, shown, 'hide', id);
+    assert.deepEqual(supersededControls(graph, hidden), [{id, shown: false}]);
+    assert.ok(!hidden.visible.has(id));
+    const restored = act(graph, hidden, 'show', id);
+    assert.deepEqual(supersededControls(graph, restored), [{id, shown: true}]);
+    assert.ok(restored.visible.has(id));
 });
