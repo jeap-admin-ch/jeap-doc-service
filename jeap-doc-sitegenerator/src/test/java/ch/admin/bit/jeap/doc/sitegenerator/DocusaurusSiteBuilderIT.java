@@ -97,11 +97,13 @@ class DocusaurusSiteBuilderIT {
      * environment but the main one. Nothing generates links yet, so only a test says so.
      */
     @Test
-    void generate_whenPagesLinkToEachOther_thenTheLinksResolveInEveryEnvironment() throws Exception {
+    void generate_withWorkerThreads_thenLinksResolveAndDiagramsAreRenderedInTheSite() throws Exception {
+        properties.setSsgWorkerThreads(true);
         Mockito.when(reactions.isEnabled(ArgumentMatchers.anyString())).thenReturn(true);
         Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
 
         DocusaurusSiteBuilder linking = builderWriting(sourcesAlsoWriting((written, content) -> {
+            writeDiagramPage(content);
             for (SiteEnvironment environment : written.environments()) {
                 Path tree = content.resolve(environment.id());
                 Files.writeString(tree.resolve("other.md"), """
@@ -119,6 +121,10 @@ class DocusaurusSiteBuilderIT {
         }));
 
         BuiltSite built = linking.generate(linking.prepare(7, site, wholeSiteOf(site), GENERATED_AT));
+        assertThat(built.directory().resolve("index.html")).isRegularFile();
+        assertThat(built.directory().resolve("dev/index.html")).isRegularFile();
+        assertThat(built.pageCount()).isPositive();
+        assertDiagramFigures(built);
 
         // The build not throwing is half of it - a link that resolved to nothing would have failed it. The
         // other half is that the prefixing did not double up, which only the emitted href shows.
@@ -146,44 +152,7 @@ class DocusaurusSiteBuilderIT {
         }
     }
 
-    /**
-     * The static generation from a pool of worker threads, which an instance with room in its container may
-     * ask for. It is a real build because that is the only honest assertion about the template's configuration:
-     * Docusaurus rejects a `future.faster` key it does not know, and it refuses the worker threads outright
-     * unless the v4 flag they depend on is on - so a site that comes out of this ran with them.
-     */
-    @Test
-    void generate_whenTheStaticGenerationMayUseWorkerThreads_thenTheSiteIsStillProduced() {
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-        properties.setSsgWorkerThreads(true);
-
-        DocusaurusSiteBuilder workers = builderWriting(sources);
-
-        BuiltSite built = workers.generate(workers.prepare(9, site, wholeSiteOf(site), GENERATED_AT));
-
-        assertThat(built.directory().resolve("index.html")).isRegularFile();
-        assertThat(built.directory().resolve("dev/index.html")).isRegularFile();
-        assertThat(built.pageCount()).isPositive();
-    }
-
-    /**
-     * A real Docusaurus build of a part that carries <b>one system</b>, in every environment of the site.
-     * <p>
-     * Every other case here builds the shell, and the shell exercises none of what the split added: the
-     * per-system mount, the {@code partTree} of the docs options, the way out of a part, and the filter that
-     * keeps an environment without content out of the build. A part is what an instance really builds
-     * fifty-one times per publication, so it is built here once.
-     */
-    @Test
-    void generate_whenThePartCarriesOneSystem_thenItIsMountedWhereTheWholeSiteWouldHavePutIt()
-            throws Exception {
-        Mockito.when(reactions.isEnabled(ArgumentMatchers.anyString())).thenReturn(true);
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-        DocusaurusSiteBuilder ofOneSystem = builderWriting(sourcesReadingALandscape());
-
-        BuiltSite built = ofOneSystem.generate(
-                ofOneSystem.prepare(11, site, systemPartOf(site, "orders"), GENERATED_AT));
-
+    private static void assertSystemPartRoutes(BuiltSite built) throws IOException {
         // The same URLs the system would have had in a site built whole - which is the point of the split.
         assertThat(built.directory().resolve("systems/orders/index.html")).isRegularFile();
         assertThat(built.directory().resolve("dev/systems/orders/index.html")).isRegularFile();
@@ -223,6 +192,7 @@ class DocusaurusSiteBuilderIT {
      */
     @Test
     void generate_whenTwoPartsOfOneSiteAreBuilt_thenTheirSharedFilesAreTheSameBytes() throws Exception {
+        Mockito.when(reactions.isEnabled(ArgumentMatchers.anyString())).thenReturn(true);
         Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
         DocusaurusSiteBuilder ofALandscape = builderWriting(sourcesReadingALandscape());
 
@@ -232,6 +202,7 @@ class DocusaurusSiteBuilderIT {
         BuiltSite ofOneSystem = ofALandscape.generate(
                 ofALandscape.prepare(13, site, systemPartOf(site, "orders"), GENERATED_AT));
         Map<String, byte[]> sharedOfPart = sharedFilesOf(ofOneSystem);
+        assertSystemPartRoutes(ofOneSystem);
 
         assertThat(sharedOfShell).describedAs("the shell emits shared files at all").isNotEmpty();
         assertThat(sharedOfPart).describedAs("and so does a part").isNotEmpty();
@@ -568,33 +539,23 @@ class DocusaurusSiteBuilderIT {
         return configured;
     }
 
-    /**
-     * Diagrams are fenced source blocks rendered in the reader's browser, never images. This is the only place in
-     * the enabler where that is proved before the stories that generate diagrams depend on it.
-     */
-    @Test
-    void generate_whenAPageCarriesDiagramFences_thenThePluginRendersThemInTheBrowser() throws Exception {
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
+    private static void writeDiagramPage(Path content) throws IOException {
+        Files.writeString(content.resolve("prod/diagrams.md"), """
+                # Diagrams
 
-        // A page beside the ones the doc service writes, so that the fences reach the generator the same way a
-        // page of real documentation will.
-        DocusaurusSiteBuilder diagrams = builderWriting(sourcesAlsoWriting((written, content) ->
-                Files.writeString(content.resolve("prod/diagrams.md"), """
-                        # Diagrams
+                ```plantuml
+                @startuml
+                component "jeap-doc-service" as doc
+                @enduml
+                ```
 
-                        ```plantuml
-                        @startuml
-                        component "jeap-doc-service" as doc
-                        @enduml
-                        ```
+                ```dot
+                digraph { upload -> build }
+                ```
+                """, StandardCharsets.UTF_8);
+    }
 
-                        ```dot
-                        digraph { upload -> build }
-                        ```
-                        """, StandardCharsets.UTF_8)));
-
-        BuiltSite built = diagrams.generate(diagrams.prepare(3, site, wholeSiteOf(site), GENERATED_AT));
-
+    private static void assertDiagramFigures(BuiltSite built) throws IOException {
         String page = Files.readString(built.directory().resolve("diagrams/index.html"), StandardCharsets.UTF_8);
         // Whether the attribute value is quoted is the HTML minifier's business, not the plugin's.
         assertThat(page).containsPattern("data-plantuml-diagram=\"?plantuml")

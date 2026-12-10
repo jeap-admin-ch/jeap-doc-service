@@ -1011,9 +1011,8 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         open("/" + MESSAGE_REACTIONS_ROUTE + "/");
         var viewers = page.locator("section[aria-label='Reaction chains']");
         var first = viewers.first();
-        showExpandedReactionViewer(0);
-        showExpandedReactionViewer(1);
-        String group = groupOfReaction(first, "4243");
+        String group = showGroupContaining(0, "4243");
+        showReactionViewer(1);
         var secondCanvas = viewers.nth(1).locator("div[aria-label^='Reaction graph.']");
         Object otherNodes = secondCanvas.evaluate("element => element._cyreg.cy.elements().map(node => node.id())");
         openGroupMenu(first, group);
@@ -1091,7 +1090,7 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         for (String prefix : List.of("", otherEnvironment)) {
             open(prefix + "/" + SYSTEM_REACTIONS_ROUTE + "/");
             var viewer = page.locator("section[aria-label='Reaction chains']").first();
-            showExpandedReactionViewer(0);
+            showGroupContaining(0, "4242");
             openGroupMenu(viewer, groupOfReaction(viewer, "4246"));
             assertThat(viewer.getByRole(AriaRole.MENU).locator("a")).hasCount(0);
             page.keyboard().press("Escape");
@@ -1334,11 +1333,11 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     void edgeDetailsAppearOnHoverAndDisappearWhenLeavingTheGraph() {
         open("/" + SYSTEM_REACTIONS_ROUTE + "/");
         var viewer = page.locator("section[aria-label='Reaction chains']").first();
-        showExpandedReactionViewer(0);
+        showGroupContaining(0, "4242");
         viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Fit all")).click();
         var canvas = viewer.locator("div[aria-label^='Reaction graph.']");
         var position = (Map<?, ?>) canvas.evaluate("""
-                element => element._cyreg.cy.edges().filter(edge => JSON.parse(edge.source().id())[1] === '4242'
+                element => element._cyreg.cy.edges().filter(edge => edge.source().data('identity')?.key === '4242'
                     && edge.target().data('kind') === 'message').first().renderedMidpoint()
                 """);
         canvas.hover(new Locator.HoverOptions().setPosition(
@@ -1366,7 +1365,7 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         var viewers = page.locator("section[aria-label='Reaction chains']");
         var viewer = viewers.first();
         showExpandedReactionViewer(0);
-        showExpandedReactionViewer(1);
+        showReactionViewer(1);
         String group = groupOfReaction(viewer, "4243");
         openGroupMenu(viewer, group);
         viewer.getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Collapse group")).click();
@@ -1380,7 +1379,6 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
                 "el => el.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))"))
                 .isEqualTo(true);
         assertThat(viewers.nth(1).getByRole(AriaRole.TEXTBOX)).hasCount(0);
-        showExpandedReactionViewer(1);
         Assertions.assertThat(source.inputValue()).contains("<script>alert(1)</script>");
         assertThat(viewer.locator("script")).hasCount(0);
         Object sourceIds = source.evaluate("el => JSON.parse(el.value).elements.filter(n => n.data.identity).map(n => JSON.stringify(n.data.identity)).sort()");
@@ -1599,9 +1597,8 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     @Test
     void groupMenuPreservesHiddenMembersAndGroupMarkerRestoresThem() {
         open("/" + MESSAGE_REACTIONS_ROUTE + "/");
-        showExpandedReactionViewer(0);
+        String group = showGroupContaining(0, "4243");
         var viewer = page.locator("section[aria-label='Reaction chains']").first();
-        String group = groupOfReaction(viewer, "4243");
         openReactionMenu(viewer, "4244");
         menuAction(viewer, "Hide");
         awaitGroupMembers(group, 2);
@@ -1622,9 +1619,8 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     @Test
     void pinnedReactionSurvivesCollapseAndMarkerRestoresTheOtherMembers() {
         open("/" + MESSAGE_REACTIONS_ROUTE + "/");
-        showExpandedReactionViewer(0);
+        String group = showGroupContaining(0, "4243");
         var viewer = page.locator("section[aria-label='Reaction chains']").first();
-        String group = groupOfReaction(viewer, "4243");
         openReactionMenu(viewer, "4243");
         menuAction(viewer, "Pin");
         awaitPinned("4243");
@@ -1675,10 +1671,9 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     @Test
     void hiddenTriggerMarkersFollowReactionRowsAndCollapseToOneGroupMarker() {
         open("/" + MESSAGE_REACTIONS_ROUTE + "/");
-        showExpandedReactionViewer(0);
+        String group = showGroupContaining(0, "4243");
         var viewer = page.locator("section[aria-label='Reaction chains']").first();
         var canvas = viewer.locator("div[aria-label^='Reaction graph.']");
-        String group = groupOfReaction(viewer, "4243");
         openGroupMenu(viewer, group);
         menuAction(viewer, "Pin");
         String message = (String) canvas.evaluate("el => el._cyreg.cy.nodes('[kind=\"message\"]').first().id()");
@@ -2873,14 +2868,24 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         @SuppressWarnings("unchecked")
         var groups = (List<String>) viewer.locator("div[aria-label^='Reaction graph.']").evaluate(
                 "element => element._cyreg.cy.nodes('[kind=\"group\"]').map(group => group.id())");
-        for (String group : groups) {
-            var canvas = viewer.locator("div[aria-label^='Reaction graph.']");
-            String expanded = "(el, id) => el._cyreg.cy.getElementById(id).children('[kind=\"reaction\"]').length > 0";
-            if (Boolean.TRUE.equals(canvas.evaluate(expanded, group))) continue;
-            openGroupMenu(viewer, group);
-            menuAction(viewer, "Expand group");
-            page.waitForCondition(() -> Boolean.TRUE.equals(canvas.evaluate(expanded, group)));
-        }
+        groups.forEach(group -> expandGroup(viewer, group));
+    }
+
+    private String showGroupContaining(int index, String reaction) {
+        showReactionViewer(index);
+        var viewer = page.locator("section[aria-label='Reaction chains']").nth(index);
+        String group = groupOfReaction(viewer, reaction);
+        expandGroup(viewer, group);
+        return group;
+    }
+
+    private void expandGroup(Locator viewer, String group) {
+        var canvas = viewer.locator("div[aria-label^='Reaction graph.']");
+        String expanded = "(el, id) => el._cyreg.cy.getElementById(id).children('[kind=\"reaction\"]').length > 0";
+        if (Boolean.TRUE.equals(canvas.evaluate(expanded, group))) return;
+        openGroupMenu(viewer, group);
+        menuAction(viewer, "Expand group");
+        page.waitForCondition(() -> Boolean.TRUE.equals(canvas.evaluate(expanded, group)));
     }
 
     private String groupOfReaction(Locator viewer, String reaction) {
