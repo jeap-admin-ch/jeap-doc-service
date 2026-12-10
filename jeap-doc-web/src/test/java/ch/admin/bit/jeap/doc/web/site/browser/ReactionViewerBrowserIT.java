@@ -2240,13 +2240,16 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     }
 
     @Test
-    void sharedVariantOpensInAFreshLightBrowserWithEmptyHistoryAndAnUndoableReset() {
+    void lastEditedVariantOwnsTheLinkAndRestoresInAFreshLightBrowserWithUndoableReset() {
         open("/" + MESSAGE_REACTIONS_ROUTE + "/");
         showReactionViewer(0);
         showReactionViewer(1);
         var viewers = page.locator("section[aria-label='Reaction chains']");
         var viewer = viewers.nth(1);
         String initial = semanticProjection(viewer), other = semanticProjection(viewers.first());
+        openGroupMenu(viewers.first(), groupOfReaction(viewers.first(), "4243"));
+        menuAction(viewers.first(), "Expand group");
+        awaitAutomaticLink(1, "");
         String group = groupOfReaction(viewer, "5242");
         openGroupMenu(viewer, group);
         viewer.getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Expand group").setExact(true)).click();
@@ -2255,7 +2258,9 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
                     ?._cyreg?.cy.nodes('[kind="reaction"]').some(node => JSON.parse(node.id())[1] === '5242')
                 """);
         String shared = semanticProjection(viewer);
-        String link = sharedLink(viewer);
+        awaitAutomaticLink(1, VARIANT);
+        String link = page.url();
+        Assertions.assertThat(sharedLink(viewer)).isEqualTo(link);
         try (var fresh = context.browser().newContext(new Browser.NewContextOptions()
                 .setColorScheme(ColorScheme.LIGHT))) {
             var document = fresh.newPage();
@@ -2278,9 +2283,12 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
                         return top >= 60 && top < 150;
                     }
                     """);
+            Assertions.assertThat(document.url()).isEqualTo(link);
             int initialScrolls = assertNoRepeatedScrollAfterAddressUpdate(document, restored);
-            document.locator("section[aria-label='Reaction chains']").first().scrollIntoViewIfNeeded();
+            String pannedLink = document.url();
+            showReactionViewer(document, 0);
             awaitSemanticProjection(document, 0, other);
+            Assertions.assertThat(document.url()).isEqualTo(pannedLink);
             assertThat(restored.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Back").setExact(true))).isDisabled();
             restored.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Reset view").setExact(true)).click();
             awaitSemanticProjection(document, 1, initial);
@@ -2541,42 +2549,6 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
         assertNothingWentWrongInTheBrowser();
     }
 
-    @Test
-    void theMostRecentlyEditedViewerOwnsTheAutomaticLinkWithoutInitialViewersOverwritingIt() {
-        open("/" + MESSAGE_REACTIONS_ROUTE + "/");
-        showReactionViewer(0);
-        showReactionViewer(1);
-        var viewers = page.locator("section[aria-label='Reaction chains']");
-        String firstInitial = semanticProjection(viewers.first());
-        openGroupMenu(viewers.first(), groupOfReaction(viewers.first(), "4243"));
-        menuAction(viewers.first(), "Expand group");
-        awaitAutomaticLink(1, "");
-        String group = groupOfReaction(viewers.nth(1), "5242");
-        openGroupMenu(viewers.nth(1), group);
-        menuAction(viewers.nth(1), "Expand group");
-        page.waitForFunction("""
-                group => {
-                    const cy = document.querySelectorAll('div[aria-label^="Reaction graph."]')[1]?._cyreg?.cy;
-                    return cy && !cy.destroyed() && cy.getElementById(group).length === 1
-                        && cy.getElementById(group).children('[kind="reaction"]').length > 0;
-                }
-                """, group);
-        String secondSelection = semanticProjection(viewers.nth(1));
-        awaitAutomaticLink(1, VARIANT);
-        String second = (String) page.evaluate("location.href");
-        try (var fresh = context.browser().newContext()) {
-            var document = fresh.newPage();
-            document.navigate(second);
-            var restored = document.locator("section[aria-label='Reaction chains']");
-            restored.first().scrollIntoViewIfNeeded();
-            awaitSemanticProjection(document, 0, firstInitial);
-            restored.nth(1).scrollIntoViewIfNeeded();
-            awaitSemanticProjection(document, 1, secondSelection);
-            Assertions.assertThat(document.url()).isEqualTo(second);
-        }
-        assertNothingWentWrongInTheBrowser();
-    }
-
     private void awaitAutomaticLink(int steps, String variant) {
         awaitAutomaticLink(page, steps, variant);
     }
@@ -2826,15 +2798,17 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     }
 
     private void awaitSemanticProjection(Page document, int index, String expected) {
+        String projectionAt = """
+                index => {
+                    const viewer = document.querySelectorAll('section[aria-label="Reaction chains"]')[index];
+                    const cy = viewer?.querySelector('div[aria-label^="Reaction graph."]')?._cyreg?.cy;
+                    return cy && !cy.destroyed() ? (""" + SEMANTIC_PROJECTION + ")(cy) : null; }";
         try {
-            document.waitForFunction("""
-                args => {
-                    const cy = document.querySelectorAll('section[aria-label="Reaction chains"] div[aria-label^="Reaction graph."]')[args.index]?._cyreg?.cy;
-                    return cy && (""" + SEMANTIC_PROJECTION + ")(cy) === args.expected; }",
-                Map.of("index", index, "expected", expected));
+            document.waitForFunction("args => (" + projectionAt + ")(args.index) === args.expected",
+                    Map.of("index", index, "expected", expected));
         } catch (TimeoutError error) {
-            Assertions.assertThat(semanticProjection(document.locator("section[aria-label='Reaction chains']").nth(index)))
-                    .as("Viewer %s semantic projection", index).isEqualTo(expected);
+            Assertions.assertThat(document.evaluate(projectionAt, index))
+                    .as("Viewer %s semantic projection (null if not rendered)", index).isEqualTo(expected);
             throw error;
         }
     }

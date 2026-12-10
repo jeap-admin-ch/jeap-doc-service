@@ -77,6 +77,7 @@ import ch.admin.bit.jeap.doc.sitegenerator.SystemDocumentationWriter;
 import ch.admin.bit.jeap.doc.sitegenerator.SystemPages;
 import ch.admin.bit.jeap.doc.sitegenerator.WrittenContent;
 import ch.admin.bit.jeap.doc.template.arc42.Arc42Template;
+import com.microsoft.playwright.Page;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -425,7 +426,11 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
 
     /** Scroll and wait together: rendering may replace the diagram while it enters the viewport. */
     protected void showReactionViewer(int index) {
-        page.waitForFunction("""
+        showReactionViewer(page, index);
+    }
+
+    protected void showReactionViewer(Page document, int index) {
+        document.waitForFunction("""
                 index => {
                     const viewer = document.querySelectorAll('section[aria-label="Reaction chains"]')[index];
                     if (!viewer) return false;
