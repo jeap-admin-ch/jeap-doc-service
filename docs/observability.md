@@ -234,6 +234,19 @@ architecture import's, over the two kinds `system` and `rule` instead of an envi
 | `jeap.doc.governance.import`                  | Timer   | `kind`, `result` | One run: how long it took and how it ended - `changed`, `unchanged`, `partial`, `failed`         |
 | `jeap.doc.governance.import.items`            | Counter | `kind`, `outcome`| What a run did: `stored`, `unchanged`, `removed`, `skipped`                                       |
 
+## The deployment-log import
+
+Its meters, and the alert to write on them, are on
+[Importing the Deployment Log Service](deployment-log-import.md#what-it-reports-about-itself) - the same shape
+again, over the three runs `scoped`, `hourly` and `full`.
+
+| Meter                                            | Kind    | Tags              | What it is                                                                                                                                                                    |
+|--------------------------------------------------|---------|-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `jeap.doc.deploymentlog.import.last.success.age` | Gauge   | `run`             | How long ago the `hourly` or `full` run last succeeded, `NaN` if it never has. **The one to alarm on**, for `hourly`. Bound only where a Deployment Log Service is configured |
+| `jeap.doc.deploymentlog.deployments`             | Gauge   | -                 | How many deployments are stored, as the latest successful scheduled run counted them, `NaN` before the first. A drop is a Deployment Log Service that lost its data           |
+| `jeap.doc.deploymentlog.import`                  | Timer   | `run`, `result`   | One run: how long it took and how it ended - `changed`, `unchanged`, `partial`, `failed`                                                                                      |
+| `jeap.doc.deploymentlog.import.items`            | Counter | `item`, `outcome` | What a run did per `resource`, `day` and `deployment`: `stored`, `unchanged`, `removed`, `skipped`                                                                            |
+
 ## What to alarm on
 
 ```promql
@@ -301,5 +314,6 @@ is worse than not answering it: `task_total_memory` was sized from that number.
 - [Generating the documentation](generation.md) - what the builds these meters describe actually do
 - [The scheduled jobs](scheduled-jobs.md) - the schedules the age gauges are read against
 - [Importing the Governance Service](governance-import.md)
+- [Importing the Deployment Log Service](deployment-log-import.md)
 - [Configuration](configuration.md)
 - [Operating the bucket](operating-the-bucket.md)

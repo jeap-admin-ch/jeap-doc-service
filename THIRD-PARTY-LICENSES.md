@@ -15,6 +15,7 @@ Apache License Version 2.0
  * support - [au.com.dius.pact.core:support](https://github.com/pact-foundation/pact-jvm)
  * junit5 - [au.com.dius.pact.provider:junit5](https://github.com/pact-foundation/pact-jvm)
  * ch.admin.bit.jeap:jeap-doc-archrepo - [ch.admin.bit.jeap:jeap-doc-archrepo](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-archrepo)
+ * ch.admin.bit.jeap:jeap-doc-deploymentlog - [ch.admin.bit.jeap:jeap-doc-deploymentlog](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-deploymentlog)
  * ch.admin.bit.jeap:jeap-doc-domain - [ch.admin.bit.jeap:jeap-doc-domain](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-domain)
  * ch.admin.bit.jeap:jeap-doc-governance - [ch.admin.bit.jeap:jeap-doc-governance](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-governance)
  * ch.admin.bit.jeap:jeap-doc-html - [ch.admin.bit.jeap:jeap-doc-html](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-html)

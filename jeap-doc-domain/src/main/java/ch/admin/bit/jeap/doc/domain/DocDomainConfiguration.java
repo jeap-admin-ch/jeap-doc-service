@@ -33,7 +33,8 @@ import java.time.Clock;
 @EnableScheduling
 @EnableConfigurationProperties({UploadProperties.class, SiteProperties.class, BuildProperties.class,
         PublicationProperties.class, ArchitectureImportProperties.class, SearchProperties.class,
-        CustomProperties.class, GovernanceImportProperties.class, GovernanceExcerptProperties.class})
+        CustomProperties.class, GovernanceImportProperties.class, GovernanceExcerptProperties.class,
+        DeploymentLogImportProperties.class})
 public class DocDomainConfiguration {
 
     /**

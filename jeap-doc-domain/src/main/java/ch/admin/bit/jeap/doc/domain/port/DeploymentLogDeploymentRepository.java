@@ -1,0 +1,56 @@
+package ch.admin.bit.jeap.doc.domain.port;
+
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDay;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDayContent;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Where the deployments read from the Deployment Log Service are kept, with the days they were read by.
+ * <p>
+ * Nothing here deletes a deployment by age: a deployment goes when the Deployment Log Service no longer has it.
+ */
+public interface DeploymentLogDeploymentRepository {
+
+    /**
+     * The stored days, without their deployments.
+     *
+     * @param from the first day, null for every stored day
+     */
+    List<DeploymentLogDay> days(LocalDate from);
+
+    /**
+     * Replaces the deployments of the day whole and records the day's tag, in one transaction - so a deployment
+     * the Deployment Log Service removed from the day disappears here too.
+     */
+    void replaceDay(DeploymentLogDayContent day, Instant importedAt);
+
+    /** Records that the stored day is still current, without rewriting its deployments. */
+    void confirmDay(LocalDate day, Instant checkedAt);
+
+    /** Removes the days and every deployment of them. */
+    void removeDays(Collection<LocalDate> days);
+
+    /**
+     * Forgets the stored tag of the day, so that the next hourly run reads it whatever the index says. Does
+     * nothing for a day that is not stored: the next run reads that one anyway.
+     */
+    void markDayStale(LocalDate day);
+
+    /** The tag of the stored deployment. */
+    Optional<String> etagOf(String externalId);
+
+    /** Stores one deployment, replacing what is stored under its external ID. */
+    void store(DeploymentLogDeployment deployment, Instant importedAt);
+
+    /** One stored deployment, by its external ID. */
+    Optional<DeploymentLogDeployment> find(String externalId);
+
+    /** How many deployments are stored. */
+    long count();
+}

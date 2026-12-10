@@ -218,6 +218,11 @@ public abstract class DocServiceIntegrationTestBase {
         return role(null, "governance-notifications", operation);
     }
 
+    /** A role granting the deployment-log webhook call, with no tenant like the governance one. */
+    protected static SemanticApplicationRole deploymentLogNotificationsRole(String operation) {
+        return role(null, "deployment-log-notifications", operation);
+    }
+
     private static SemanticApplicationRole role(String tenantSystem, String resource, String operation) {
         return SemanticApplicationRole.builder()
                 .system(SYSTEM_NAME)

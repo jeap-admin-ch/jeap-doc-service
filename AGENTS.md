@@ -75,6 +75,8 @@ Ports and adapters, one auto-configuration per module - see `docs/architecture.m
 - `jeap-doc-governance/` - everything about the Governance Service: the client of its `/docs-api`, behind
   `GovernanceUpstream`, and the reading of a stored system or rule behind `GovernanceResourceContent`. An adapter
   like any other.
+- `jeap-doc-deploymentlog/` - everything about the Deployment Log Service: the client of its `/docs-api`, behind
+  `DeploymentLogUpstream`. An adapter like any other.
 - `jeap-doc-upstream/` - **how another jEAP service is called**, and the one thing the two adapters above must
   not each have their own copy of: the client and its client-credentials token, the conditional request and the
   entity tag that goes back verbatim, the read that stops at its cap, the redirect that is not followed,

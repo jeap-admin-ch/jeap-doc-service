@@ -39,6 +39,15 @@ public interface ContentSource {
     }
 
     /**
+     * Whether the deployment-log import asks for the site, the same way {@link #publishedByTheGovernanceImport()}
+     * does for the governance import. Such a site is left out of the reconcile schedule: the hourly import asks for
+     * it every hour anyway.
+     */
+    default boolean publishedByTheDeploymentLogImport() {
+        return false;
+    }
+
+    /**
      * Whether a tree is uploaded for a site of this source itself ({@code type=site-docs}), naming no system. A
      * source that takes one takes nothing else: its site documents no system.
      */

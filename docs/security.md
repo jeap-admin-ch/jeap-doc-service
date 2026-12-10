@@ -5,14 +5,15 @@
 The doc service authorizes against **semantic roles**, which requires
 `jeap.security.oauth2.resourceserver.system-name` to be set on the instance:
 
-| Role                                         | Grants                                                                                      |
-|----------------------------------------------|---------------------------------------------------------------------------------------------|
-| `<system-name>_%<system>_@uploads_#write`    | Uploading documentation for the system named in the tenant part                             |
-| `<system-name>_%<site>_@site-uploads_#write` | Uploading the tree of the static site named in the tenant part                              |
-| `<system-name>_@docs_#read`                  | A name kept free by convention; **nothing in the service checks it**                        |
-| `<system-name>_@sites_#admin`                | Asking for a documentation site to be published, and removing a part the site no longer has |
-| `<system-name>_@sites_#read`                 | Reading what the documentation generator has been doing                                     |
-| `<system-name>_@governance-notifications_#write` | Calling the governance webhook - see below                                              |
+| Role                                                 | Grants                                                                                      |
+|------------------------------------------------------|---------------------------------------------------------------------------------------------|
+| `<system-name>_%<system>_@uploads_#write`            | Uploading documentation for the system named in the tenant part                             |
+| `<system-name>_%<site>_@site-uploads_#write`         | Uploading the tree of the static site named in the tenant part                              |
+| `<system-name>_@docs_#read`                          | A name kept free by convention; **nothing in the service checks it**                        |
+| `<system-name>_@sites_#admin`                        | Asking for a documentation site to be published, and removing a part the site no longer has |
+| `<system-name>_@sites_#read`                         | Reading what the documentation generator has been doing                                     |
+| `<system-name>_@governance-notifications_#write`     | Calling the governance webhook - see below                                                  |
+| `<system-name>_@deployment-log-notifications_#write` | Calling the deployment-log webhook - see below                                              |
 
 ## A site is nobody's system
 
@@ -31,6 +32,13 @@ sets it off, and neither implies the other.
 Governance Service completed, which is not any one system's or site's. It is granted to the Governance
 Service's own client, not to a build pipeline - see [the API](api.md#reporting-a-completed-governance-scoring-run)
 and [Importing the Governance Service](governance-import.md).
+
+## The deployment-log webhook
+
+`deployment-log-notifications` carries no tenant for the same reason: a deployment is reported to the whole
+instance, which reads it into the data of every system. It is granted to the Deployment Log Service's own
+client. The governance role does not open this webhook, and this role does not open the governance one. See
+[the API](api.md#reporting-a-deployment) and [Importing the Deployment Log Service](deployment-log-import.md).
 
 ## A system may only change its own documentation
 
@@ -88,8 +96,9 @@ the roles above are for.
 **What the pages read in the browser is open too, and read-only.** It is below `/ui-api` - a root of its own
 beside `/api`, with a security filter chain of its own that answers `GET` and `HEAD` without a token and refuses
 every other method. `/api/**` stays "a bearer token, always", without an exception carved into it. Nothing below
-`/ui-api` answers what the open sites would not show: the live status of a site (see below) and the governance
-excerpt of a system, which repeats what the governance site publishes. See [The REST API](api.md).
+`/ui-api` answers what the open sites would not show: the live status of a site (see below), the governance
+excerpt of a system, which repeats what the governance site publishes, and the details of a deployment, answered
+only where a site shows the deployment log. See [The REST API](api.md).
 
 The actuator keeps its own chain from the jEAP monitoring starter, and `/actuator/prometheus` stays behind Basic
 auth - **its password has to be set per instance**, see [Observability](observability.md).
@@ -241,20 +250,21 @@ Markdown.
 - [Generating the documentation](generation.md)
 - [Observability](observability.md)
 - [Importing the Governance Service](governance-import.md)
+- [Importing the Deployment Log Service](deployment-log-import.md)
 
 ## What the doc service is a client of
 
-Everything above is about who may call the doc service. It calls three services itself: the architecture
+Everything above is about who may call the doc service. It calls four services itself: the architecture
 repository, to read the model it generates the documentation from; - where it is configured - the reaction
-observer, to read what reacts to what at runtime; and - where it is configured - the Governance Service, to
-read its reports.
+observer, to read what reacts to what at runtime; - where it is configured - the Governance Service, to read
+its reports; and - where it is configured - the Deployment Log Service, to read its deployments.
 
-|               |                                                                                                                                                                                                                                                                                                                                               |
-|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| How           | A client-credentials token of this service, obtained through `JeapOAuth2RestClientBuilderFactory` - the jEAP way of calling another service in the system context                                                                                                                                                                             |
-| Which role    | `<system-name>_@architecture-model_#read` for the architecture repository, `<system-name>_@reactions_#read` for the reaction observer, `<system-name>_@governance-documentation_#read` for the Governance Service - all **without a tenant part**, and all granted on **that upstream's** authorization server rather than this service's own |
-| Configured as | `jeap.doc.archrepo.environments.<environment>.client-registration`, `jeap.doc.reactions.environments.<environment>.client-registration` and `jeap.doc.governance.client-registration`, each naming a `spring.security.oauth2.client.registration` entry                                                                                       |
-| Secret        | From the secret store of the platform. Never in a repository                                                                                                                                                                                                                                                                                  |
+|               |                                                                                                                                                                                                                                                                                                                                                                                                                               |
+|---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| How           | A client-credentials token of this service, obtained through `JeapOAuth2RestClientBuilderFactory` - the jEAP way of calling another service in the system context                                                                                                                                                                                                                                                             |
+| Which role    | `<system-name>_@architecture-model_#read` for the architecture repository, `<system-name>_@reactions_#read` for the reaction observer, `<system-name>_@governance-documentation_#read` for the Governance Service, `<system-name>_@deployment-documentation_#read` for the Deployment Log Service - all **without a tenant part**, and all granted on **that upstream's** authorization server rather than this service's own |
+| Configured as | `jeap.doc.archrepo.environments.<environment>.client-registration`, `jeap.doc.reactions.environments.<environment>.client-registration`, `jeap.doc.governance.client-registration` and `jeap.doc.deploymentlog.client-registration`, each naming a `spring.security.oauth2.client.registration` entry                                                                                                                         |
+| Secret        | From the secret store of the platform. Never in a repository                                                                                                                                                                                                                                                                                                                                                                  |
 
 **The reaction observer is read with a token and with nothing else.** It also accepts HTTP Basic with an
 in-memory user, which is what the architecture repository's own importer uses; this service does not, because a

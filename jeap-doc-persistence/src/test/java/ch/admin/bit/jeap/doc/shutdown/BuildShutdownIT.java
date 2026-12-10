@@ -455,6 +455,20 @@ class BuildShutdownIT {
             return ch.admin.bit.jeap.doc.domain.port.GovernanceImportMetrics.NONE;
         }
 
+        /** The deployment-log import's upstream lives in yet another module; this context reads nothing from it. */
+        @Bean
+        ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream deploymentLogUpstream() {
+            ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream upstream =
+                    org.mockito.Mockito.mock(ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream.class);
+            org.mockito.Mockito.when(upstream.isConfigured()).thenReturn(false);
+            return upstream;
+        }
+
+        @Bean
+        ch.admin.bit.jeap.doc.domain.port.DeploymentLogImportMetrics deploymentLogImportMetrics() {
+            return ch.admin.bit.jeap.doc.domain.port.DeploymentLogImportMetrics.NONE;
+        }
+
         /** The publication is not what is under test here, and S3 is not part of this module's tests. */
         @Bean
         SitePublicationStorage publicationStorage() {

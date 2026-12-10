@@ -29,7 +29,10 @@ UI at `/swagger-ui.html`; both are switched off unless the instance sets `jeap.s
 | `POST`   | `/api/architecture/imports`                            | `<system-name>_@sites_#admin`                                                                           | `202`, `429`        | Asks for every architecture repository to be imported - [Asking for the architecture repository to be imported](#asking-for-the-architecture-repository-to-be-imported) |
 | `POST`   | `/api/architecture/environments/{environment}/imports` | `<system-name>_@sites_#admin`                                                                           | `202`, `429`        | Asks for one environment's import - [Asking for the architecture repository to be imported](#asking-for-the-architecture-repository-to-be-imported)                     |
 | `GET`    | `/api/architecture/environments`                       | `<system-name>_@sites_#read`                                                                            | `200`               | What the imports have been doing - [Reading what the imports have been doing](#reading-what-the-imports-have-been-doing)                                                |
-| `POST`   | `/api/governance/webhook`                              | `<system-name>_@governance-notifications_#write`                                                        | `202`, `400`        | Reports a completed scoring run of the Governance Service - [Reporting a completed governance scoring run](#reporting-a-completed-governance-scoring-run)              |
+| `POST`   | `/api/governance/webhook`                              | `<system-name>_@governance-notifications_#write`                                                        | `202`, `400`        | Reports a completed scoring run of the Governance Service - [Reporting a completed governance scoring run](#reporting-a-completed-governance-scoring-run)               |
+| `POST`   | `/api/deployment-log/webhook`                          | `<system-name>_@deployment-log-notifications_#write`                                                    | `202`, `400`        | Reports a deployment that started or finished - [Reporting a deployment](#reporting-a-deployment)                                                                       |
+| `GET`    | `/api/deployment-log/imports`                          | `<system-name>_@sites_#read`                                                                            | `200`               | What the deployment-log imports have been doing - [The deployment-log imports](#the-deployment-log-imports)                                                             |
+| `POST`   | `/api/deployment-log/imports`                          | `<system-name>_@sites_#admin`                                                                           | `202`, `404`, `503` | Asks for a full deployment-log import - [The deployment-log imports](#the-deployment-log-imports)                                                                       |
 
 Every endpoint answers `401` without a valid token and `403` with a token that lacks the role; the upload role is
 checked for the system named in the request. Everything outside `/api` is the documentation site itself.
@@ -691,6 +694,70 @@ This is the only thing an instance has to configure to receive it: the role, and
 client holding it - see [Security](security.md#the-governance-webhook). What happens on this side of the call
 is in [Importing the Governance Service](governance-import.md).
 
+## Reporting a deployment
+
+```
+POST /api/deployment-log/webhook
+Authorization: Bearer ...
+Content-Type: application/json
+
+{
+  "eventId": "6c1e2f0a-1b7d-4e43-9f55-0c8d1a2b3c4d",
+  "type": "deployment-finished",
+  "occurredAt": "2026-10-20T16:17:00+02:00",
+  "deployment": {"externalId": "orders-api-PROD-41", "etag": "\"sha256:9b1f…\"", "day": "2026-10-20"},
+  "system": "orders",
+  "component": "orders-api",
+  "environment": "PROD",
+  "jiraIssueKeys": ["SHOP-1"],
+  "currentStateChanged": true
+}
+```
+
+The Deployment Log Service calls this when a deployment or undeployment starts (`deployment-started`,
+`undeployment-started`) and when it finishes (`deployment-finished`). It is answered `202` **before anything is
+read**: what the call names is handed to the import and read on its own thread.
+
+What the call names decides what is read: the deployment, the version flows of `system`, its current state when
+`currentStateChanged` is true, and - for a finished deployment - the issues of the Jira projects of
+`jiraIssueKeys`. `day` is the day the deployment started on, as an ISO date. `occurredAt`, `component` and
+`environment` are not otherwise read.
+
+A repeated `eventId` on the same instance is ignored for a day, including concurrent deliveries.
+A call that names no deployment, day or system, or has a `type` this
+version does not know, is still answered `202` and leads to a full import. A missing or blank `eventId` answers
+`400`. The role carries no tenant - see [Security](security.md#the-deployment-log-webhook). What happens on this
+side of the call is in [Importing the Deployment Log Service](deployment-log-import.md).
+
+## The deployment-log imports
+
+```
+GET /api/deployment-log/imports
+```
+
+```json
+{
+  "configured": true,
+  "imports": [
+    {"run": "SCOPED", "deploymentCount": 412318, "lastAttemptAt": "2026-12-10T08:31:02Z",
+     "lastSuccessAt": "2026-12-10T08:31:02Z", "lastOutcome": "CHANGED", "failureReason": null},
+    {"run": "HOURLY", "deploymentCount": 412310, "lastAttemptAt": "2026-12-10T08:15:40Z",
+     "lastSuccessAt": "2026-12-10T08:15:40Z", "lastOutcome": "UNCHANGED", "failureReason": null},
+    {"run": "FULL", "deploymentCount": 412107, "lastAttemptAt": "2026-12-10T02:41:12Z",
+     "lastSuccessAt": "2026-12-10T02:41:12Z", "lastOutcome": "PARTIAL",
+     "failureReason": "the day 2026-10-20: it is larger than the 16MB this service reads"}
+  ]
+}
+```
+
+One entry per run, whether it has happened or not; `lastOutcome` is `null` for a run that never has.
+`deploymentCount` is how many deployments were stored when the run ended. `configured` is false on an instance
+with no Deployment Log Service.
+
+`POST /api/deployment-log/imports` asks this instance for a full import and answers `202` at once; it runs in
+the background like the nightly one. `404` where no Deployment Log Service is configured, `503` while the
+instance is stopping.
+
 ## Everything outside /api is the documentation
 
 The doc service is a web server as well as an API: every path that is not the API, the actuator, the OpenAPI
@@ -704,10 +771,11 @@ below it. `/api` is called by pipelines and services and always needs a bearer t
 So `/ui-api` is **open and read-only**: `GET` and `HEAD` are answered without a token, and every other method is
 refused. Nothing below it answers what the open sites would not show.
 
-| Resource                                                  | What it answers                                                                                                                                                                                      |
-|-----------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `GET /ui-api/sites/{site}/live-status`                    | When each environment of the site last read its architecture repository, whether the import is behind, and when each schedule fires next. Never cached (`no-store`); `404` for a site not configured |
-| `GET /ui-api/excerpts/governance/systems?system={system}` | The governance excerpt of a system, which its architecture pages show - see below                                                                                                                    |
+| Resource                                                         | What it answers                                                                                                                                                                                      |
+|------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GET /ui-api/sites/{site}/live-status`                           | When each environment of the site last read its architecture repository, whether the import is behind, and when each schedule fires next. Never cached (`no-store`); `404` for a site not configured |
+| `GET /ui-api/excerpts/governance/systems?system={system}`        | The governance excerpt of a system, which its architecture pages show - see below                                                                                                                    |
+| `GET /ui-api/deployment-log/deployments?externalId={externalId}` | One deployment of the Deployment Log Service, which the details page of a deployment shows - see below                                                                                               |
 
 The live status is answered whether or not the site has been published, so a site that has never been generated
 still reports why. The About page fetches it, because those statements would freeze into a page that is not
@@ -766,6 +834,34 @@ every view, and must not depend on another service being up.
 
 There is one resource per system and none per component: a component page reads its system's answer and shows
 its own entry, so all pages of a system share one entity tag and one cache entry.
+
+### The details of a deployment
+
+`GET /ui-api/deployment-log/deployments?externalId={externalId}` is what the details page of a deployment
+shows. `externalId` is the identifier the Deployment Log Service gave the deployment, matched exactly. It is a
+query parameter for the same reason as `system` above. It is answered from the deployments the
+[deployment-log import](deployment-log-import.md) stored, **never from the Deployment Log Service**, so a
+deployment the import stored is answered at once, without a site being rebuilt.
+
+```json
+{
+  "deployment": {"externalId": "orders-api-PROD-41", "system": "orders", "component": "orders-api",
+                 "environment": "PROD", "startedAt": "2026-10-20T16:12:00+02:00", "...": "..."},
+  "links": {}
+}
+```
+
+- `deployment` is the deployment as the Deployment Log Service's `/docs-api` delivered it, field for field, so
+  a field it adds reaches the page without a change here. Its times carry the offset the Deployment Log Service
+  gave them.
+- `links` is empty in this version. A link is set only where the page it leads to exists, and no page a link
+  would lead to is written yet.
+- A weak `ETag` over the body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match` - weak for
+  the reason given above.
+- `404` with a problem document and `Cache-Control: no-store` where no deployment of the identifier is stored,
+  or no identifier is named - and **where no site shows the deployment log**, whatever is stored. Nothing below
+  `/ui-api` answers what the open sites would not show, and no content source of this version publishes the
+  deployment log, so for now every deployment is answered with `404`.
 
 ## Removing custom documentation
 
@@ -847,6 +943,7 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" \
 - [Uploads](uploads.md)
 - [Architecture](architecture.md)
 - [Importing the Governance Service](governance-import.md)
+- [Importing the Deployment Log Service](deployment-log-import.md)
 - [Security](security.md)
 
 

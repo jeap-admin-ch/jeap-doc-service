@@ -1,0 +1,51 @@
+package ch.admin.bit.jeap.doc.domain.deploymentlog;
+
+import ch.admin.bit.jeap.doc.domain.DocumentationSites;
+import ch.admin.bit.jeap.doc.domain.Site;
+import ch.admin.bit.jeap.doc.domain.content.ContentSources;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * One deployment as the details page of a deployment reads it live, by the identifier the Deployment Log Service
+ * gave it.
+ * <p>
+ * <b>Answered from what the deployment-log import stored, and never from the Deployment Log Service</b>: a page
+ * asks on every view and must not depend on another service being up. A deployment the import stored is answered
+ * the moment it is stored, without a site being rebuilt.
+ * <p>
+ * <b>Only where a site publishes the deployment log.</b> What is read here is open, and must not show what no
+ * open site shows: without a site whose content source is published by the deployment-log import, nothing is
+ * answered, whatever is stored.
+ */
+@Service
+public class DeploymentLogDetails {
+
+    private final DeploymentLogDeploymentRepository deployments;
+
+    /** The sites the deployments are shown on. Sites are fixed while the service runs. */
+    private final List<String> publishingSites;
+
+    public DeploymentLogDetails(DeploymentLogDeploymentRepository deployments, DocumentationSites sites,
+                                ContentSources contentSources) {
+        this.deployments = deployments;
+        this.publishingSites = sites.all().stream()
+                .filter(site -> contentSources.of(site).publishedByTheDeploymentLogImport())
+                .map(Site::id)
+                .toList();
+    }
+
+    /**
+     * @param externalId the identifier the Deployment Log Service gave the deployment, matched exactly
+     * @return empty where no site publishes the deployment log, or no deployment of this identifier is stored
+     */
+    public Optional<DeploymentLogDeployment> of(String externalId) {
+        if (externalId == null || externalId.isBlank() || publishingSites.isEmpty()) {
+            return Optional.empty();
+        }
+        return deployments.find(externalId);
+    }
+}

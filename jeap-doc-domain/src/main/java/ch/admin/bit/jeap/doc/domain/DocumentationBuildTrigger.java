@@ -142,7 +142,7 @@ public class DocumentationBuildTrigger {
         // The governance import is instance-wide, so a governance site has no environment to check it
         // against - unlike the architecture import, which only excludes an environment the model is actually
         // configured for.
-        if (source.publishedByTheGovernanceImport()) {
+        if (source.publishedByTheGovernanceImport() || source.publishedByTheDeploymentLogImport()) {
             return true;
         }
         return source.publishedByTheArchitectureImport() && site.environments().stream()
@@ -160,6 +160,28 @@ public class DocumentationBuildTrigger {
         int requested = 0;
         for (Site site : sites.all()) {
             if (!contentSources.of(site).publishedByTheGovernanceImport()) {
+                continue;
+            }
+            List<SitePart> parts = partition.partsOf(site);
+            requestParts(parts, BuildTrigger.IMPORT, Publication.askedAt(clock.instant()), false);
+            metrics.triggered(site.id(), BuildTrigger.IMPORT, parts.size());
+            requested += parts.size();
+        }
+        return requested;
+    }
+
+    /**
+     * Asks for every part of every site whose content is published by the deployment-log import, and reports how
+     * many parts that was. Like the governance import, there is no environment: one Deployment Log Service feeds
+     * the instance.
+     * <p>
+     * No other import asks for such a site - sites do not trigger each other - so a change of the architecture
+     * model reaches its links with the next hourly import.
+     */
+    public int requestBecauseTheDeploymentLogWasImported() {
+        int requested = 0;
+        for (Site site : sites.all()) {
+            if (!contentSources.of(site).publishedByTheDeploymentLogImport()) {
                 continue;
             }
             List<SitePart> parts = partition.partsOf(site);

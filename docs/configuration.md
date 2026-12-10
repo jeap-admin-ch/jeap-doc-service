@@ -499,6 +499,41 @@ An instance that configures no `jeap.doc.governance.url` reads no Governance Ser
 no governance site. The Governance Service is not called while the service starts, for the same reason the
 architecture repository is not: it may be deploying.
 
+## The Deployment Log Service
+
+Where the deployments are read from. Instance-wide like the Governance Service: one Deployment Log Service
+records the deployments of every environment. A blank `url` counts as no Deployment Log Service configured.
+
+```yaml
+jeap:
+  doc:
+    deploymentlog:
+      url: https://internal.example.ch/deploymentlog
+      client-registration: doc-service-deploymentlog
+      max-resource-size: 16MB
+      import:
+        cron: "0 15 * * * *"
+        full-cron: "0 30 2 * * *"
+        days-back: 90
+```
+
+| Property                                          | Default                       | Description                                                                                                                                                                                                                         |
+|---------------------------------------------------|-------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `jeap.doc.deploymentlog.url`                      | -                             | Where the Deployment Log Service is, with its context path. On a platform giving a service two hostnames this is the **internal** one                                                                                               |
+| `jeap.doc.deploymentlog.client-registration`      | -                             | The `spring.security.oauth2.client.registration` entry the token is obtained with. Its client needs `<system-name>_@deployment-documentation_#read` **on the Deployment Log Service's authorization server**. Required with a `url` |
+| `jeap.doc.deploymentlog.client.*`                 | as for the Governance Service | `connect-timeout`, `read-timeout`, `retries`, `retry-delay`, `retry-jitter` and `max-retry-delay`, with the same defaults and meaning as `jeap.doc.governance.client.*`                                                             |
+| `jeap.doc.deploymentlog.max-resource-size`        | `16MB`                        | The largest body that is read - a day of deployments, or the version flows of a system. A bigger one is not replicated, with a warning naming it                                                                                    |
+| `jeap.doc.deploymentlog.import.cron`              | `0 15 * * * *`                | The hourly run. **Empty or `-` means never** - see [the import](deployment-log-import.md) and [the scheduled jobs](scheduled-jobs.md)                                                                                               |
+| `jeap.doc.deploymentlog.import.full-cron`         | `0 30 2 * * *`                | The full reconciliation over every day. **Empty or `-` means never**                                                                                                                                                                |
+| `jeap.doc.deploymentlog.import.days-back`         | `90`                          | How many days back from today the hourly run reads. At least `1`                                                                                                                                                                    |
+| `jeap.doc.deploymentlog.import.day-concurrency`   | `4`                           | How many days are read at the same time, `1` to `16`                                                                                                                                                                                |
+| `jeap.doc.deploymentlog.import.replica-lag-pause` | `PT1S`                        | How long to wait before reading a deployment once more when it does not carry the tag the webhook call named                                                                                                                        |
+
+An instance with a site whose content source needs the deployment-log import requires `jeap.doc.deploymentlog.url`
+at startup. Other instances may omit it; the webhook still answers `202` but reads nothing. A configured `url`
+must be absolute and have a `client-registration` that the instance's OAuth2 client registry knows.
+The Deployment Log Service is not called while the service starts.
+
 ## The reactions
 
 What reacts to what at runtime, read from the [reaction observer](architecture-import.md) of each stage and
@@ -652,6 +687,7 @@ sets any of these itself wins**; they are defaults, not decisions.
 - [The scheduled jobs](scheduled-jobs.md) - what runs when, and which of them may overlap
 - [Importing the Governance Service](governance-import.md)
 - [The governance site](governance-site.md)
+- [Importing the Deployment Log Service](deployment-log-import.md)
 - [Uploads](uploads.md)
 - [Security](security.md)
 

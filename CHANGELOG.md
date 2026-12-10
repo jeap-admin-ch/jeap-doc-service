@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.6.0] - 2026-12-10
+
+### Added
+- Import the Deployment Log Service's `/docs-api` into the service's own tables: the new module
+  `jeap-doc-deploymentlog` reads the environments, the systems and Jira projects indexes with what they list,
+  and every deployment day. An hourly run reads the last `jeap.doc.deploymentlog.import.days-back` days, a nightly
+  run reads every day. Hourly runs also read every day until a full run has ended with nothing failed. The days index is
+  read unconditionally. Within the run's window, a day missing from the index is removed only after it answers `404`.
+- `POST /api/deployment-log/webhook` with the role `deployment-log-notifications` / `write`: answers `202` and
+  reads only what the call names. Repeated event IDs are ignored for a day, and calls arriving during an import
+  are merged into one.
+- `GET /api/deployment-log/imports` reports the three runs; `POST /api/deployment-log/imports` asks for a full
+  import.
+- `GET /ui-api/deployment-log/deployments?externalId=` answers one stored deployment for the details page of a
+  deployment: open, with a weak entity tag and `304`, and `404` until a site shows the deployment log.
+- The meters `jeap.doc.deploymentlog.import`, `.import.items`, `.import.last.success.age` and
+  `jeap.doc.deploymentlog.deployments`.
+
 ## [6.5.0] - 2026-12-09
 
 ### Dependencies

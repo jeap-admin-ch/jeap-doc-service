@@ -441,6 +441,70 @@ class DocumentationBuildTriggerTest {
         verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean());
     }
 
+    @Test
+    void requestBecauseTheDeploymentLogWasImported_thenEveryPartOfTheDeploymentsSiteIsAskedFor() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
+                deploymentsSite())), new FakeDeploymentLogContent());
+
+        int parts = withDeployments.requestBecauseTheDeploymentLogWasImported();
+
+        assertThat(parts).isOne();
+        verify(requests).requestAll(eq(List.of(PartKey.shellOf("deployments"))), eq(BuildTrigger.IMPORT), eq(NOW),
+                any(), eq(false));
+        assertThat(metrics.triggered).containsExactly("deployments:IMPORT:1");
+    }
+
+    /** Sites do not trigger each other: a model import reaches the deployment site's links with the hourly import. */
+    @Test
+    void requestBecauseTheArchitectureWasImported_whenADeploymentsSiteExists_thenItIsNotAskedFor() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
+                deploymentsSite())), new FakeDeploymentLogContent());
+
+        assertThat(withDeployments.requestBecauseTheArchitectureWasImported("dev")).isZero();
+        assertThat(withDeployments.requestBecauseTheGovernanceWasImported()).isZero();
+    }
+
+    @Test
+    void requestBecauseNothingElsePublishesTheSite_whenADeploymentsSiteExists_thenItIsLeftToTheImport() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
+                deploymentsSite())), new FakeDeploymentLogContent());
+
+        assertThat(withDeployments.requestBecauseNothingElsePublishesTheSite()).isZero();
+    }
+
+    @Test
+    void requestBecauseTheDeploymentLogWasImported_whenNoSiteHasThatContent_thenNothingIsAskedFor() {
+        assertThat(trigger.requestBecauseTheDeploymentLogWasImported()).isZero();
+
+        verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean());
+    }
+
+    private static SiteProperties.Site deploymentsSite() {
+        SiteProperties.Site site = new SiteProperties.Site();
+        site.setPerEnvironment(false);
+        site.setContent("deployment-log");
+        return site;
+    }
+
+    /** A stand-in for the deployment-log content source, shell-only like the static site it extends. */
+    private static final class FakeDeploymentLogContent extends StaticSiteContent {
+
+        @Override
+        public String id() {
+            return "deployment-log";
+        }
+
+        @Override
+        public boolean publishedByTheDeploymentLogImport() {
+            return true;
+        }
+
+        @Override
+        public boolean takesSiteUploads() {
+            return false;
+        }
+    }
+
     /** A site of the content source {@code FakeGovernanceContent} resolves to, without environments. */
     private static SiteProperties.Site governanceSite() {
         SiteProperties.Site site = new SiteProperties.Site();

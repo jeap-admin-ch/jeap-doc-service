@@ -23,6 +23,11 @@ public final class Roles {
      * which is not any one system's or site's.
      */
     public static final String RESOURCE_GOVERNANCE_NOTIFICATIONS = "governance-notifications";
+    /**
+     * The Deployment Log Service's webhook call. Carries no tenant, like the governance one: a deployment is
+     * reported to the whole instance, not to one system's or site's grant.
+     */
+    public static final String RESOURCE_DEPLOYMENT_LOG_NOTIFICATIONS = "deployment-log-notifications";
     public static final String OPERATION_READ = "read";
     public static final String OPERATION_WRITE = "write";
     public static final String OPERATION_ADMIN = "admin";
@@ -106,6 +111,12 @@ public final class Roles {
      */
     public static final String HAS_GOVERNANCE_NOTIFICATIONS_WRITE_ROLE =
             CHECKING + RESOURCE_GOVERNANCE_NOTIFICATIONS + THEN + OPERATION_WRITE + DONE;
+
+    /**
+     * Notifying this service that a deployment was recorded or changed.
+     */
+    public static final String HAS_DEPLOYMENT_LOG_NOTIFICATIONS_WRITE_ROLE =
+            CHECKING + RESOURCE_DEPLOYMENT_LOG_NOTIFICATIONS + THEN + OPERATION_WRITE + DONE;
 
     private Roles() {
     }
