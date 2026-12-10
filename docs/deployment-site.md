@@ -1,0 +1,141 @@
+# The deployment site
+
+**Contents**
+
+- [Configuring it](#configuring-it)
+- [Its pages](#its-pages)
+- [The details of a deployment](#the-details-of-a-deployment)
+- [Links into the architecture documentation](#links-into-the-architecture-documentation)
+- [How much is listed](#how-much-is-listed)
+- [When it is generated](#when-it-is-generated)
+- [Related](#related)
+
+This page is about **the site the deployment-log import publishes**: its configuration and its pages. For what
+is read from the Deployment Log Service and when, see
+[Importing the Deployment Log Service](deployment-log-import.md).
+
+## Configuring it
+
+A site with `content: deployment-log` is generated entirely from what the deployment-log import stored. It has
+no system part, no upload and no structure template. It is shell only: one part, one build. It has **no
+environments**, because one Deployment Log Service records the deployments of every stage:
+
+```yaml
+jeap:
+  doc:
+    sites:
+      deployments:
+        title: Deployments
+        per-environment: false
+        content: deployment-log
+        publish-on-upload: false
+```
+
+The service refuses to start where such a site has environments, or where `jeap.doc.deploymentlog.url` and
+`jeap.doc.deploymentlog.client-registration` are not configured. Without the import, nothing would ever publish
+the site. `publish-on-upload` has no effect, since nothing is uploaded for this content. See
+[Configuration](configuration.md#the-deployment-log-service) for the upstream and for the
+[limits of the lists](configuration.md#the-deployment-site).
+
+## Its pages
+
+Every segment below is a slug. Names are given slugs in their natural order, ignoring case, so the same names
+always get the same slugs. Names that differ only in case are one name, as the Deployment Log Service compares
+them. Unlike the governance site, the deployment site cannot leave a system out. A second name with the slug of
+an earlier one gets a numbered slug, such as `orders-2`, and a name without a letter or digit gets `x`.
+
+| Page            | Path                                       | Shows                                                                                                                                                                               |
+|-----------------|--------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Start           | `/`                                        | What the site shows, with links to the systems, the stages and the changes                                                                                                          |
+| Systems         | `systems/`                                 | Every system, by group, with its components                                                                                                                                         |
+| System overview | `systems/<system>/`                        | Group, aliases and architecture links; the current state, one row per component and one column per environment; how many deployments each environment's history lists               |
+| History         | `systems/<system>/history/<environment>/`  | The deployments of the system on one environment, the newest first. Only where the system has a deployment there                                                                    |
+| Component       | `systems/<system>/components/<component>/` | The versions of the component as they moved through the stages, the most recently deployed first, each with its latency and its deployments. Only for a component with a deployment |
+| Stages          | `stages/`                                  | Every environment, in staging order                                                                                                                                                 |
+| Stage           | `stages/<environment>/`                    | The recent deployments of all systems on one environment, the newest first                                                                                                          |
+| Changes         | `changes/`                                 | Every Jira project whose issues deployments named                                                                                                                                   |
+| Jira project    | `changes/<project>/`                       | The issues of the project deployed recently, those not yet on a productive environment first, with the highest stage each reached and failed on                                     |
+| Jira issue      | `changes/<project>/<issue>/`               | The deployments whose changelog names the issue, the newest first. Only for the most recently active issues                                                                         |
+| Deployment      | `deployment/?id=<external ID>`             | The details of one deployment - see below                                                                                                                                           |
+
+The start time of every listed deployment links to its details. A cell of the current state shows the version
+and when it was deployed, and that time links to the details of the deployment. The latency of a version is the time from its first successful deployment on
+the first stage of the version flows to its first successful deployment on the last one; the Deployment Log
+Service names both stages and computes the latency.
+
+The values come from the Deployment Log Service as they were delivered. Upstream text is shown as text, never
+as markup: the pages are written through the same Markdown writer as every other generated page.
+
+## The details of a deployment
+
+The site has **one** details page, `deployment/`, rather than a page per deployment: a page per deployment would
+be most of the site, and most of its build. The page names the deployment in its address, `?id=` and the
+identifier the Deployment Log Service gave it. Once the page has loaded, it reads the deployment from
+[`GET /ui-api/deployment-log/deployments`](api.md#the-details-of-a-deployment). That read is answered from what
+the import stored, so a deployment is shown as soon as it is stored, without a build.
+
+The page shows the fields the details read API publishes: the system, the component, the environment and the
+start time. The system and the component link to their pages on this site, and the page lists the Jira issues of
+the deployment's changelog that have a view on this site, each linking to it. Nothing else of what the Deployment
+Log Service delivered is shown: the read API publishes no more - see [Security](security.md). The start time is
+written in the zone the lists are written in - the time zone of the doc service - so a deployment shows the same
+time in a list and on its details page.
+
+It keeps the sidebar, so a reader arriving from a link can go on from it, but it is not an entry of the sidebar,
+and the search does not index it: without a deployment to show it shows nothing. It says so instead of the
+details in three cases:
+
+| Case                         | What the page says                                                                                             |
+|------------------------------|----------------------------------------------------------------------------------------------------------------|
+| The address names none       | No deployment is named. This page shows a deployment when its address names one, as the links of the lists do. |
+| The deployment is not stored | This deployment is not known. A deployment recorded moments ago appears after the next import.                 |
+| The read fails or times out  | The details of this deployment could not be loaded. The rest of the site is not affected; try again later.     |
+
+A deployment keeps its details however old it is. The [limits](#how-much-is-listed) decide only what the lists
+show.
+
+## Links into the architecture documentation
+
+The system overview and the component page link into the architecture documentation where a component leads
+there. Nothing else on the site does, and the details page does not: the component's page is one step away.
+
+- **The architecture site** is the `default` site where its content is `system-documentation`, and otherwise the
+  first site in configuration order whose content is. An instance without one has no architecture links.
+- **A component is matched by its name**, ignoring case, in the architecture model of that site's main
+  environment first, and otherwise in the first other environment whose model has a component of that name.
+  The one architecture system that holds the name there is the component's owner. A name that two systems hold
+  has no owner, because a link could lead to the wrong one.
+- **A system is never matched by its name or aliases**: the Deployment Log Service and the architecture
+  repository may name the same system differently. The system overview links to every architecture system
+  that owns one of its components, the one owning most first.
+
+A link is an absolute URL, because the architecture site is another site and outside this build's link check.
+Before any model was imported there are no architecture links, and the deployment site is published all the
+same.
+
+## How much is listed
+
+The lists of the site are bounded, so that a long-lived landscape does not make the site grow without end. The
+limits are the `jeap.doc.deploymentlog.presentation.*` properties - see
+[Configuration](configuration.md#the-deployment-site). Every period is counted back from the time of the build.
+Where a limit cuts a list, the page says how many entries are shown and how many are not listed. The current
+state on the system overview is shown however old it is.
+
+These limits only decide what is listed. Nothing is deleted because of them: every deployment the import stored
+keeps its details.
+
+## When it is generated
+
+After every hourly and full import, and after every scoped import that stored something, a build of the site is
+asked for. The windows a page shows move with time even when no data changed, which is why the hourly import
+asks for a build each time. A build over content that did not move is skipped by its digest.
+
+A build asked for because of a webhook call records how long it took from the first call to publication -
+`jeap.doc.deploymentlog.webhook.publication`, see [Observability](observability.md#the-deployment-log-import).
+
+## Related
+
+- [Importing the Deployment Log Service](deployment-log-import.md)
+- [Configuration](configuration.md#the-deployment-site)
+- [The REST API](api.md#the-details-of-a-deployment)
+- [Search](search.md)

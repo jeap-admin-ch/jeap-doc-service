@@ -1,11 +1,14 @@
 package ch.admin.bit.jeap.doc.persistence;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 interface DeploymentLogDeploymentJpaRepository extends JpaRepository<DeploymentLogDeploymentEntity, String> {
@@ -21,4 +24,26 @@ interface DeploymentLogDeploymentJpaRepository extends JpaRepository<DeploymentL
     @Query(value = "delete from deploymentlog_deployment where day = :day or external_id = any(:externalIds)",
             nativeQuery = true)
     int clearForDay(@Param("day") LocalDate day, @Param("externalIds") String[] externalIds);
+
+    /** The deployments per system, component and environment that started at or after the moment. */
+    @Query("select d.systemName, d.component, d.environment, count(d) from DeploymentLogDeploymentEntity d "
+           + "where d.startedAt >= :since group by d.systemName, d.component, d.environment")
+    List<Object[]> countBySubjectSince(@Param("since") Instant since);
+
+    @Query("select d from DeploymentLogDeploymentEntity d where lower(d.systemName) = lower(:system) "
+           + "and d.environment = :environment and d.startedAt >= :since "
+           + "order by d.startedAt desc, d.externalId desc")
+    List<DeploymentLogDeploymentEntity> findLatestOfSystem(@Param("system") String system,
+                                                           @Param("environment") String environment,
+                                                           @Param("since") Instant since, Limit limit);
+
+    @Query("select d from DeploymentLogDeploymentEntity d where d.environment = :environment "
+           + "and d.startedAt >= :since order by d.startedAt desc, d.externalId desc")
+    List<DeploymentLogDeploymentEntity> findLatestOnEnvironment(@Param("environment") String environment,
+                                                                @Param("since") Instant since, Limit limit);
+
+    /** The start of each of the deployments, without their content. Bound as one array, as in clearForDay. */
+    @Query(value = "select external_id, started_at from deploymentlog_deployment "
+                   + "where external_id = any(:externalIds) and started_at >= :since", nativeQuery = true)
+    List<Object[]> findStartedAt(@Param("externalIds") String[] externalIds, @Param("since") Instant since);
 }

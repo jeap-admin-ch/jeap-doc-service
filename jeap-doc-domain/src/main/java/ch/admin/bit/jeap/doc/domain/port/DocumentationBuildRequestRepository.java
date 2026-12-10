@@ -40,7 +40,24 @@ public interface DocumentationBuildRequestRepository {
      *               published. An operator forcing a publication is the case: the reason to force one is that
      *               something outside the content changed
      */
-    boolean request(PartKey part, BuildTrigger trigger, Instant now, Publication publication, boolean forced);
+    default boolean request(PartKey part, BuildTrigger trigger, Instant now, Publication publication,
+                            boolean forced) {
+        return request(part, trigger, now, publication, forced, null);
+    }
+
+    /**
+     * Asks for a build like {@link #request(PartKey, BuildTrigger, Instant, Publication, boolean)}, on behalf of a
+     * webhook call.
+     * <p>
+     * <b>A third thing an ask changes about a request it joins</b>: the request keeps the earlier of the two
+     * notification instants. The build serves the data of every call merged into it, so the
+     * webhook-to-publication metric starts at the first of them.
+     *
+     * @param notifiedAt when the first webhook call behind this ask was received, null for an ask no webhook
+     *                   call made
+     */
+    boolean request(PartKey part, BuildTrigger trigger, Instant now, Publication publication, boolean forced,
+                    Instant notifiedAt);
 
     /**
      * Asks for a build of every one of the given parts, and reports how many of them were not already owed
@@ -51,8 +68,17 @@ public interface DocumentationBuildRequestRepository {
      * instance that sees the first part of fifty and none of the rest can build that one, find nothing else
      * owed, and report a publication that took seconds.
      */
+    default int requestAll(List<PartKey> parts, BuildTrigger trigger, Instant now, Publication publication,
+                           boolean forced) {
+        return requestAll(parts, trigger, now, publication, forced, null);
+    }
+
+    /**
+     * Asks for a build of every one of the given parts on behalf of a webhook call, as
+     * {@link #request(PartKey, BuildTrigger, Instant, Publication, boolean, Instant)} does for one.
+     */
     int requestAll(List<PartKey> parts, BuildTrigger trigger, Instant now, Publication publication,
-                   boolean forced);
+                   boolean forced, Instant notifiedAt);
 
     /**
      * The parts with a pending request, oldest first. Read only: claiming happens inside the part's lock.

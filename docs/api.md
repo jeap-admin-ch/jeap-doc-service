@@ -848,20 +848,24 @@ deployment the import stored is answered at once, without a site being rebuilt.
 {
   "deployment": {"externalId": "orders-api-PROD-41", "system": "orders", "component": "orders-api",
                  "environment": "PROD", "startedAt": "2026-10-20T14:12:00Z"},
-  "links": {}
+  "links": {"system": "systems/orders/", "component": "systems/orders/components/orders-api/",
+            "jiraIssuePages": {"ORD-12": "changes/ord/ord-12/"}}
 }
 ```
 
 - `deployment` contains only the five fields shown above. `startedAt` is the start time in UTC.
   The response does not include the stored upstream payload.
-- `links` is empty in this version. A link is set only where the page it leads to exists, and no page a link
-  would lead to is written yet.
-- A weak `ETag` over the body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match` - weak for
-  the reason given above.
+- `links` are the pages of the [deployment site](deployment-site.md) the details link to: the system's
+  overview, the component's page and the view of each Jira issue of the changelog. Each is set only where the
+  site has that page. They are computed from what is stored, by the same rules the site is written by, and
+  reused for up to a minute - so a link may lead to a page the next build writes. A path is **relative to the site's root**, without a leading slash, so that
+  the page resolves it against the base URL of the site it is on.
+- A weak `ETag` over the whole body, the links included, `Cache-Control: no-cache`, and `304` for a matching
+  `If-None-Match` - weak for the reason given above. A link that moves changes the tag.
 - `404` with a problem document and `Cache-Control: no-store` where no deployment of the identifier is stored,
   or no identifier is named - and **where no site shows the deployment log**, whatever is stored. Nothing below
-  `/ui-api` answers what the open sites would not show, and no content source of this version publishes the
-  deployment log, so for now every deployment is answered with `404`.
+  `/ui-api` answers what the open sites would not show: on an instance without a site of
+  `content: deployment-log`, every deployment is answered with `404`.
 
 ## Removing custom documentation
 

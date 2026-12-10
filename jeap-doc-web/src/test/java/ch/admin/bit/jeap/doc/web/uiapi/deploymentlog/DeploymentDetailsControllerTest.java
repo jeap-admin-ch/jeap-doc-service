@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.web.uiapi.deploymentlog;
 
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinks;
 import ch.admin.bit.jeap.doc.web.uiapi.UiApiPaths;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,30 +35,64 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DeploymentDetailsControllerTest {
 
     private static final String EXTERNAL_ID = "orders-api-PROD-41";
+    private static final DeploymentLogLinks NO_LINKS = new DeploymentLogLinks(null, null, Map.of());
 
     private final DeploymentLogDetails details = mock(DeploymentLogDetails.class);
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        when(details.of(any())).thenReturn(Optional.empty());
-        when(details.of(EXTERNAL_ID)).thenReturn(Optional.of(deployment("2026-10-20T14:12:00Z")));
+        when(details.shown(any())).thenReturn(Optional.empty());
+        when(details.shown(EXTERNAL_ID)).thenReturn(Optional.of(shown("2026-10-20T14:12:00Z", NO_LINKS)));
         mockMvc = MockMvcBuilders
                 .standaloneSetup(new DeploymentDetailsController(details, JsonMapper.builder().build()))
                 .build();
     }
 
     @Test
-    void get_thenOnlyThePublicDeploymentFieldsAndNoLinks() throws Exception {
+    void get_thenOnlyThePublicDeploymentFieldsAndItsLinks() throws Exception {
         mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(content().json("""
                         {"deployment":{"externalId":"orders-api-PROD-41","system":"orders","component":"orders-api",
-                                       "environment":"PROD","startedAt":"2026-10-20T14:12:00Z"},"links":{}}
+                                       "environment":"PROD","startedAt":"2026-10-20T14:12:00Z"},
+                         "links":{"jiraIssuePages":{}}}
                         """, JsonCompareMode.STRICT))
                 .andExpect(header().string(HttpHeaders.ETAG, startsWith("W/\"sha256:")))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"));
+    }
+
+    /**
+     * Relative to the site's root, so the details page resolves them against the site it is on and the answer
+     * names no site.
+     */
+    @Test
+    void get_thenThePagesOfTheDeploymentSiteItLinksToRelativeToTheSiteRoot() throws Exception {
+        when(details.shown(EXTERNAL_ID)).thenReturn(Optional.of(shown("2026-10-20T14:12:00Z",
+                new DeploymentLogLinks("/systems/orders/", "/systems/orders/components/orders-api/",
+                        Map.of("ORD-9", "/changes/ord/ord-9/", "ORD-10", "/changes/ord/ord-10/")))));
+
+        mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.links.system").value("systems/orders/"))
+                .andExpect(jsonPath("$.links.component").value("systems/orders/components/orders-api/"))
+                .andExpect(jsonPath("$.links.jiraIssuePages.ORD-9").value("changes/ord/ord-9/"))
+                .andExpect(jsonPath("$.links.jiraIssuePages.ORD-10").value("changes/ord/ord-10/"));
+    }
+
+    /** A page that appears changes the answer, so a reader holding the old tag gets the new links. */
+    @Test
+    void get_whenTheLinksChanged_thenTheOldTagDoesNotMatch() throws Exception {
+        String etag = mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
+                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        when(details.shown(EXTERNAL_ID)).thenReturn(Optional.of(shown("2026-10-20T14:12:00Z",
+                new DeploymentLogLinks("/systems/orders/", null, Map.of()))));
+
+        mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID)
+                        .header(HttpHeaders.IF_NONE_MATCH, etag))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.links.system").value("systems/orders/"));
     }
 
     @Test
@@ -74,7 +110,7 @@ class DeploymentDetailsControllerTest {
     void get_whenPublicDetailsChanged_thenTheOldTagDoesNotMatch() throws Exception {
         String etag = mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
                 .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
-        when(details.of(EXTERNAL_ID)).thenReturn(Optional.of(deployment("2026-10-20T14:13:00Z")));
+        when(details.shown(EXTERNAL_ID)).thenReturn(Optional.of(shown("2026-10-20T14:13:00Z", NO_LINKS)));
 
         String changed = mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID)
                         .header(HttpHeaders.IF_NONE_MATCH, etag))
@@ -104,7 +140,8 @@ class DeploymentDetailsControllerTest {
                 .andExpect(jsonPath("$.instance").value(UiApiPaths.DEPLOYMENT_DETAILS));
     }
 
-    private static DeploymentLogDetails.Deployment deployment(String startedAt) {
-        return new DeploymentLogDetails.Deployment(EXTERNAL_ID, "orders", "orders-api", "PROD", Instant.parse(startedAt));
+    private static DeploymentLogDetails.Shown shown(String startedAt, DeploymentLogLinks links) {
+        return new DeploymentLogDetails.Shown(new DeploymentLogDetails.Deployment(EXTERNAL_ID, "orders", "orders-api",
+                "PROD", Instant.parse(startedAt)), links);
     }
 }

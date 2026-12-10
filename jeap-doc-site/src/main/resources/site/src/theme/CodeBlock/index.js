@@ -2,6 +2,7 @@ import React, {useMemo} from 'react';
 import CodeBlock from '@theme-original/CodeBlock';
 import ReactionViewer from '../../components/ReactionViewer';
 import Excerpts from '../../components/Excerpts';
+import DeploymentDetails from '../../components/DeploymentDetails';
 import {readEntry} from '../../components/Excerpts/model.mjs';
 
 export default function CodeBlockWrapper(props) {
@@ -16,6 +17,10 @@ export default function CodeBlockWrapper(props) {
         params.delete('interfaceLink');
         return {...Object.fromEntries(params), componentLinks, interfaceLinks};
     }, [props.className, props.children]);
+    // The placeholder of the deployment details page: the details are read in the browser, never shown as code.
+    if (props.className === 'language-jeap-deployment-details') {
+        return <DeploymentDetails/>;
+    }
     // The placeholder of the live excerpts: never shown as code, and nothing at all where it cannot be read.
     if (excerpts !== undefined) {
         return excerpts ? <Excerpts entry={excerpts}/> : null;

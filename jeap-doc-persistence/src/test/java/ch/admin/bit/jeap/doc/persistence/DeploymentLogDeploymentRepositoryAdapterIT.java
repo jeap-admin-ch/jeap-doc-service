@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.persistence;
 
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogActivity;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDay;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDayContent;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -131,6 +133,85 @@ class DeploymentLogDeploymentRepositoryAdapterIT extends PostgresTestContainerBa
         assertThat(deployments.days(LocalDate.parse("2001-09-15"))).extracting(DeploymentLogDay::day)
                 .contains(late).doesNotContain(early);
         assertThat(deployments.days(null)).extracting(DeploymentLogDay::day).contains(early, late);
+    }
+
+    /** Matched by system ignoring case, on the one environment, from the given start, the newest first. */
+    @Test
+    void latestOfSystem_thenTheNewestDeploymentsOfTheSystemOnTheEnvironment() {
+        Instant since = Instant.parse("2002-01-10T00:00:00Z");
+        store(subject("latest-1", "Shipping-L", "REF-L", since.minusSeconds(60)),
+                subject("latest-2", "shipping-l", "REF-L", since.plusSeconds(60)),
+                subject("latest-3", "shipping-l", "REF-L", since.plusSeconds(120)),
+                subject("latest-4", "shipping-l", "REF-L", since.plusSeconds(180)),
+                subject("latest-5", "shipping-l", "PROD-L", since.plusSeconds(240)),
+                subject("latest-6", "billing-l", "REF-L", since.plusSeconds(300)));
+
+        assertThat(deployments.latestOfSystem("SHIPPING-L", "REF-L", since, 2))
+                .extracting(DeploymentLogDeployment::externalId).containsExactly("latest-4", "latest-3");
+        assertThat(deployments.latestOfSystem("shipping-l", "REF-L", since, 10))
+                .extracting(DeploymentLogDeployment::externalId)
+                .containsExactly("latest-4", "latest-3", "latest-2");
+    }
+
+    @Test
+    void latestOnEnvironment_thenTheNewestDeploymentsOfEverySystemThere() {
+        Instant since = Instant.parse("2002-02-10T00:00:00Z");
+        store(subject("stage-1", "shipping-s", "ABN-S", since.plusSeconds(60)),
+                subject("stage-2", "billing-s", "ABN-S", since.plusSeconds(120)),
+                subject("stage-3", "billing-s", "DEV-S", since.plusSeconds(180)),
+                subject("stage-4", "billing-s", "ABN-S", since.minusSeconds(1)));
+
+        assertThat(deployments.latestOnEnvironment("ABN-S", since, 10))
+                .extracting(DeploymentLogDeployment::externalId).containsExactly("stage-2", "stage-1");
+        assertThat(deployments.latestOnEnvironment("ABN-S", since, 1))
+                .extracting(DeploymentLogDeployment::externalId).containsExactly("stage-2");
+    }
+
+    @Test
+    void activitySince_thenTheDeploymentsAreCountedPerComponentAndEnvironment() {
+        Instant since = Instant.parse("2002-03-10T00:00:00Z");
+        store(subject("activity-1", "shipping-a", "REF-A", since),
+                subject("activity-2", "shipping-a", "REF-A", since.plusSeconds(60)),
+                subject("activity-3", "shipping-a", "PROD-A", since.plusSeconds(60)),
+                subject("activity-4", "shipping-a", "PROD-A", since.minusSeconds(60)));
+
+        assertThat(deployments.activitySince(since))
+                .filteredOn(activity -> activity.system().equals("shipping-a"))
+                .containsExactlyInAnyOrder(
+                        new DeploymentLogActivity("shipping-a", "shipping-a-api", "REF-A", 2),
+                        new DeploymentLogActivity("shipping-a", "shipping-a-api", "PROD-A", 1));
+    }
+
+    @Test
+    void startedAtOf_thenTheStartOfEveryStoredDeploymentFromTheGivenMoment() {
+        Instant since = Instant.parse("2002-04-10T00:00:00Z");
+        store(subject("started-1", "shipping-t", "REF-T", since),
+                subject("started-2", "shipping-t", "REF-T", since.minusSeconds(1)));
+
+        assertThat(deployments.startedAtOf(List.of("started-1", "started-2", "started-unknown"), since))
+                .isEqualTo(Map.of("started-1", since));
+    }
+
+    @Test
+    void findAll_thenTheStoredOnesOfTheIdentifiers() {
+        Instant at = Instant.parse("2002-05-10T00:00:00Z");
+        store(subject("found-1", "shipping-f", "REF-F", at), subject("found-2", "shipping-f", "REF-F", at));
+
+        assertThat(deployments.findAll(List.of("found-1", "found-2", "found-1", "found-unknown")))
+                .extracting(DeploymentLogDeployment::externalId).containsExactlyInAnyOrder("found-1", "found-2");
+    }
+
+    private void store(DeploymentLogDeployment... stored) {
+        for (DeploymentLogDeployment deployment : stored) {
+            deployments.store(deployment, IMPORTED_AT);
+        }
+    }
+
+    private static DeploymentLogDeployment subject(String externalId, String system, String environment,
+                                                   Instant startedAt) {
+        return new DeploymentLogDeployment(externalId, LocalDate.ofInstant(startedAt, java.time.ZoneOffset.UTC),
+                "sha256:" + externalId, system, system.toLowerCase(java.util.Locale.ROOT) + "-api", environment,
+                startedAt, "{\"id\":\"%s\"}".formatted(externalId).getBytes(StandardCharsets.UTF_8));
     }
 
     private static DeploymentLogDayContent content(LocalDate day, String etag, String... externalIds) {

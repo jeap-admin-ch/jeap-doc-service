@@ -1,0 +1,309 @@
+package ch.admin.bit.jeap.doc.web.site.browser;
+
+import ch.admin.bit.jeap.doc.domain.DisplayTime;
+import ch.admin.bit.jeap.doc.domain.DocumentationBuildRunner;
+import ch.admin.bit.jeap.doc.domain.DocumentationBuildTrigger;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
+import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Response;
+import com.microsoft.playwright.Route;
+import com.microsoft.playwright.assertions.PlaywrightAssertions;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.nio.charset.StandardCharsets;
+import java.sql.Date;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * <b>The details page of a deployment, as the reader sees it.</b>
+ * <p>
+ * The deployment log is stored as its import stores it, the deployment site is really generated with Docusaurus
+ * and published, and Chrome opens the one details page with a deployment's identifier in its address. The page
+ * reads the deployment live from the running service, after it has hydrated, and links into the pages the site
+ * was built with.
+ * <p>
+ * The site is this class's own and built once. What the class stores of the deployment log it removes again:
+ * the web integration tests share the database.
+ */
+class DeploymentDetailsBrowserIT extends BrowserTestBase {
+
+    private static final String SITE = "deplogsite";
+    private static final String ROOT = "/site/" + SITE;
+    private static final String DETAILS = ROOT + "/deployment/";
+
+    /** Recent, so that the site lists the deployment and its component has a page to link to. */
+    private static final Instant STARTED_AT = Instant.now().minus(Duration.ofHours(2)).truncatedTo(ChronoUnit.SECONDS);
+    private static final LocalDate DAY = LocalDate.ofInstant(STARTED_AT, ZoneOffset.UTC);
+    private static final String EXTERNAL_ID = "details-browser-orders-api-PROD-1";
+
+    /** Upstream text the read API must not publish. */
+    private static final String MARKUP = "<b data-injected>not bold</b>";
+
+    private static final int TICKS_UNTIL_BUILT = 20;
+
+    @Autowired
+    private DocumentationBuildRunner runner;
+
+    @Autowired
+    private DocumentationBuildTrigger trigger;
+
+    @Autowired
+    private DocumentationBuildRequestRepository requests;
+
+    @Autowired
+    private DeploymentLogResourceRepository resources;
+
+    @Autowired
+    private DeploymentLogDeploymentRepository deployments;
+
+    private static boolean built;
+
+    @DynamicPropertySource
+    static void siteProperties(DynamicPropertyRegistry registry) {
+        // Read from a Deployment Log Service nothing here calls: the deployment log is stored as its import
+        // stores it, and the site generated from what was stored.
+        registry.add("jeap.doc.sites." + SITE + ".title", () -> "Deployments");
+        registry.add("jeap.doc.sites." + SITE + ".per-environment", () -> "false");
+        registry.add("jeap.doc.sites." + SITE + ".content", () -> "deployment-log");
+        registry.add("jeap.doc.sites." + SITE + ".publish-on-upload", () -> "false");
+        registry.add("jeap.doc.deploymentlog.url", () -> "http://localhost:9/deploymentlog");
+        registry.add("jeap.doc.deploymentlog.client-registration", () -> "deploymentlog");
+        registry.add("jeap.doc.deploymentlog.import.cron", () -> "-");
+        registry.add("jeap.doc.deploymentlog.import.full-cron", () -> "-");
+        registry.add("spring.security.oauth2.client.registration.deploymentlog.client-id", () -> "jme-doc-service");
+        registry.add("spring.security.oauth2.client.registration.deploymentlog.client-secret", () -> "secret");
+        registry.add("spring.security.oauth2.client.registration.deploymentlog.authorization-grant-type",
+                () -> "client_credentials");
+        registry.add("spring.security.oauth2.client.registration.deploymentlog.provider", () -> "deploymentlog");
+        registry.add("spring.security.oauth2.client.provider.deploymentlog.token-uri",
+                () -> "http://localhost/auth/realms/test/protocol/openid-connect/token");
+    }
+
+    /** The site, generated once for the class. */
+    @Override
+    protected void prepareWhatIsServed() {
+        if (built) {
+            return;
+        }
+        storeTheDeploymentLog();
+        trigger.requestBecauseTheDeploymentLogWasImported(null);
+        buildWhatIsOwed();
+        built = true;
+    }
+
+    @AfterAll
+    static void forgetTheDeploymentLog(@Autowired JdbcTemplate jdbc) {
+        jdbc.update("delete from deploymentlog_deployment where external_id = ?", EXTERNAL_ID);
+        jdbc.update("delete from deploymentlog_day d where d.day = ? and not exists "
+                    + "(select 1 from deploymentlog_deployment x where x.day = d.day)", Date.valueOf(DAY));
+        jdbc.update("delete from deploymentlog_resource where kind in (?, ?, ?, ?, ?)",
+                DeploymentLogResourceKind.ENVIRONMENTS.name(), DeploymentLogResourceKind.SYSTEMS_INDEX.name(),
+                DeploymentLogResourceKind.CURRENT_STATE.name(), DeploymentLogResourceKind.JIRA_PROJECTS_INDEX.name(),
+                DeploymentLogResourceKind.JIRA_ISSUES.name());
+    }
+
+    // ------------------------------------------------------------------------------------------------------
+    // The scenarios.
+    // ------------------------------------------------------------------------------------------------------
+
+    /**
+     * The fields of the deployment, read once and without a token, and the links of the answer resolved against
+     * the site's base URL - each to a page the build wrote.
+     */
+    @Test
+    void aKnownDeploymentShowsItsDetailsAndLinksIntoTheSite() {
+        List<String> detailsRequests = new CopyOnWriteArrayList<>();
+        page.onRequest(request -> {
+            if (request.url().contains("/ui-api/deployment-log/deployments")) {
+                detailsRequests.add(request.url() + " " + request.headers().containsKey("authorization"));
+            }
+        });
+
+        open(DETAILS + "?id=" + EXTERNAL_ID);
+
+        Locator details = details("loaded");
+        PlaywrightAssertions.assertThat(details.locator("h1")).containsText("orders-api (PROD)");
+        // Only the fields the read API publishes.
+        PlaywrightAssertions.assertThat(details.locator("th")).hasText(new String[]{
+                "System", "Component", "Environment", "Started"});
+        PlaywrightAssertions.assertThat(row("Environment")).hasText("PROD");
+        // Delivered in UTC, and shown in the zone the lists of the site are written in.
+        PlaywrightAssertions.assertThat(row("Started")).hasText(DisplayTime.of(STARTED_AT));
+        PlaywrightAssertions.assertThat(page).hasTitle(Pattern.compile("orders-api \\(PROD\\)"));
+
+        assertThat(row("System").locator("a").getAttribute("href")).isEqualTo(ROOT + "/systems/orders/");
+        assertThat(row("Component").locator("a").getAttribute("href"))
+                .isEqualTo(ROOT + "/systems/orders/components/orders-api/");
+        // The issue the changelog names, by its link into the site: the changelog itself is not published.
+        PlaywrightAssertions.assertThat(details.locator("h2")).hasText("Jira issues");
+        Locator issue = details.locator("li", new Locator.LocatorOptions().setHasText("ORD-12"));
+        assertThat(issue.locator("a", new Locator.LocatorOptions().setHasText("deployments")).getAttribute("href"))
+                .isEqualTo(ROOT + "/changes/ord/ord-12/");
+
+        assertThat(detailsRequests).containsExactly(url("/ui-api/deployment-log/deployments?externalId="
+                                                        + EXTERNAL_ID) + " false");
+        assertNothingWentWrongInTheBrowser();
+
+        for (String link : List.of(ROOT + "/systems/orders/", ROOT + "/systems/orders/components/orders-api/",
+                ROOT + "/changes/ord/ord-12/")) {
+            Response served = open(link);
+            assertThat(served.status()).describedAs(link).isEqualTo(200);
+            PlaywrightAssertions.assertThat(page.getByText("Page Not Found")).hasCount(0);
+        }
+
+        // And following one from the page goes there, in the reader's tab.
+        open(DETAILS + "?id=" + EXTERNAL_ID);
+        row("Component").locator("a").click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/systems/orders/components/orders-api/"));
+        PlaywrightAssertions.assertThat(page.locator("article h1").first()).containsText("orders-api");
+    }
+
+    /** What the read API does not publish, such as the message, is not on the page - as text or as markup. */
+    @Test
+    void whatIsNotPublishedIsNotShown() {
+        open(DETAILS + "?id=" + EXTERNAL_ID);
+
+        Locator details = details("loaded");
+        PlaywrightAssertions.assertThat(details).not().containsText("not bold");
+        PlaywrightAssertions.assertThat(details).not().containsText("pipeline");
+        PlaywrightAssertions.assertThat(page.locator("[data-injected]")).hasCount(0);
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    /** The page keeps the sidebar of the site, though it is not an entry of it. */
+    @Test
+    void theDetailsPageKeepsTheSidebar() {
+        open(DETAILS + "?id=" + EXTERNAL_ID);
+
+        details("loaded");
+        Locator sidebar = page.locator("nav.menu");
+        PlaywrightAssertions.assertThat(sidebar).isVisible();
+        PlaywrightAssertions.assertThat(sidebar.locator("a[href='" + ROOT + "/systems/']")).hasCount(1);
+        PlaywrightAssertions.assertThat(sidebar.locator("a[href^='" + DETAILS + "']")).hasCount(0);
+    }
+
+    @Test
+    void anUnknownDeploymentSaysSo() {
+        open(DETAILS + "?id=details-browser-never-stored");
+
+        PlaywrightAssertions.assertThat(details("unknown")).containsText(
+                "This deployment is not known. A deployment recorded moments ago appears after the next import.");
+        assertThat(pageErrors).isEmpty();
+    }
+
+    @Test
+    void anAddressNamingNoDeploymentSaysSo() {
+        open(DETAILS);
+
+        PlaywrightAssertions.assertThat(details("noId")).containsText("No deployment is named.");
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    /** The service failing to answer costs this page its details, and nothing else. */
+    @Test
+    void whenTheDetailsCannotBeRead_thenThePageSaysSoAndTheRestOfTheSiteWorks() {
+        page.route("**/ui-api/deployment-log/deployments**", route -> route.fulfill(
+                new Route.FulfillOptions().setStatus(503)));
+
+        open(DETAILS + "?id=" + EXTERNAL_ID);
+
+        PlaywrightAssertions.assertThat(details("unavailable")).containsText(
+                "The details of this deployment could not be loaded. The rest of the site is not affected; "
+                + "try again later.");
+        assertThat(pageErrors).isEmpty();
+        page.locator("nav.menu a[href='" + ROOT + "/systems/']").click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/systems/"));
+        PlaywrightAssertions.assertThat(page.locator("article h1").first()).isVisible();
+    }
+
+    // ------------------------------------------------------------------------------------------------------
+
+    private Locator details(String status) {
+        Locator details = page.locator("[data-jeap-deployment-details='" + status + "']");
+        PlaywrightAssertions.assertThat(details).isVisible();
+        return details;
+    }
+
+    private Locator row(String label) {
+        return page.locator("[data-jeap-deployment-details] tr").filter(new Locator.FilterOptions()
+                .setHas(page.locator("th", new Page.LocatorOptions().setHasText(label)))).first().locator("td");
+    }
+
+    private void storeTheDeploymentLog() {
+        store(DeploymentLogResourceKind.ENVIRONMENTS, null, """
+                {"environments": [{"name": "DEV", "stagingOrder": 1, "development": true},
+                                  {"name": "PROD", "stagingOrder": 2, "productive": true}],
+                 "versionFlowStart": "DEV", "versionFlowEnd": "PROD"}""");
+        store(DeploymentLogResourceKind.SYSTEMS_INDEX, null, """
+                {"systems": [{"name": "orders", "group": "Sales",
+                              "components": [{"name": "orders-api", "active": true}]}]}""");
+        store(DeploymentLogResourceKind.CURRENT_STATE, "orders", """
+                {"system": "orders", "components": [{"name": "orders-api", "active": true, "environments": [
+                   {"environment": "PROD", "version": "2.4.0", "deployedAt": "%s",
+                    "externalId": "%s", "drift": "NONE"}]}]}""".formatted(STARTED_AT, EXTERNAL_ID));
+        store(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null, """
+                {"projects": [{"key": "ORD"}]}""");
+        store(DeploymentLogResourceKind.JIRA_ISSUES, "ORD", """
+                {"project": "ORD", "issues": [
+                   {"key": "ORD-12", "url": "https://jira.example.com/browse/ORD-12",
+                    "status": {"reached": "PROD"},
+                    "latestDeployment": {"externalId": "%s", "startedAt": "%s"},
+                    "deployments": ["%s"]}]}""".formatted(EXTERNAL_ID, STARTED_AT, EXTERNAL_ID));
+
+        String deployment = """
+                {"externalId": "%s", "kind": "DEPLOYMENT", "state": "SUCCESS", "message": %s,
+                 "startedAt": "%s", "endedAt": "%s", "startedBy": "pipeline",
+                 "system": "orders", "component": "orders-api", "environment": "PROD",
+                 "deploymentTypes": ["CODE"],
+                 "version": {"name": "2.4.0", "versionControlUrl": "https://git.example.com/orders/commit/2.4.0"},
+                 "changelog": {"comparedToVersion": "2.3.1",
+                               "jiraIssues": [{"key": "ORD-12", "url": "https://jira.example.com/browse/ORD-12"}]}}
+                """.formatted(EXTERNAL_ID, "\"" + MARKUP.replace("\"", "\\\"") + "\"", STARTED_AT,
+                STARTED_AT.plusSeconds(185));
+        deployments.store(new DeploymentLogDeployment(EXTERNAL_ID, DAY, "sha256:details-browser", "orders",
+                "orders-api", "PROD", STARTED_AT, deployment.getBytes(StandardCharsets.UTF_8)), Instant.now());
+    }
+
+    private void store(DeploymentLogResourceKind kind, String key, String json) {
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        resources.store(List.of(new DeploymentLogResource(kind, key, "\"" + kind + "-" + json.hashCode() + "\"",
+                bytes, bytes.length, Instant.now())));
+    }
+
+    private void buildWhatIsOwed() {
+        for (int tick = 0; tick < TICKS_UNTIL_BUILT; tick++) {
+            if (owed().isEmpty()) {
+                return;
+            }
+            runner.runOnce();
+        }
+        throw new AssertionError("Still owed a build after %d ticks: %s".formatted(TICKS_UNTIL_BUILT, owed()));
+    }
+
+    private List<String> owed() {
+        return requests.pending().stream()
+                .filter(request -> request.site().equals(SITE))
+                .map(request -> request.site() + "/" + request.part().part())
+                .toList();
+    }
+}

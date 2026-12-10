@@ -83,6 +83,11 @@ public interface BuildMetrics {
             // measures nothing
         }
 
+        @Override
+        public void publishedAfterNotification(String site, Duration sinceNotified) {
+            // measures nothing
+        }
+
     };
 
     /**
@@ -188,4 +193,14 @@ public interface BuildMetrics {
      * three quarters of an hour look cheap. Those are counted by {@link #skipped}.
      */
     void partBuilt(PartKey part, Duration duration);
+
+    /**
+     * A build published the data of a webhook call: the time from receiving the first call it serves until it
+     * was published. <b>The webhook-to-publication metric</b> of the deployment site.
+     * <p>
+     * Only a published build reports it. A call whose import changed nothing asks for no build, and a build
+     * the digest skipped published nothing, so neither is reported - the metric says how long a change takes
+     * to reach the reader, and a call without one would make that look quicker than it is.
+     */
+    void publishedAfterNotification(String site, Duration sinceNotified);
 }

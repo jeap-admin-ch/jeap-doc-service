@@ -446,12 +446,25 @@ class DocumentationBuildTriggerTest {
         DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
                 deploymentsSite())), new FakeDeploymentLogContent());
 
-        int parts = withDeployments.requestBecauseTheDeploymentLogWasImported();
+        int parts = withDeployments.requestBecauseTheDeploymentLogWasImported(null);
 
         assertThat(parts).isOne();
         verify(requests).requestAll(eq(List.of(PartKey.shellOf("deployments"))), eq(BuildTrigger.IMPORT), eq(NOW),
                 any(), eq(false));
         assertThat(metrics.triggered).containsExactly("deployments:IMPORT:1");
+    }
+
+    /** Where the webhook-to-publication metric starts: it goes with the request to the build that serves it. */
+    @Test
+    void requestBecauseTheDeploymentLogWasImported_afterAWebhookCall_thenTheRequestCarriesWhenItWasReceived() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
+                deploymentsSite())), new FakeDeploymentLogContent());
+        Instant notifiedAt = NOW.minusSeconds(40);
+
+        withDeployments.requestBecauseTheDeploymentLogWasImported(notifiedAt);
+
+        verify(requests).requestAll(eq(List.of(PartKey.shellOf("deployments"))), eq(BuildTrigger.IMPORT), eq(NOW),
+                any(), eq(false), eq(notifiedAt));
     }
 
     /** Sites do not trigger each other: a model import reaches the deployment site's links with the hourly import. */
@@ -474,9 +487,10 @@ class DocumentationBuildTriggerTest {
 
     @Test
     void requestBecauseTheDeploymentLogWasImported_whenNoSiteHasThatContent_thenNothingIsAskedFor() {
-        assertThat(trigger.requestBecauseTheDeploymentLogWasImported()).isZero();
+        assertThat(trigger.requestBecauseTheDeploymentLogWasImported(NOW)).isZero();
 
         verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean());
+        verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean(), any());
     }
 
     private static SiteProperties.Site deploymentsSite() {

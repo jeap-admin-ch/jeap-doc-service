@@ -28,9 +28,11 @@ public class DeploymentLogWebhook {
 
     private final DeploymentLogImportPickup pickup;
     private final RecentEventIds recent;
+    private final Clock clock;
 
     public DeploymentLogWebhook(DeploymentLogImportPickup pickup, Clock clock) {
         this.pickup = pickup;
+        this.clock = clock;
         this.recent = new RecentEventIds(RETENTION, CAPACITY, clock);
     }
 
@@ -49,7 +51,10 @@ public class DeploymentLogWebhook {
 
     private boolean enqueue(DeploymentLogNotification notification) {
         String eventId = notification.eventId();
-        Optional<DeploymentLogImportScope> scope = notification.scope();
+        // Stamped here, where the call is received, for the webhook-to-publication metric. A call that cannot be
+        // mapped asks for a full reconciliation, which is not measured.
+        Optional<DeploymentLogImportScope> scope = notification.scope()
+                .map(named -> named.notifiedAt(clock.instant()));
         if (scope.isEmpty()) {
             log.warn("The deployment-log webhook event {} of the type '{}' names no deployment, day or system this "
                      + "service can read. Everything is reconciled instead.", forLog(eventId), forLog(notification.type()));

@@ -504,6 +504,20 @@ class SearchRecordsTest {
                 .formatted(title, String.join("\n", keys), title);
     }
 
+    /**
+     * A page that says it is not to be found - the deployment site's one details page, which shows nothing until
+     * the browser fills it in - is left out of the search, and nothing else with it.
+     */
+    @Test
+    void of_whenAPageExcludesItselfFromTheSearch_thenItIsNotARecord() throws IOException {
+        page(SiteSources.SINGLE_TREE + "/index.md", "Deployments", "Start here.");
+        write(SiteSources.SINGLE_TREE + "/deployment.md",
+                "---\ntitle: \"Deployment\"\ndoc_search: \"exclude\"\n---\n\n# Deployment\n"); // NOSONAR LF
+        Site deployments = new Site("deployments", "Deployments", null, null, null, null, List.of(), false, false);
+
+        assertThat(SearchRecords.of(content, deployments)).extracting(SearchRecord::url).containsExactly("/");
+    }
+
     private List<SearchRecord> records() {
         return SearchRecords.of(content, site());
     }

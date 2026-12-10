@@ -1,0 +1,17 @@
+.details {
+    margin-bottom: 2rem;
+}
+
+.fields th {
+    text-align: left;
+    white-space: nowrap;
+    vertical-align: top;
+}
+
+.comment {
+    white-space: pre-wrap;
+}
+
+.message {
+    font-style: italic;
+}

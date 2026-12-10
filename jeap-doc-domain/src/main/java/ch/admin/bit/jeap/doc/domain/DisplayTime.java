@@ -18,9 +18,11 @@ import java.util.Locale;
  */
 public final class DisplayTime {
 
+    private static final ZoneId ZONE = ZoneId.systemDefault();
+
     private static final DateTimeFormatter FORMAT = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
-            .withZone(ZoneId.systemDefault());
+            .withZone(ZONE);
 
     private DisplayTime() {
     }
@@ -28,6 +30,14 @@ public final class DisplayTime {
     /** The timestamp as a reader sees it. */
     public static String of(TemporalAccessor when) {
         return FORMAT.format(when);
+    }
+
+    /**
+     * The zone a timestamp is written in, for a page that writes times in the reader's browser and has to write
+     * them as the generated pages do.
+     */
+    public static ZoneId zone() {
+        return ZONE;
     }
 
     /** The same, and the empty string where there is no timestamp to show. */

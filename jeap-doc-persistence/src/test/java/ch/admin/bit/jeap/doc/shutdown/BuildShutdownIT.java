@@ -469,6 +469,12 @@ class BuildShutdownIT {
             return ch.admin.bit.jeap.doc.domain.port.DeploymentLogImportMetrics.NONE;
         }
 
+        /** And reading what that import stored, which the deployment pages do; nothing here writes one. */
+        @Bean
+        ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent deploymentLogResourceContent() {
+            return org.mockito.Mockito.mock(ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent.class);
+        }
+
         /** The publication is not what is under test here, and S3 is not part of this module's tests. */
         @Bean
         SitePublicationStorage publicationStorage() {

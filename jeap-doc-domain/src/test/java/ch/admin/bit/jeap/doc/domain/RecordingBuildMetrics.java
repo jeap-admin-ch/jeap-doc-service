@@ -83,6 +83,15 @@ public class RecordingBuildMetrics implements BuildMetrics {
         partsBuilt.add(part.toString());
     }
 
+    /** The webhook-to-publication samples, as {@code site=duration}. */
+    public final List<String> publishedAfterNotification =
+            java.util.Collections.synchronizedList(new ArrayList<>());
+
+    @Override
+    public void publishedAfterNotification(String site, Duration sinceNotified) {
+        publishedAfterNotification.add(site + "=" + sinceNotified);
+    }
+
     @Override
     public void abandoned(String site, int count) {
         abandoned.add(site + ":" + count);

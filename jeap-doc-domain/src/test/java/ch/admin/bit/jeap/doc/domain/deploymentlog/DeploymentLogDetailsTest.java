@@ -37,6 +37,7 @@ class DeploymentLogDetailsTest {
                     """.getBytes(StandardCharsets.UTF_8));
 
     private final DeploymentLogDeploymentRepository deployments = mock(DeploymentLogDeploymentRepository.class);
+    private final DeploymentLogPages pages = mock(DeploymentLogPages.class);
 
     @Test
     void of_whenASiteShowsTheDeploymentLog_thenOnlyPublicDetailsAreAnswered() {
@@ -74,6 +75,29 @@ class DeploymentLogDetailsTest {
         verify(deployments, never()).find(any());
     }
 
+    /**
+     * The links are computed when asked, by the rules the site is written by - not read from a published build -
+     * and from the stored deployment, while only its public fields are answered.
+     */
+    @Test
+    void shown_thenThePublicDetailsAndThePagesOfTheSiteItLinksTo() {
+        when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
+        DeploymentLogLinks links = new DeploymentLogLinks("/systems/orders/", null, Map.of());
+        when(pages.linksOf(DEPLOYMENT)).thenReturn(links);
+
+        assertThat(detailsWith(Map.of("deployments", site(DeploymentsContent.ID))).shown("orders-api-PROD-41"))
+                .contains(new DeploymentLogDetails.Shown(new DeploymentLogDetails.Deployment("orders-api-PROD-41",
+                        "orders", "orders-api", "PROD", Instant.parse("2026-10-20T14:12:00Z")), links));
+    }
+
+    @Test
+    void shown_whenNoSiteShowsTheDeploymentLog_thenNothingIsReadOrLinked() {
+        assertThat(detailsWith(Map.of("static", site(StaticSiteContent.SOURCE_ID))).shown("orders-api-PROD-41"))
+                .isEmpty();
+        verify(deployments, never()).find(any());
+        verify(pages, never()).linksOf(any());
+    }
+
     private DeploymentLogDetails detailsWith(Map<String, SiteProperties.Site> sites) {
         SiteProperties properties = new SiteProperties();
         properties.setSites(new LinkedHashMap<>(sites));
@@ -81,7 +105,7 @@ class DeploymentLogDetailsTest {
         ContentSources sources = new ContentSources(List.of(
                 new SystemDocumentationContent(new NoArchitectureModel(), new NoCustomDocumentation()),
                 new StaticSiteContent(), new DeploymentsContent()), configured);
-        return new DeploymentLogDetails(deployments, configured, sources);
+        return new DeploymentLogDetails(deployments, pages, configured, sources);
     }
 
     private static SiteProperties.Site site(String content) {

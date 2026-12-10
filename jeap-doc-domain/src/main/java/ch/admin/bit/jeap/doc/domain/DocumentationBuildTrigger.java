@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -177,15 +178,19 @@ public class DocumentationBuildTrigger {
      * <p>
      * No other import asks for such a site - sites do not trigger each other - so a change of the architecture
      * model reaches its links with the next hourly import.
+     *
+     * @param notifiedAt when the first webhook call behind the import was received, null for an import no webhook
+     *                   call asked for. A request already pending keeps the earlier of the two, so that the
+     *                   webhook-to-publication metric starts at the first call the build serves
      */
-    public int requestBecauseTheDeploymentLogWasImported() {
+    public int requestBecauseTheDeploymentLogWasImported(Instant notifiedAt) {
         int requested = 0;
         for (Site site : sites.all()) {
             if (!contentSources.of(site).publishedByTheDeploymentLogImport()) {
                 continue;
             }
             List<SitePart> parts = partition.partsOf(site);
-            requestParts(parts, BuildTrigger.IMPORT, Publication.askedAt(clock.instant()), false);
+            requestParts(parts, BuildTrigger.IMPORT, Publication.askedAt(clock.instant()), false, notifiedAt);
             metrics.triggered(site.id(), BuildTrigger.IMPORT, parts.size());
             requested += parts.size();
         }
@@ -275,11 +280,19 @@ public class DocumentationBuildTrigger {
      */
     private void requestParts(List<SitePart> parts, BuildTrigger trigger, Publication publication,
                               boolean forced) {
+        requestParts(parts, trigger, publication, forced, null);
+    }
+
+    /** @param notifiedAt when the first webhook call behind the ask was received, null for any other ask */
+    private void requestParts(List<SitePart> parts, BuildTrigger trigger, Publication publication,
+                              boolean forced, Instant notifiedAt) {
         if (parts.isEmpty()) {
             return;
         }
-        int created = requests.requestAll(parts.stream().map(SitePart::key).toList(), trigger,
-                clock.instant(), publication, forced);
+        List<PartKey> keys = parts.stream().map(SitePart::key).toList();
+        int created = notifiedAt == null
+                ? requests.requestAll(keys, trigger, clock.instant(), publication, forced)
+                : requests.requestAll(keys, trigger, clock.instant(), publication, forced, notifiedAt);
         log.info("A build of {} part(s) of {} was asked for by {}; {} of them were already pending.",
                 parts.size(), parts.getFirst().site(), trigger, parts.size() - created);
         pickup.whenAskedFor();

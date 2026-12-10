@@ -102,6 +102,19 @@ class MicrometerBuildMetricsTest {
         assertThat(registry.get("jeap.doc.publication.parts").tag("site", SITE).gauge().value()).isNaN();
     }
 
+    /** The webhook-to-publication metric, one series per site. */
+    @Test
+    void publishedAfterNotification_thenTheTimeSinceTheCallIsRecordedForTheSite() {
+        metrics.publishedAfterNotification(SITE, Duration.ofSeconds(90));
+        metrics.publishedAfterNotification(SITE, Duration.ofSeconds(150));
+
+        assertThat(registry.get("jeap.doc.deploymentlog.webhook.publication").tag("site", SITE).timer())
+                .satisfies(timer -> {
+                    assertThat(timer.count()).isEqualTo(2);
+                    assertThat(timer.totalTime(java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(240.0);
+                });
+    }
+
     /**
      * <b>Which part is the slow one</b> - a question the build rows could answer and no dashboard could. The
      * run this came from had one part of fifty-two take three quarters of an hour, and nothing in Prometheus

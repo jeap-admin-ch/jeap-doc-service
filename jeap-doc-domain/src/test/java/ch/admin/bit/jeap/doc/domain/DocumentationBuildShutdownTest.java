@@ -37,6 +37,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -120,7 +121,8 @@ class DocumentationBuildShutdownTest {
         // build must not page anybody.
         assertThat(metrics.results).containsExactly("aborted:" + SITE + ":UPLOAD");
         // Asked for again, so the next instance to poll runs it rather than the site waiting for its schedule.
-        verify(requests).request(eq(PartKey.shellOf(SITE)), eq(BuildTrigger.UPLOAD), any(), any(), eq(false));
+        verify(requests).request(eq(PartKey.shellOf(SITE)), eq(BuildTrigger.UPLOAD), any(), any(), eq(false),
+                isNull());
         verify(publication).delete("default/7");
         verify(siteBuilder.discarded).accept(7L);
     }
@@ -132,7 +134,7 @@ class DocumentationBuildShutdownTest {
     @Test
     void stop_whenEveryWriteFails_thenItStillReturnsInsideItsBudget() throws Exception {
         when(builds.aborted(anyLong(), anyString(), any())).thenThrow(new IllegalStateException("no connection"));
-        when(requests.request(any(), any(), any(), any(), anyBoolean()))
+        when(requests.request(any(), any(), any(), any(), anyBoolean(), any()))
                 .thenThrow(new IllegalStateException("no connection"));
         doThrowOnDelete();
 
@@ -147,7 +149,7 @@ class DocumentationBuildShutdownTest {
         assertThat(took).isLessThan(properties.getShutdownTimeout());
         // Every step was attempted, none of them stopped the next.
         verify(builds).aborted(eq(7L), anyString(), any());
-        verify(requests).request(eq(PartKey.shellOf(SITE)), any(), any(), any(), anyBoolean());
+        verify(requests).request(eq(PartKey.shellOf(SITE)), any(), any(), any(), anyBoolean(), any());
         verify(publication).delete("default/7");
     }
 
@@ -224,7 +226,8 @@ class DocumentationBuildShutdownTest {
         ticking.join(10_000);
 
         verify(builds).aborted(eq(7L), anyString(), any());
-        verify(requests).request(eq(PartKey.shellOf(SITE)), eq(BuildTrigger.UPLOAD), any(), any(), eq(false));
+        verify(requests).request(eq(PartKey.shellOf(SITE)), eq(BuildTrigger.UPLOAD), any(), any(), eq(false),
+                isNull());
         verify(publication).delete("default/7");
         assertThat(interruptedAtTheEnd).isTrue();
     }

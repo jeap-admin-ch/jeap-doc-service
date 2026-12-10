@@ -965,6 +965,43 @@ class DocumentationBuildRunnerTest {
         assertThat(metrics.partsBuilt).containsExactly(SITE + "/system-orders");
     }
 
+    /** The webhook-to-publication metric: from the first webhook call the build serves until it was published. */
+    @Test
+    void runOnce_whenABuildServingAWebhookCallIsPublished_thenTheTimeSinceTheCallIsReported() {
+        claimable(new BuildRequest(SHELL, NOW, BuildTrigger.IMPORT, null, false, NOW.minusSeconds(95)));
+
+        assertThat(runner.runOnce()).isTrue();
+
+        assertThat(metrics.publishedAfterNotification).containsExactly(SITE + "=PT1M35S");
+    }
+
+    /** A call whose build published nothing new is not a sample: the reader waited for nothing. */
+    @Test
+    void runOnce_whenABuildServingAWebhookCallIsSkippedByItsDigest_thenNothingIsReported() {
+        claimable(new BuildRequest(SHELL, NOW, BuildTrigger.IMPORT, null, false, NOW.minusSeconds(95)));
+        alreadyPublished("digest-of-now");
+
+        assertThat(runner.runOnce()).isTrue();
+
+        assertThat(metrics.results).containsExactly("skipped:" + SITE + ":IMPORT");
+        assertThat(metrics.publishedAfterNotification).isEmpty();
+    }
+
+    @Test
+    void runOnce_whenABuildNoWebhookCallAskedForIsPublished_thenNothingIsReported() {
+        claimable(new BuildRequest(SHELL, NOW, BuildTrigger.IMPORT, null, false));
+
+        assertThat(runner.runOnce()).isTrue();
+
+        assertThat(metrics.results).containsExactly("succeeded:" + SITE + ":IMPORT");
+        assertThat(metrics.publishedAfterNotification).isEmpty();
+    }
+
+    private void claimable(BuildRequest request) {
+        when(requests.pending()).thenReturn(List.of(request));
+        when(requests.claim(request.part())).thenReturn(Optional.of(request));
+    }
+
     /**
      * The build inherits the publication of the request it claimed, which is what carries the identifier from
      * the ask onto the rows the wall clock is read off.

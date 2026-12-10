@@ -100,6 +100,31 @@ class DocumentationBuildRequestRepositoryAdapterIT extends PostgresTestContainer
                 .containsExactly(BuildTrigger.IMPORT, true);
     }
 
+    /**
+     * The webhook-to-publication metric starts at the first call the build serves: a request that is joined
+     * keeps the earlier notification, and one no webhook call asked for takes the call's.
+     */
+    @Test
+    void request_whenAWebhookCallJoins_thenTheEarlierNotificationIsKept() {
+        String site = site("notified");
+        requests.request(shell(site), BuildTrigger.IMPORT, NOW, null, false);
+        requests.request(shell(site), BuildTrigger.IMPORT, NOW, null, false, NOW.plusSeconds(20));
+        requests.request(shell(site), BuildTrigger.IMPORT, NOW, null, false, NOW.plusSeconds(10));
+        requests.request(shell(site), BuildTrigger.IMPORT, NOW, null, false, NOW.plusSeconds(30));
+        requests.request(shell(site), BuildTrigger.IMPORT, NOW, null, false);
+
+        assertThat(requests.claim(shell(site))).get().extracting(BuildRequest::notifiedAt)
+                .isEqualTo(NOW.plusSeconds(10));
+    }
+
+    @Test
+    void request_whenNoWebhookCallAsked_thenNoNotificationIsRecorded() {
+        String site = site("not-notified");
+        requests.requestAll(List.of(shell(site)), BuildTrigger.IMPORT, NOW, null, false);
+
+        assertThat(requests.claim(shell(site))).get().extracting(BuildRequest::notifiedAt).isNull();
+    }
+
     /** Forcing does not go back: an upload arriving after it must not let the digest skip the build. */
     @Test
     void request_whenForcedAndAnotherAskJoins_thenItStaysForced() {

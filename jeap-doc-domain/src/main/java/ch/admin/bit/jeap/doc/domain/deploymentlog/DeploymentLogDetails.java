@@ -26,13 +26,15 @@ import java.util.Optional;
 public class DeploymentLogDetails {
 
     private final DeploymentLogDeploymentRepository deployments;
+    private final DeploymentLogPages pages;
 
     /** The sites the deployments are shown on. Sites are fixed while the service runs. */
     private final List<String> publishingSites;
 
-    public DeploymentLogDetails(DeploymentLogDeploymentRepository deployments, DocumentationSites sites,
-                                ContentSources contentSources) {
+    public DeploymentLogDetails(DeploymentLogDeploymentRepository deployments, DeploymentLogPages pages,
+                                DocumentationSites sites, ContentSources contentSources) {
         this.deployments = deployments;
+        this.pages = pages;
         this.publishingSites = sites.all().stream()
                 .filter(site -> contentSources.of(site).publishedByTheDeploymentLogImport())
                 .map(Site::id)
@@ -44,14 +46,31 @@ public class DeploymentLogDetails {
      * @return empty where no site publishes the deployment log, or no deployment of this identifier is stored
      */
     public Optional<Deployment> of(String externalId) {
+        return shown(externalId).map(Shown::deployment);
+    }
+
+    /**
+     * The deployment and where its details link into the site. The links are computed when asked, by the same
+     * rules the site is written by, so a link may lead to a page the next build writes. They are read from the
+     * stored deployment, and lead only to pages the site shows.
+     *
+     * @param externalId the identifier the Deployment Log Service gave the deployment, matched exactly
+     * @return empty where no site publishes the deployment log, or no deployment of this identifier is stored
+     */
+    public Optional<Shown> shown(String externalId) {
         if (externalId == null || externalId.isBlank() || publishingSites.isEmpty()) {
             return Optional.empty();
         }
-        return deployments.find(externalId).map(stored -> new Deployment(stored.externalId(), stored.system(),
-                stored.component(), stored.environment(), stored.startedAt()));
+        return deployments.find(externalId).map(stored -> new Shown(new Deployment(stored.externalId(),
+                stored.system(), stored.component(), stored.environment(), stored.startedAt()),
+                pages.linksOf(stored)));
     }
 
     /** The only deployment fields published on an open site. */
     public record Deployment(String externalId, String system, String component, String environment, Instant startedAt) {
+    }
+
+    /** A deployment as its details page shows it, with its links into the site. */
+    public record Shown(Deployment deployment, DeploymentLogLinks links) {
     }
 }

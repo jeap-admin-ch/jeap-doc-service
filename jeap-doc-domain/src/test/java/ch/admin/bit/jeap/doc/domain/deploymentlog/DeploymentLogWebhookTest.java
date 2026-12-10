@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -37,6 +38,15 @@ class DeploymentLogWebhookTest {
         assertThat(webhook.notifyOf(finished("e1"))).isTrue();
 
         verify(pickup).whenNotifiedByWebhook(finished("e1").scope());
+    }
+
+    /** Where the webhook-to-publication metric starts: when this instance received the call. */
+    @Test
+    void notifyOf_thenTheScopeCarriesWhenTheCallWasReceived() {
+        webhook.notifyOf(finished("e1"));
+
+        verify(pickup).whenNotifiedByWebhook(argThat(scope ->
+                scope.orElseThrow().notifiedAt().equals(Instant.parse("2026-12-10T10:00:00Z"))));
     }
 
     @Test

@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -38,6 +39,13 @@ public final class SearchRecords {
 
     /** What an uploaded page's {@code doc_status} says, against the {@code generated} of a written one. */
     private static final String CUSTOM = "custom";
+
+    /**
+     * The front matter that keeps a page out of the search: a page that carries no content of its own, such as the
+     * one page a deployment's details are shown on.
+     */
+    static final String SEARCH_KEY = "doc_search";
+    static final String EXCLUDED = "exclude";
 
     /** The front matter key that says a page frames a microsite, and where that microsite is served. */
     private static final String MICROSITE_URL = "doc_microsite_url";
@@ -99,6 +107,7 @@ public final class SearchRecords {
                     .filter(file -> file.getFileName().toString().endsWith(".md"))
                     .sorted()
                     .map(file -> read(file, tree, environment))
+                    .filter(Objects::nonNull)
                     .toList();
         } catch (IOException e) {
             throw new UncheckedIOException("The content tree " + tree.getFileName() + " could not be read", e);
@@ -115,6 +124,9 @@ public final class SearchRecords {
             body = raw.substring(frontMatter.end());
         }
 
+        if (EXCLUDED.equals(valueOf(keys, SEARCH_KEY))) {
+            return null;
+        }
         String relative = tree.relativize(file).toString().replace('\\', '/');
         String title = valueOf(keys, "title");
         // The fences go first, so that a `#` inside one is never read as a heading.

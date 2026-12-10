@@ -717,67 +717,6 @@ class DeploymentLogImportTest {
         }
     }
 
-    private static final class InMemoryDeployments implements DeploymentLogDeploymentRepository {
-
-        int countQueries;
-        final Map<String, DeploymentLogDeployment> byId = new ConcurrentHashMap<>();
-        final Map<LocalDate, DeploymentLogDay> days = new ConcurrentHashMap<>();
-        final List<LocalDate> confirmed = Collections.synchronizedList(new ArrayList<>());
-
-        @Override
-        public List<DeploymentLogDay> days(LocalDate from) {
-            return days.values().stream().filter(day -> from == null || !day.day().isBefore(from)).toList();
-        }
-
-        @Override
-        public void replaceDay(DeploymentLogDayContent day, Instant importedAt) {
-            byId.values().removeIf(deployment -> deployment.day().equals(day.day()));
-            day.deployments().forEach(deployment -> byId.put(deployment.externalId(), deployment));
-            days.put(day.day(), new DeploymentLogDay(day.day(), day.etag(), day.deployments().size()));
-        }
-
-        @Override
-        public void confirmDay(LocalDate day, Instant checkedAt) {
-            confirmed.add(day);
-        }
-
-        @Override
-        public void removeDays(Collection<LocalDate> removed) {
-            removed.forEach(day -> {
-                days.remove(day);
-                byId.values().removeIf(deployment -> deployment.day().equals(day));
-            });
-        }
-
-        @Override
-        public void markDayStale(LocalDate day) {
-            days.computeIfPresent(day, (ignored, stored) ->
-                    new DeploymentLogDay(day, null, stored.deploymentCount()));
-        }
-
-        @Override
-        public Optional<String> etagOf(String externalId) {
-            return Optional.ofNullable(byId.get(externalId)).map(DeploymentLogDeployment::etag);
-        }
-
-        @Override
-        public void store(DeploymentLogDeployment deployment, Instant importedAt) {
-            days.putIfAbsent(deployment.day(), new DeploymentLogDay(deployment.day(), null, 0));
-            byId.put(deployment.externalId(), deployment);
-        }
-
-        @Override
-        public Optional<DeploymentLogDeployment> find(String externalId) {
-            return Optional.ofNullable(byId.get(externalId));
-        }
-
-        @Override
-        public long count() {
-            countQueries++;
-            return byId.size();
-        }
-    }
-
     private static final class InMemoryImports implements DeploymentLogImportRepository {
 
         private final Map<DeploymentLogImportRun, DeploymentLogImportState> states =

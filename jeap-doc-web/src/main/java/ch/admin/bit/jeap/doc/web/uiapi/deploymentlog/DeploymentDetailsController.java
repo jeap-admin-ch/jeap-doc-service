@@ -1,6 +1,8 @@
 package ch.admin.bit.jeap.doc.web.uiapi.deploymentlog;
 
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinks;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPaths;
 import ch.admin.bit.jeap.doc.web.uiapi.EntityTagged;
 import ch.admin.bit.jeap.doc.web.uiapi.UiApiPaths;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
+
+import java.util.TreeMap;
 
 /**
  * One deployment, which the details page of a deployment reads in the reader's browser.
@@ -35,8 +39,9 @@ class DeploymentDetailsController {
      * A query parameter rather than a path segment, as everywhere else in the API: an identifier may hold
      * characters a path segment cannot carry past the firewall.
      * <p>
-     * {@code links} is empty in this version: a link is set only where its target exists, and no page a link would
-     * lead to is written yet.
+     * {@code links} holds the pages of the deployment site the details link to, each only where the site has it,
+     * as paths relative to the site's root: the details page resolves them against the base URL of the site it
+     * is on, so the answer names no site.
      */
     @Operation(summary = "One deployment of the Deployment Log Service",
             description = "The deployment's identifier, system, component, environment and start time, and the links of "
@@ -47,15 +52,25 @@ class DeploymentDetailsController {
     @GetMapping(UiApiPaths.DEPLOYMENT_DETAILS)
     public ResponseEntity<byte[]> deployment(@RequestParam(required = false) String externalId,
                                              HttpServletRequest request) {
-        return details.of(externalId)
-                .map(deployment -> EntityTagged.json(body(deployment)))
+        return details.shown(externalId)
+                .map(shown -> EntityTagged.json(body(shown)))
                 .orElseGet(() -> notFound(request));
     }
 
-    private byte[] body(DeploymentLogDetails.Deployment deployment) {
+    private byte[] body(DeploymentLogDetails.Shown shown) {
         ObjectNode body = json.createObjectNode();
-        body.set("deployment", json.valueToTree(deployment));
-        body.putObject("links");
+        body.set("deployment", json.valueToTree(shown.deployment()));
+        DeploymentLogLinks links = shown.links();
+        ObjectNode linksNode = body.putObject("links");
+        if (links.system() != null) {
+            linksNode.put("system", DeploymentLogPaths.relative(links.system()));
+        }
+        if (links.component() != null) {
+            linksNode.put("component", DeploymentLogPaths.relative(links.component()));
+        }
+        ObjectNode issues = linksNode.putObject("jiraIssuePages");
+        new TreeMap<>(links.jiraIssuePages())
+                .forEach((key, path) -> issues.put(key, DeploymentLogPaths.relative(path)));
         return json.writeValueAsBytes(body);
     }
 

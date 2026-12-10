@@ -2,6 +2,7 @@ package ch.admin.bit.jeap.doc.domain.deploymentlog;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Set;
 
@@ -48,6 +49,28 @@ class DeploymentLogImportScopeTest {
         assertThat(DeploymentLogImportScope.empty().isEmpty()).isTrue();
         assertThat(DeploymentLogImportScope.empty().merge(other)).isSameAs(other);
         assertThat(other.merge(DeploymentLogImportScope.empty())).isSameAs(other);
+    }
+
+    /** The webhook-to-publication metric starts at the first call a merged scope serves, whatever the order. */
+    @Test
+    void merge_thenTheEarlierNotificationIsKept() {
+        Instant first = Instant.parse("2026-12-10T10:00:00Z");
+        DeploymentLogImportScope earlier = scope("a", null, "orders", false, null).notifiedAt(first);
+        DeploymentLogImportScope later = scope("b", null, "orders", false, null).notifiedAt(first.plusSeconds(9));
+        DeploymentLogImportScope unknown = scope("c", null, "orders", false, null);
+
+        assertThat(earlier.merge(later).notifiedAt()).isEqualTo(first);
+        assertThat(later.merge(earlier).notifiedAt()).isEqualTo(first);
+        assertThat(unknown.merge(later).notifiedAt()).isEqualTo(first.plusSeconds(9));
+        assertThat(later.merge(unknown).notifiedAt()).isEqualTo(first.plusSeconds(9));
+    }
+
+    /** When the calls arrived is not part of what a scope names. */
+    @Test
+    void equals_ignoresWhenTheCallsArrived() {
+        DeploymentLogImportScope named = scope("a", null, "orders", false, null);
+
+        assertThat(named.notifiedAt(Instant.EPOCH)).isEqualTo(named);
     }
 
     private static DeploymentLogImportScope scope(String externalId, String etag, String system,

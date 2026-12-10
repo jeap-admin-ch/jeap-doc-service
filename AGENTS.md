@@ -180,6 +180,7 @@ Keep `README.md` short and link to `docs/`; published pages must be valid MDX.
 | Reaction snapshots, viewers or links              | [Reaction graphs](docs/reaction-graphs.md)                                                    |
 | Governance replication or pages                   | [Governance import](docs/governance-import.md), [governance site](docs/governance-site.md)    |
 | Deployment-log replication or details             | [Deployment-log import](docs/deployment-log-import.md)                                        |
+| Deployment site pages, links or limits            | [Deployment site](docs/deployment-site.md)                                                    |
 | Search indexing or navigation                     | [Search](docs/search.md)                                                                      |
 | Metrics or alarms                                 | [Observability](docs/observability.md)                                                        |
 | Runtime image                                     | [Site image](docs/site-image.md)                                                              |

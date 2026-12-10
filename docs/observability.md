@@ -246,6 +246,7 @@ again, over the three runs `scoped`, `hourly` and `full`.
 | `jeap.doc.deploymentlog.deployments`             | Gauge   | -                 | How many deployments are stored, as the latest successful scheduled run counted them, `NaN` before the first. A drop is a Deployment Log Service that lost its data           |
 | `jeap.doc.deploymentlog.import`                  | Timer   | `run`, `result`   | One run: how long it took and how it ended - `changed`, `unchanged`, `partial`, `failed`                                                                                      |
 | `jeap.doc.deploymentlog.import.items`            | Counter | `item`, `outcome` | What a run did per `resource`, `day` and `deployment`: `stored`, `unchanged`, `removed`, `skipped`                                                                            |
+| `jeap.doc.deploymentlog.webhook.publication`     | Timer   | `site`            | From the first webhook call of a scoped import to the publication it led to. Not recorded where the digest skipped the build                                                  |
 
 ## What to alarm on
 

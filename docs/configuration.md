@@ -190,7 +190,7 @@ jeap:
 | `logo`, `favicon`             | the template's                                                  | A `classpath:` or filesystem resource with the site's own mark. Without a favicon the logo is used                                                                                                                                                                                                                                                                  |
 | `color-scheme`                | `jeap`                                                          | One of the schemes the site template ships: `jeap`, `neutral`, `high-contrast`. A site does not bring its own CSS - a free-form stylesheet would make every later change to the template able to break it                                                                                                                                                           |
 | `per-environment`             | `true`                                                          | Whether the site has a tree per environment. `false` makes it one tree served at the site root, with no environments, no switcher and no banner - see [Sites without environments](#sites-without-environments)                                                                                                                                                     |
-| `content`                     | `system-documentation`                                          | Where the site's content comes from: `system-documentation`, generated from the architecture model and the teams' uploads; `static-site`, a tree uploaded for the site; or `governance`, the Governance Service's reports - see [Where a site's content comes from](#where-a-sites-content-comes-from)                                                             |
+| `content`                     | `system-documentation`                                          | Where the site's content comes from: `system-documentation`, generated from the architecture model and the teams' uploads; `static-site`, a tree uploaded for the site; `governance`, the Governance Service's reports; or `deployment-log`, the recorded deployments - see [Where a site's content comes from](#where-a-sites-content-comes-from)                  |
 | `environments`                | `dev`, `ref`, `abn`, `prod`                                     | The environments of this site, below                                                                                                                                                                                                                                                                                                                                |
 | `publish-on-upload`           | `true`                                                          | Whether an upload for this site asks for a build of the part that carries the system it is for                                                                                                                                                                                                                                                                      |
 | `navigation-label`            | the title                                                       | What the site's tab in the header bar says, on an instance with more than one site - see [Several sites in one header bar](#several-sites-in-one-header-bar)                                                                                                                                                                                                        |
@@ -224,6 +224,7 @@ Every site has a **content source**, named by `content`:
 | `system-documentation` | The documentation of the systems: generated from the architecture model of each environment and from what the teams upload, a part per system. What a site is without `content`                      | Required                       |
 | `static-site`          | A tree of Markdown uploaded for the site itself and published as it is: its folders are the navigation - see [Uploads](uploads.md#the-navigation-of-a-static-site), and nothing is generated into it | None: `per-environment: false` |
 | `governance`           | The reports of the Governance Service: scores, trends and rule conformance, a part of its own - see [The governance site](governance-site.md) for its pages                                          | None: `per-environment: false` |
+| `deployment-log`       | The deployments the Deployment Log Service recorded: what runs where, the version flows and the deployed Jira issues, one part - see [The deployment site](deployment-site.md) for its pages         | None: `per-environment: false` |
 
 ```yaml
 jeap:
@@ -236,11 +237,12 @@ jeap:
 ```
 
 A `content` the instance provides no source for stops the service at startup, naming the site and the value, and
-so does a site its source cannot take: `system-documentation` without environments, `static-site` with them, or
-`governance` with them. Only the documentation of the systems is published by the architecture import; a static
+so does a site its source cannot take: `system-documentation` without environments, or `static-site`,
+`governance` or `deployment-log` with them. Only the documentation of the systems is published by the architecture import; a static
 site is published when its tree is uploaded, and on the [reconcile schedule](#building-the-documentation) - see
 [Uploads](uploads.md#a-static-sites-tree) for how its tree gets there; a governance site is published by
-[the governance import](governance-import.md).
+[the governance import](governance-import.md), and a deployment site by
+[the deployment-log import](deployment-log-import.md).
 
 ### Sites without environments
 
@@ -533,6 +535,30 @@ An instance with a site whose content source needs the deployment-log import req
 at startup. Other instances may omit it; the webhook still answers `202` but reads nothing. A configured `url`
 must be absolute and have a `client-registration` that the instance's OAuth2 client registry knows.
 The Deployment Log Service is not called while the service starts.
+
+### The deployment site
+
+How much the pages of a [deployment site](deployment-site.md) list. One block for every site of
+`content: deployment-log`. These limits decide only what is listed: every deployment the import stored keeps its
+details, however old it is. Every period is counted back from the time of the build.
+
+| Property                                                                 | Default | Description                                                                                                            |
+|--------------------------------------------------------------------------|---------|------------------------------------------------------------------------------------------------------------------------|
+| `jeap.doc.deploymentlog.presentation.max-age`                            | `P12M`  | The time window of every list and table. The current state on the system overview is shown however old it is           |
+| `jeap.doc.deploymentlog.presentation.history.max-rows`                   | `200`   | The deployments the history of one system on one environment lists                                                     |
+| `jeap.doc.deploymentlog.presentation.overview.max-age`                   | `P7D`   | The window of a stage's page, the recent deployments of all systems on one environment. At most `max-age` takes effect |
+| `jeap.doc.deploymentlog.presentation.overview.max-rows`                  | `200`   | The deployments a stage's page lists                                                                                   |
+| `jeap.doc.deploymentlog.presentation.flow.max-versions`                  | `15`    | The versions a component page shows                                                                                    |
+| `jeap.doc.deploymentlog.presentation.flow.max-deployments-per-version`   | `10`    | The deployments a component page lists for one version                                                                 |
+| `jeap.doc.deploymentlog.presentation.issues.max-pages`                   | `3000`  | How many Jira issues get a page of their own, the most recently deployed first                                         |
+| `jeap.doc.deploymentlog.presentation.issues.max-rows`                    | `50`    | The deployments the page of one Jira issue lists                                                                       |
+| `jeap.doc.deploymentlog.presentation.changes.activity-period`            | `P30D`  | How recently an issue must have been deployed to be listed on its project's page. At most `max-age` takes effect       |
+| `jeap.doc.deploymentlog.presentation.changes.project-max-rows`           | `500`   | The issues the page of one Jira project lists                                                                          |
+| `jeap.doc.deploymentlog.presentation.system-overview.max-component-rows` | `500`   | The components the current state of one system lists                                                                   |
+| `jeap.doc.deploymentlog.presentation.system-overview.include-undeployed` | `true`  | Whether a component that runs on no environment any more keeps its row in the current state                            |
+
+The service refuses to start with a period that is not positive or is longer than 12 months, or with a count
+below `1`, naming the property. Where a limit cuts a list, the page says how many entries are not listed.
 
 ## The reactions
 

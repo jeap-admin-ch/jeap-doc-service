@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.domain.deploymentlog;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -14,19 +15,26 @@ import java.util.TreeSet;
  * Calls that arrive while an import is pending are merged into one scope, so the import reads the union of what
  * they named once. Systems and projects are compared ignoring case, as the Deployment Log Service matches them.
  * Immutable: merging gives a new scope.
+ * <p>
+ * <b>A scope also says when the first of its calls was received</b>, which is where the webhook-to-publication
+ * metric starts. It is not part of what the scope names: two scopes naming the same things are equal whenever
+ * their calls arrived.
  */
 public final class DeploymentLogImportScope {
 
     private static final DeploymentLogImportScope EMPTY = new DeploymentLogImportScope(Map.of(), Set.of(),
-            Set.of(), Set.of());
+            Set.of(), Set.of(), null);
 
     private final Map<String, DeploymentNotice> deployments;
     private final Set<String> versionFlowSystems;
     private final Set<String> currentStateSystems;
     private final Set<String> jiraProjects;
+    private final Instant notifiedAt;
 
     private DeploymentLogImportScope(Map<String, DeploymentNotice> deployments, Set<String> versionFlowSystems,
-                                     Set<String> currentStateSystems, Set<String> jiraProjects) {
+                                     Set<String> currentStateSystems, Set<String> jiraProjects,
+                                     Instant notifiedAt) {
+        this.notifiedAt = notifiedAt;
         this.deployments = Collections.unmodifiableMap(new LinkedHashMap<>(deployments));
         this.versionFlowSystems = Collections.unmodifiableSet(folded(versionFlowSystems));
         this.currentStateSystems = Collections.unmodifiableSet(folded(currentStateSystems));
@@ -40,12 +48,24 @@ public final class DeploymentLogImportScope {
     public static DeploymentLogImportScope of(DeploymentNotice deployment, String system,
                                               boolean currentStateChanged, Set<String> jiraProjects) {
         return new DeploymentLogImportScope(Map.of(deployment.externalId(), deployment), Set.of(system),
-                currentStateChanged ? Set.of(system) : Set.of(), jiraProjects);
+                currentStateChanged ? Set.of(system) : Set.of(), jiraProjects, null);
+    }
+
+    /** This scope, as received by a webhook call at the given instant. */
+    public DeploymentLogImportScope notifiedAt(Instant receivedAt) {
+        return new DeploymentLogImportScope(deployments, versionFlowSystems, currentStateSystems, jiraProjects,
+                receivedAt);
+    }
+
+    /** When the first webhook call merged into this scope was received; null where that is not known. */
+    public Instant notifiedAt() {
+        return notifiedAt;
     }
 
     /**
      * Both scopes in one. Where both name the same deployment, the other one's entity tag wins: calls are merged
-     * in the order they arrive, so it is the later one.
+     * in the order they arrive, so it is the later one. The merged scope was notified when the earlier of the
+     * two was.
      */
     public DeploymentLogImportScope merge(DeploymentLogImportScope other) {
         if (other.isEmpty()) {
@@ -57,7 +77,15 @@ public final class DeploymentLogImportScope {
         Map<String, DeploymentNotice> mergedDeployments = new LinkedHashMap<>(deployments);
         mergedDeployments.putAll(other.deployments);
         return new DeploymentLogImportScope(mergedDeployments, union(versionFlowSystems, other.versionFlowSystems),
-                union(currentStateSystems, other.currentStateSystems), union(jiraProjects, other.jiraProjects));
+                union(currentStateSystems, other.currentStateSystems), union(jiraProjects, other.jiraProjects),
+                earlier(notifiedAt, other.notifiedAt));
+    }
+
+    private static Instant earlier(Instant one, Instant other) {
+        if (one == null) {
+            return other;
+        }
+        return other == null || one.isBefore(other) ? one : other;
     }
 
     public boolean isEmpty() {

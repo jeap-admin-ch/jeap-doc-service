@@ -6,12 +6,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -61,7 +65,25 @@ class DeploymentLogImportJobTest {
 
         assertThat(jobUnderTest().importHourly()).isTrue();
 
-        verify(trigger).requestBecauseTheDeploymentLogWasImported();
+        verify(trigger).requestBecauseTheDeploymentLogWasImported(null);
+    }
+
+    /** The webhook-to-publication metric starts at the first call of the scope, and goes with the build. */
+    @Test
+    void importScoped_whenTheImportAsksForABuild_thenTheBuildCarriesWhenTheFirstCallWasReceived() {
+        Instant first = Instant.parse("2026-10-20T12:00:00Z");
+        DeploymentLogImportScope scope = scope("a", first).merge(scope("b", first.plusSeconds(5)));
+        when(deploymentLogImport.scoped(scope)).thenReturn(true);
+
+        assertThat(jobUnderTest().importScoped(scope)).isTrue();
+
+        verify(trigger).requestBecauseTheDeploymentLogWasImported(first);
+    }
+
+    private static DeploymentLogImportScope scope(String externalId, Instant receivedAt) {
+        return DeploymentLogImportScope.of(new DeploymentLogImportScope.DeploymentNotice(externalId, null,
+                        LocalDate.of(2026, 10, 20)), "orders", false, Set.of())
+                .notifiedAt(receivedAt);
     }
 
     @Test
@@ -77,7 +99,7 @@ class DeploymentLogImportJobTest {
     @Test
     void importFull_whenAskingFails_thenNoExceptionEscapes() {
         when(deploymentLogImport.full()).thenReturn(true);
-        when(trigger.requestBecauseTheDeploymentLogWasImported()).thenThrow(new IllegalStateException("gone"));
+        when(trigger.requestBecauseTheDeploymentLogWasImported(any())).thenThrow(new IllegalStateException("gone"));
 
         assertThat(jobUnderTest().importFull()).isTrue();
     }

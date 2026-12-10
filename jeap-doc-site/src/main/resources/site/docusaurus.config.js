@@ -214,6 +214,24 @@ function withTheAboutPageLast(items) {
 }
 
 /**
+ * The sidebar without the pages that ask to be left out of it (`doc_sidebar: hidden`): the one details page of the
+ * deployment site, which shows the sidebar - `displayed_sidebar` - without an entry of its own. By the page's
+ * front matter rather than by its id, so that no page name is known here.
+ */
+function withoutHiddenPages(items, docs) {
+    const hidden = new Set((docs || [])
+        .filter((doc) => doc.frontMatter && doc.frontMatter.doc_sidebar === 'hidden')
+        .map((doc) => doc.id));
+    if (hidden.size === 0) {
+        return items;
+    }
+    const keep = (list) => list
+        .filter((item) => !(item.type === 'doc' && hidden.has(item.id)))
+        .map((item) => (item.type === 'category' && Array.isArray(item.items) ? {...item, items: keep(item.items)} : item));
+    return keep(items);
+}
+
+/**
  * The documentation options of one environment of this part. Every environment is a docs plugin instance
  * reading its own composed tree: they are peers, and the main environment is served at the site root so its
  * URLs stay stable.
@@ -254,7 +272,8 @@ function docsOptions(environment) {
         // the default generator's - what is added is the way out of a part, which needs this environment.
         sidebarItemsGenerator: async ({defaultSidebarItemsGenerator, ...args}) => [
             ...escapePointOf(environment),
-            ...withTheAboutPageLast(withSystemsListed(environment, await defaultSidebarItemsGenerator(args))),
+            ...withTheAboutPageLast(withSystemsListed(environment,
+                withoutHiddenPages(await defaultSidebarItemsGenerator(args), args.docs))),
         ],
     };
 }
@@ -354,7 +373,10 @@ const config = {
 
     url: site.url,
     baseUrl: site.baseUrl,
-    customFields: {docSite: site.id, reactionEnvironments},
+    // displayTimeZone only where a content writer names one: the deployment site's details page writes its
+    // times in the browser, in the zone of the generated pages.
+    customFields: {docSite: site.id, reactionEnvironments,
+        ...(site.displayTimeZone ? {displayTimeZone: site.displayTimeZone} : {})},
 
     // Every route is emitted as <route>/index.html. The doc service serves the site from object storage and
     // resolves a directory to its index.html, so the two have to agree.

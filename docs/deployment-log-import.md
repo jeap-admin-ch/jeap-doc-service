@@ -33,14 +33,14 @@ Service records the deployments of every environment, so it is read once per ins
 **Every deployment the Deployment Log Service retains is kept**, however old. A deployment is removed only when
 the Deployment Log Service no longer has it: when its day no longer lists it, or the day is gone.
 
-No content source of this version publishes a site from what is stored. The import already asks for a build of
-every site whose content source does, so a site that is added later is kept current from the start.
+A site of `content: deployment-log` is published from what is stored - see
+[The deployment site](deployment-site.md). The import asks for a build of every such site.
 
 **One deployment is also read live**, by the details page of a deployment:
 `GET /ui-api/deployment-log/deployments?externalId={externalId}` reads the public fields from the stored
 columns, not the upstream payload. It needs no site rebuild. See [the API](api.md#the-details-of-a-deployment).
-It is open, and answers only where a site shows the deployment log: until a content source publishes one, it
-answers `404` for every deployment.
+It is open, and answers only where a site shows the deployment log: on an instance without a site of
+`content: deployment-log`, it answers `404` for every deployment.
 
 ## Three runs
 
@@ -153,6 +153,13 @@ scheduled run that completed without a failed step. A run that only skipped unus
 `PARTIAL` and the reason, but refreshes the count and the last-success time. A run with a failed step
 refreshes neither. The count is `NaN` before the first successful scheduled run.
 
+`jeap.doc.deploymentlog.webhook.publication`, tagged `site`, times how long a deployment took from the webhook
+call to the publication of the deployment site that shows it. It starts at the first call of the scoped import
+that stored the change, since later calls are merged into it, and is recorded only when that build really
+published the site. A build its digest skipped records nothing, and neither does an import that changed
+nothing, since no build is asked for. A webhook call the import cannot map to what it names leads to a full
+import, which is not measured.
+
 **What each run did** is on its row of `deploymentlog_import` and is answered by
 `GET /api/deployment-log/imports`: when it last ran and succeeded, `CHANGED`, `UNCHANGED`, `PARTIAL` or `FAILED`,
 and why it did not succeed.
@@ -161,6 +168,7 @@ and why it did not succeed.
 
 - [API](api.md#reporting-a-deployment)
 - [Security](security.md#the-deployment-log-webhook)
+- [The deployment site](deployment-site.md)
 - [Configuration](configuration.md#the-deployment-log-service)
 - [The scheduled jobs](scheduled-jobs.md)
 - [Observability](observability.md#the-deployment-log-import)

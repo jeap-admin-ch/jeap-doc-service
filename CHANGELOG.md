@@ -23,6 +23,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a site shows the deployment log.
 - The meters `jeap.doc.deploymentlog.import`, `.import.items`, `.import.last.success.age` and
   `jeap.doc.deploymentlog.deployments`.
+- The deployment site: a site with `content: deployment-log` is generated from what the import stored. It has
+  the systems with their current state, deployment history and component version flows, the recent deployments
+  per stage, the deployed Jira issues by project, and one details page that reads a deployment live. The system
+  overview and the component page link into the architecture documentation where a component is found in the
+  architecture model. The lists are bounded by `jeap.doc.deploymentlog.presentation.*`, checked at startup.
+- The details of a deployment carry `links` to the system, component and Jira issue pages of the deployment
+  site, as paths relative to the site's root. The entity tag covers them.
+- The timer `jeap.doc.deploymentlog.webhook.publication` measures the time from a webhook call to the publication
+  of the deployment site.
 
 ## [6.5.0] - 2026-12-09
 

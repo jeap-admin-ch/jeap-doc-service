@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.deploymentlog;
 
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
 import ch.admin.bit.jeap.doc.upstream.UpstreamChecks;
 import ch.admin.bit.jeap.security.restclient.JeapOAuth2RestClientBuilderFactory;
@@ -40,6 +41,12 @@ public class DeploymentLogConfiguration {
     DeploymentLogUpstream deploymentLogUpstream(DeploymentLogClients clients, DeploymentLogProperties properties,
                                                 Clock clock) {
         return new DeploymentLogUpstreamAdapter(clients, properties, clock);
+    }
+
+    /** Reads what the import stored. It calls no upstream, so it is there on an instance without one too. */
+    @Bean
+    DeploymentLogResourceContent deploymentLogResourceContent(JsonMapper json) {
+        return new DeploymentLogResourceContentAdapter(json);
     }
 
     private static void check(DeploymentLogProperties properties,

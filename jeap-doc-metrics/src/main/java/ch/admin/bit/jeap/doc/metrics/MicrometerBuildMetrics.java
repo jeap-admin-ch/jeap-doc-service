@@ -55,6 +55,7 @@ public class MicrometerBuildMetrics implements BuildMetrics, MeterBinder {
 
     private static final String BUILD = "jeap.doc.build";
     private static final String STEP = "jeap.doc.build.step";
+    private static final String NOTIFICATION_TO_PUBLICATION = "jeap.doc.deploymentlog.webhook.publication";
     private static final String SITE_TAG = "site";
     private static final String RESULT_TAG = "result";
     private static final String TRIGGER_TAG = "trigger";
@@ -77,6 +78,7 @@ public class MicrometerBuildMetrics implements BuildMetrics, MeterBinder {
     private final Map<BuildTags, Timer> buildTimers = new ConcurrentHashMap<>();
     private final Map<StepTags, Timer> stepTimers = new ConcurrentHashMap<>();
     private final Map<PartTags, Timer> partTimers = new ConcurrentHashMap<>();
+    private final Map<String, Timer> notificationTimers = new ConcurrentHashMap<>();
     private final Map<ModelTags, Timer> modelTimers = new ConcurrentHashMap<>();
 
     /**
@@ -363,6 +365,24 @@ public class MicrometerBuildMetrics implements BuildMetrics, MeterBinder {
                                 .tag(PART_TAG, tags.part())
                                 .register(registry))
                 .record(duration);
+    }
+
+    /**
+     * The webhook-to-publication metric: from receiving the first webhook call a build serves until the build
+     * was published. Per site, which the configuration bounds.
+     */
+    @Override
+    public void publishedAfterNotification(String site, Duration sinceNotified) {
+        if (registry == null) {
+            return;
+        }
+        notificationTimers.computeIfAbsent(site,
+                        tagged -> Timer.builder(NOTIFICATION_TO_PUBLICATION)
+                                .description("Time from receiving a deployment-log webhook call until the build "
+                                             + "serving it was published")
+                                .tag(SITE_TAG, tagged)
+                                .register(registry))
+                .record(sinceNotified);
     }
 
     /** What a per-part timer belongs to. A part identifier is unique within its site and not beyond it. */

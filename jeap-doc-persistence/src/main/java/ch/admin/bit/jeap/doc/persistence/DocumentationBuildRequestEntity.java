@@ -51,6 +51,13 @@ class DocumentationBuildRequestEntity {
     @Column(name = "forced", nullable = false)
     private boolean forced;
 
+    /**
+     * When the first webhook call the build serves was received, null where no webhook call asked for it. A
+     * request that is joined keeps the earlier instant.
+     */
+    @Column(name = "notified_at")
+    private Instant notifiedAt;
+
     /** Which part of which site the request is for, as the primary key of the table. */
     @Embeddable
     record RequestId(

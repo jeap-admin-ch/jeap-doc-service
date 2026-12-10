@@ -22,10 +22,10 @@ public class StandingBuildRequests implements DocumentationBuildRequestRepositor
 
     @Override
     public int requestAll(java.util.List<PartKey> parts, BuildTrigger trigger, Instant now,
-                          Publication publication, boolean forced) {
+                          Publication publication, boolean forced, Instant notifiedAt) {
         int created = 0;
         for (PartKey part : parts) {
-            if (request(part, trigger, now, publication, forced)) {
+            if (request(part, trigger, now, publication, forced, notifiedAt)) {
                 created++;
             }
         }
@@ -34,20 +34,30 @@ public class StandingBuildRequests implements DocumentationBuildRequestRepositor
 
     @Override
     public boolean request(PartKey part, BuildTrigger trigger, Instant now, Publication publication,
-                           boolean forced) {
+                           boolean forced, Instant notifiedAt) {
         BuildRequest standing = pending.putIfAbsent(part,
-                new BuildRequest(part, now, trigger, publication, forced));
+                new BuildRequest(part, now, trigger, publication, forced, notifiedAt));
         if (standing == null) {
             return true;
         }
         // Like the database version: the request keeps everything about who asked first, while an ask that may
-        // not be skipped raises that flag on it and an ask belonging to a publication puts it into one.
+        // not be skipped raises that flag on it, an ask belonging to a publication puts it into one, and the
+        // earlier webhook notification is kept.
         Publication joined = standing.publication() == null ? publication : standing.publication();
-        if ((forced && !standing.forced()) || joined != standing.publication()) {
+        Instant notified = earlier(standing.notifiedAt(), notifiedAt);
+        if ((forced && !standing.forced()) || joined != standing.publication()
+            || notified != standing.notifiedAt()) {
             pending.replace(part, standing, new BuildRequest(standing.part(), standing.requestedAt(),
-                    standing.trigger(), joined, forced || standing.forced()));
+                    standing.trigger(), joined, forced || standing.forced(), notified));
         }
         return false;
+    }
+
+    private static Instant earlier(Instant one, Instant other) {
+        if (one == null) {
+            return other;
+        }
+        return other == null || !other.isBefore(one) ? one : other;
     }
 
     @Override

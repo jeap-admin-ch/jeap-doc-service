@@ -58,6 +58,8 @@ the component or library it documents.
   a record's URL. It is the same rule the [upload validation](api.md) applies to a document's name, and it
   lives in one place for both - `NumberPrefixes`. An explicit `slug` in the front matter is left as written,
   because that is what Docusaurus does with it.
+- **A page whose front matter says `doc_search: exclude` is not indexed.** The details page of the
+  [deployment site](deployment-site.md) says so: without a deployment in its address it shows nothing.
 - **Fenced blocks are skipped** - PlantUML, GraphViz, Mermaid, Avro. Nobody searches for `skinparam`, and on a
   database schema page the fences are most of the words.
 - **`snake_case` survives.** An underscore is an emphasis marker in Markdown and it is also what every table

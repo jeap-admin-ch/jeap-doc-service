@@ -33,16 +33,16 @@ class DocumentationBuildRequestRepositoryAdapter implements DocumentationBuildRe
     @Override
     @Transactional
     public boolean request(PartKey part, BuildTrigger trigger, Instant now, Publication publication,
-                           boolean forced) {
+                           boolean forced, Instant notifiedAt) {
         boolean created = requests.requestOrJoin(part.site(), part.part(), now, trigger.name(),
                 publication == null ? null : publication.id(),
-                publication == null ? null : publication.requestedAt(), forced);
+                publication == null ? null : publication.requestedAt(), forced, notifiedAt);
         if (created) {
             log.debug("A build of {} was asked for by {}.", part, trigger);
         } else {
-            // Everything about the request it joined describes who asked first - except the two things the
+            // Everything about the request it joined describes who asked first - except the things the
             // statement merges, which are about what the build it leads to has to achieve: that it may not be
-            // skipped, and which publication it belongs to.
+            // skipped, which publication it belongs to, and the earliest webhook call it serves.
             log.debug("A build of {} was already pending; the {} trigger joins it{}.", part, trigger,
                     forced ? " and it may no longer be skipped" : "");
         }
@@ -52,10 +52,10 @@ class DocumentationBuildRequestRepositoryAdapter implements DocumentationBuildRe
     @Override
     @Transactional
     public int requestAll(List<PartKey> parts, BuildTrigger trigger, Instant now, Publication publication,
-                          boolean forced) {
+                          boolean forced, Instant notifiedAt) {
         int created = 0;
         for (PartKey part : parts) {
-            if (request(part, trigger, now, publication, forced)) {
+            if (request(part, trigger, now, publication, forced, notifiedAt)) {
                 created++;
             }
         }
@@ -100,7 +100,8 @@ class DocumentationBuildRequestRepositoryAdapter implements DocumentationBuildRe
 
     private static BuildRequest toDomain(DocumentationBuildRequestEntity entity) {
         return new BuildRequest(PartKey.of(entity.getId().site(), entity.getId().part()),
-                entity.getRequestedAt(), entity.getTrigger(), publicationOf(entity), entity.isForced());
+                entity.getRequestedAt(), entity.getTrigger(), publicationOf(entity), entity.isForced(),
+                entity.getNotifiedAt());
     }
 
     private static Publication publicationOf(DocumentationBuildRequestEntity entity) {

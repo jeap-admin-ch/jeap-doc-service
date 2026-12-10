@@ -18,9 +18,19 @@ import java.time.Instant;
  *                    rather than a reading of {@code trigger}, which records what asked <b>first</b>: a
  *                    request already pending when an operator forces a publication keeps the earlier
  *                    trigger, and the reason to force one is that something outside the content changed
+ * @param notifiedAt  when the first webhook call whose data the build serves was received, or null where no
+ *                    webhook call asked for it. Kept apart from {@code requestedAt}: that is when a build was
+ *                    first asked for, which can be an hourly import long before the call. The
+ *                    webhook-to-publication metric starts here
  */
 public record BuildRequest(PartKey part, Instant requestedAt, BuildTrigger trigger, Publication publication,
-                           boolean forced) {
+                           boolean forced, Instant notifiedAt) {
+
+    /** A request no webhook call asked for. */
+    public BuildRequest(PartKey part, Instant requestedAt, BuildTrigger trigger, Publication publication,
+                        boolean forced) {
+        this(part, requestedAt, trigger, publication, forced, null);
+    }
 
     public String site() {
         return part.site();

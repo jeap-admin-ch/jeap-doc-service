@@ -25,6 +25,7 @@ to their code, their build pipelines upload it, and the doc service combines it 
 | [Importing the Governance Service](docs/governance-import.md) | The webhook, the safety-net schedule, and what is stored                      |
 | [The governance site](docs/governance-site.md)       | Its configuration, its pages, the highlighting and the score history chart            |
 | [Importing the Deployment Log Service](docs/deployment-log-import.md) | The webhook, the hourly and full runs, and what is stored |
+| [The deployment site](docs/deployment-site.md)       | Its configuration, its pages, the details of a deployment and the limits of the lists  |
 | [Search](docs/search.md)                             | How the documentation is indexed and searched, and what a missing search means         |
 | [The scheduled jobs](docs/scheduled-jobs.md)         | Every job the service runs on its own, its schedule, its lock and which may overlap    |
 | [Structure templates](docs/structure-templates.md)   | The template plugin point, the arc42 chapters and how to add a methodology             |

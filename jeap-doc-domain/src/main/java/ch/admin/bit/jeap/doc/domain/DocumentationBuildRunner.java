@@ -804,7 +804,7 @@ public class DocumentationBuildRunner {
         // aborted, and delete the very objects the row points at.
         Published result = publish(site, part, build, request, startedAt);
         if (result != null) {
-            afterPublishing(site, part, build, trigger, result, startedAt);
+            afterPublishing(site, part, build, request, result, startedAt);
         }
     }
 
@@ -921,8 +921,9 @@ public class DocumentationBuildRunner {
      * What follows a publication: what it produced, and the sites it superseded. None of it can undo the
      * publication, and none of it is worth failing a build that has already succeeded.
      */
-    private void afterPublishing(Site site, SitePart part, DocumentationBuild build, BuildTrigger trigger,
+    private void afterPublishing(Site site, SitePart part, DocumentationBuild build, BuildRequest request,
                                  Published result, long startedAt) {
+        BuildTrigger trigger = request.trigger();
         BuiltSite generated = result.generated();
         try {
             log.info("{} ({}) is published: {} pages, {} bytes, {} of which was the site generator.",
@@ -932,6 +933,10 @@ public class DocumentationBuildRunner {
             // Here rather than beside the build timer: only a build that really generated says anything about
             // what its part costs, and this is the one path a published build takes.
             metrics.partBuilt(part.key(), elapsed(startedAt));
+            if (request.notifiedAt() != null) {
+                metrics.publishedAfterNotification(site.id(),
+                        Duration.between(request.notifiedAt(), clock.instant()));
+            }
             removePublicationsBeyondRetention(part);
         } catch (RuntimeException e) {
             log.warn("{} ({}) is published, but what follows a publication did not all run. It is served; the "
@@ -986,10 +991,11 @@ public class DocumentationBuildRunner {
             // With the publication it belonged to: a deployment landing on a publication must not take that
             // part out of it, or the publication would read as complete while one of its parts is still owed.
             // And with its force, so that a publication somebody asked for by hand is not quietly turned into
-            // one the digest may skip by a deployment landing on it.
+            // one the digest may skip by a deployment landing on it. And with when the webhook call it serves
+            // arrived, so the metric of the build that does publish it still starts there.
             whileStopping("ask for the build again",
                     () -> requests.request(PartKey.of(build.site(), build.part()), trigger, clock.instant(),
-                            request.publication(), request.forced()));
+                            request.publication(), request.forced(), request.notifiedAt()));
             whileStopping("remove what the build had already uploaded",
                     () -> publication.delete(prefixOf(site, build.id())));
             metrics.aborted(site.id(), trigger, elapsed(startedAt));

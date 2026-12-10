@@ -1,0 +1,103 @@
+package ch.admin.bit.jeap.doc.domain.content;
+
+import ch.admin.bit.jeap.doc.domain.ContentSourcePartition;
+import ch.admin.bit.jeap.doc.domain.DocumentationSites;
+import ch.admin.bit.jeap.doc.domain.NoCustomDocumentation;
+import ch.admin.bit.jeap.doc.domain.Site;
+import ch.admin.bit.jeap.doc.domain.SiteProperties;
+import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
+import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
+import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
+import ch.admin.bit.jeap.doc.domain.SiteEnvironment;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModelFixture.system;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * The deployment-log content source: one tree, published by the deployment-log import, and refused where no
+ * Deployment Log Service is configured for it.
+ */
+class DeploymentLogContentTest {
+
+    @Test
+    void id_thenDeploymentLog() {
+        assertThat(content(true).id()).isEqualTo("deployment-log");
+    }
+
+    @Test
+    void publishedByTheDeploymentLogImport_thenTrueAndByNothingElse() {
+        DeploymentLogContent content = content(true);
+
+        assertThat(content.publishedByTheDeploymentLogImport()).isTrue();
+        assertThat(content.publishedByTheGovernanceImport()).isFalse();
+        assertThat(content.takesSiteUploads()).isFalse();
+    }
+
+    @Test
+    void check_whenNoDeploymentLogServiceIsConfigured_thenStartupIsRefused() {
+        assertThatThrownBy(() -> content(false).check(site(List.of())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("deployments")
+                .hasMessageContaining("no Deployment Log Service is configured");
+    }
+
+    @Test
+    void check_whenTheSiteHasEnvironments_thenStartupIsRefused() {
+        SiteEnvironment prod = new SiteEnvironment("prod", "PROD", "Production", 1, true, true);
+
+        assertThatThrownBy(() -> content(true).check(site(List.of(prod))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("per-environment: false");
+    }
+
+    @Test
+    void check_whenADeploymentLogServiceIsConfigured_thenTheStartupIsNotRefused() {
+        content(true).check(site(List.of()));
+    }
+
+    /**
+     * One part, whatever the architecture repositories know: the deployment site documents the deployment log's
+     * systems, not the architecture model's, and it is built whole.
+     */
+    @Test
+    void partition_whenArchitectureModelsAreImported_thenTheSiteIsTheShellAlone() {
+        ArchitectureModelSource models = mock(ArchitectureModelSource.class);
+        when(models.isConfiguredFor(any())).thenReturn(true);
+        when(models.read(any())).thenReturn(new ArchitectureSnapshot(ArchitectureModel.of(List.of(
+                system("orders"), system("shipping"))), Instant.EPOCH));
+        SiteProperties properties = new SiteProperties();
+        SiteProperties.Site deployments = new SiteProperties.Site();
+        deployments.setTitle("Deployments");
+        deployments.setPerEnvironment(false);
+        deployments.setContent(DeploymentLogContent.SOURCE_ID);
+        properties.setSites(new LinkedHashMap<>(Map.of("deployments", deployments)));
+        DocumentationSites sites = new DocumentationSites(properties);
+        ContentSourcePartition partition = new ContentSourcePartition(new ContentSources(List.of(
+                new SystemDocumentationContent(models, new NoCustomDocumentation()), content(true)), sites));
+
+        assertThat(partition.partsOf(sites.find("deployments").orElseThrow())).singleElement()
+                .satisfies(part -> assertThat(part.isShell()).isTrue());
+    }
+
+    private static DeploymentLogContent content(boolean configured) {
+        DeploymentLogUpstream upstream = mock(DeploymentLogUpstream.class);
+        when(upstream.isConfigured()).thenReturn(configured);
+        return new DeploymentLogContent(upstream);
+    }
+
+    private static Site site(List<SiteEnvironment> environments) {
+        return new Site("deployments", "Deployments", null, null, null, null, environments, false, false, 1, null,
+                DeploymentLogContent.SOURCE_ID);
+    }
+}
