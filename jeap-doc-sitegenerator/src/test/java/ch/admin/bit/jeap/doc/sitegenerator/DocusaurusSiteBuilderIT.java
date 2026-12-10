@@ -21,9 +21,6 @@ import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
 import ch.admin.bit.jeap.doc.domain.port.BuildMetrics;
 import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplates;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,7 +28,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -370,17 +366,7 @@ class DocusaurusSiteBuilderIT {
     @Test
     void generate_thenASiteWithARootPagePerEnvironmentAndTheConfiguredPlugins() throws IOException {
         Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-        ListAppender<ILoggingEvent> logged = new ListAppender<>();
-        logged.start();
-        Logger nodeLog = (Logger) LoggerFactory.getLogger(NodeProcess.class);
-        nodeLog.addAppender(logged);
-
-        BuiltSite built;
-        try {
-            built = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT));
-        } finally {
-            nodeLog.detachAppender(logged);
-        }
+        BuiltSite built = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT));
 
         // The main environment owns the site root, the others sit behind their prefix.
         assertThat(built.directory().resolve("index.html")).isRegularFile();
@@ -397,6 +383,10 @@ class DocusaurusSiteBuilderIT {
         }
         assertThat(built.sizeInBytes()).isPositive();
         assertThat(built.docusaurusMillis()).isPositive();
+        String page = Files.readString(built.directory().resolve("index.html"));
+        assertThat(page).contains("Switch environment").contains("PROD").contains("DEV");
+        String development = Files.readString(built.directory().resolve("dev/index.html"));
+        assertThat(development).contains("Development").contains("noindex");
     }
 
     @Test
@@ -578,19 +568,6 @@ class DocusaurusSiteBuilderIT {
         return configured;
     }
 
-    @Test
-    void generate_thenTheEnvironmentSwitcherIsOnThePage() throws Exception {
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-
-        BuiltSite built = builder.generate(builder.prepare(2, site, wholeSiteOf(site), GENERATED_AT));
-
-        String page = Files.readString(built.directory().resolve("index.html"), StandardCharsets.UTF_8);
-        assertThat(page).contains("Switch environment").contains("PROD").contains("DEV");
-        // The non-production trees say what they are, and are kept out of search engines.
-        String development = Files.readString(built.directory().resolve("dev/index.html"), StandardCharsets.UTF_8);
-        assertThat(development).contains("Development").contains("noindex");
-    }
-
     /**
      * Diagrams are fenced source blocks rendered in the reader's browser, never images. This is the only place in
      * the enabler where that is proved before the stories that generate diagrams depend on it.
@@ -675,10 +652,10 @@ class DocusaurusSiteBuilderIT {
     }
 
     @Test
-    void generate_thenTheWorkspaceIsNamedAfterTheBuildAndCanBeDiscarded() {
+    void prepare_thenTheWorkspaceIsNamedAfterTheBuildAndCanBeDiscarded() {
         Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
 
-        builder.generate(builder.prepare(4, site, wholeSiteOf(site), GENERATED_AT));
+        builder.prepare(4, site, wholeSiteOf(site), GENERATED_AT);
         assertThat(workspaceRoot.resolve("4")).isDirectory();
 
         builder.discard(4);

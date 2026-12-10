@@ -19,10 +19,10 @@ import ch.admin.bit.jeap.doc.domain.governance.GovernanceRulesIndex;
 import ch.admin.bit.jeap.doc.domain.governance.GovernanceSystem;
 import ch.admin.bit.jeap.doc.domain.governance.GovernanceSystemSummary;
 import ch.admin.bit.jeap.doc.domain.governance.GovernanceSystemsIndex;
-import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplates;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.DefaultResourceLoader;
 
@@ -47,22 +47,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the static HTML the build produces; a diagram is drawn by the reader's browser, so all that is checked for the
  * score history is that it is not shown as a code listing.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GovernanceSiteBuilderIT {
 
     private static final Instant GENERATED_AT = Instant.parse("2026-11-04T09:00:00Z");
     private static final String GOVERNANCE = "governance";
 
-    @TempDir
-    Path workspaceRoot;
-
     private final FakeGovernanceResources resources = new FakeGovernanceResources();
     private final FakeGovernanceContent content = new FakeGovernanceContent();
 
-    private DocusaurusSiteBuilder builder;
-    private Site site;
+    private Path directory;
 
-    @BeforeEach
-    void setUp() {
+    @BeforeAll
+    void buildSite(@TempDir Path workspaceRoot) {
         BuildProperties properties = new BuildProperties();
         properties.setWorkspaceDirectory(workspaceRoot);
         properties.setNodeModulesDirectory(Path.of("target/site-install/node_modules").toAbsolutePath());
@@ -76,16 +73,17 @@ class GovernanceSiteBuilderIT {
         governance.setContent(GovernanceContent.SOURCE_ID);
         configured.getSites().put(GOVERNANCE, governance);
         DocumentationSites sites = new DocumentationSites(configured);
-        site = sites.find(GOVERNANCE).orElseThrow();
+        Site site = sites.find(GOVERNANCE).orElseThrow();
 
         SiteSources writing = new SiteSources(new SiteUrls(publication, "/docs"), new DefaultResourceLoader(),
                 List.of(new GovernanceContentWriter(resources, content)), sites,
                 new SystemSitePartition(NoArchitectureModel.INSTANCE, new NoCustomDocumentation()), properties,
                 TestProvenance.of(configured, NoArchitectureModel.INSTANCE, new StructureTemplates(List.of())),
                 new AboutThisDocumentation(), new PublicationProperties());
-        builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties), new SiteTemplate(),
+        var builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties), new SiteTemplate(),
                 new NodeProcess(properties), writing);
         fillTheSite();
+        directory = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT)).directory();
     }
 
     /**
@@ -96,9 +94,6 @@ class GovernanceSiteBuilderIT {
      */
     @Test
     void generate_thenEveryPageOfTheGovernanceSiteIsBuiltAndTheLinksBetweenThemResolve() throws Exception {
-        BuiltSite built = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT));
-
-        Path directory = built.directory();
         assertThat(directory.resolve("index.html")).isRegularFile();
         assertThat(directory.resolve("systems/index.html")).isRegularFile();
         assertThat(directory.resolve("systems/orders/index.html")).isRegularFile();
@@ -118,9 +113,7 @@ class GovernanceSiteBuilderIT {
     /** A fold is a closed {@code details} element: collapsed until a reader opens it. */
     @Test
     void generate_thenARuleWithExemptionsHasAFoldThatIsCollapsed() throws Exception {
-        BuiltSite built = builder.generate(builder.prepare(2, site, wholeSiteOf(site), GENERATED_AT));
-
-        String overview = read(built.directory().resolve("rules/index.html"));
+        String overview = read(directory.resolve("rules/index.html"));
         assertThat(overview).contains("Naming convention - 1 exemption").contains("Migration in progress");
         Matcher folds = Pattern.compile("<details[^>]*>").matcher(overview);
         int seen = 0;
@@ -138,9 +131,7 @@ class GovernanceSiteBuilderIT {
      */
     @Test
     void generate_thenTheScoreHistoryIsNotShownAsACodeListing() throws Exception {
-        BuiltSite built = builder.generate(builder.prepare(3, site, wholeSiteOf(site), GENERATED_AT));
-
-        String page = read(built.directory().resolve("systems/orders/index.html"));
+        String page = read(directory.resolve("systems/orders/index.html"));
         assertThat(page).contains("Score history");
         assertThat(page).doesNotContain("language-mermaid").doesNotContain("xychart-beta");
         assertThat(page).as("the chart has no table of the daily values beside it")

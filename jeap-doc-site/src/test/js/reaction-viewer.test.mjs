@@ -582,6 +582,13 @@ test('group outgoing hide starts from members without hiding the group or its me
     assert.ok(!result.visible.has(mid('B')));
     assert.ok(!result.visible.has(rid('r2')));
 });
+test('outgoing hide removes the path up to a pinned reaction and leaves its action visible', () => {
+    const {graph, state} = chainFixture();
+    const pinned = act(graph, state, 'pin', rid('r2'));
+    const result = act(graph, pinned, 'outgoing', mid('A'));
+    assert.deepEqual(result.visible, new Set([...state.visible].filter(id => id !== rid('r1') && id !== mid('B'))));
+    assert.deepEqual(result.pins, new Set([rid('r2')]));
+});
 test('restore markers distinguish incoming and outgoing content and restore without mutating history', () => {
     const {graph, state} = chainFixture();
     state.pins.add(mid('A')); state.pins.add(mid('C'));

@@ -1,7 +1,6 @@
 package ch.admin.bit.jeap.doc.web.site;
 
 import ch.admin.bit.jeap.doc.domain.DocumentationBuildRunner;
-import ch.admin.bit.jeap.doc.domain.DocumentationBuildTrigger;
 import ch.admin.bit.jeap.doc.web.DocServiceIntegrationTestBase;
 import ch.admin.bit.jeap.doc.web.api.upload.UploadPaths;
 import org.junit.jupiter.api.MethodOrderer;
@@ -55,14 +54,8 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
     private static final String ASSET_COMPONENT = "catalog-media";
     private static final String BASE = "/site/" + SITE;
 
-    /** A tick builds one part, and this site has a shell and one system. */
-    private static final int ROUNDS_UNTIL_SERVED = 8;
-
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private DocumentationBuildTrigger trigger;
 
     @Autowired
     private DocumentationBuildRunner runner;
@@ -170,27 +163,6 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
         return parameters;
     }
 
-    /**
-     * Builds until the probe answers 200.
-     * <p>
-     * <b>Probe the trailing-slash URL.</b> A Docusaurus page is served at {@code …/goals/} and the service
-     * answers {@code 301} for the path without it, so a probe without the slash never reaches 200 however
-     * many rounds it is given.
-     */
-    private void buildUntilServed(String probe) throws Exception {
-        int status = 0;
-        for (int round = 0; round < ROUNDS_UNTIL_SERVED; round++) {
-            trigger.requestEveryPart(SITE);
-            runner.runOnce();
-            status = mockMvc.perform(get(probe)).andReturn().getResponse().getStatus();
-            if (status == 200) {
-                return;
-            }
-        }
-        throw new AssertionError("%s was not served after %d rounds; it answers %d."
-                .formatted(probe, ROUNDS_UNTIL_SERVED, status));
-    }
-
     @Test
     @Order(1)
     void anUploadedSet_isServedInTheChapterItsFolderNames() throws Exception {
@@ -201,7 +173,7 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
         upload(systemDocs(), bundleOf(pages));
         upload(componentDocs(), bundleOf(Map.of("1-intro/why.md", "Why the search exists")));
 
-        buildUntilServed(BASE + "/systems/" + SYSTEM + "/system-architecture/intro/goals/");
+        runner.runOnce();
 
         // The page is where its chapter folder says, with the number prefix stripped from the URL.
         mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/intro/goals/"))
@@ -217,8 +189,6 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
     @Test
     @Order(2)
     void aChapterNothingGenerates_getsItsFolderAndALandingPage() throws Exception {
-        buildUntilServed(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/");
-
         // Chapter 12 is one of the eight the generator never writes, so it exists only because a page was
         // uploaded into it - and a reader who opens it lands on something.
         mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/"))
@@ -229,8 +199,6 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
     @Test
     @Order(3)
     void aServedPage_saysWhereItCameFrom() throws Exception {
-        buildUntilServed(BASE + "/systems/" + SYSTEM + "/system-architecture/intro/goals/");
-
         mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/intro/goals/"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Uploaded")))
@@ -241,9 +209,6 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
     @Test
     @Order(4)
     void aComponentNoArchitectureModelKnows_isServedAllTheSame() throws Exception {
-        buildUntilServed(BASE + "/systems/" + SYSTEM + "/system-architecture/building-block-view/components/"
-                         + COMPONENT + "/component-architecture/intro/why/");
-
         mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/building-block-view/"
                             + "components/" + COMPONENT + "/component-architecture/intro/why/"))
                 .andExpect(status().isOk())
@@ -263,21 +228,15 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
     @Test
     @Order(5)
     void aSmallerSet_takesThePageThatIsGoneOffTheSite() throws Exception {
-        buildUntilServed(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/terms/");
+        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/terms/"))
+                .andExpect(status().isOk());
 
         Map<String, String> smaller = new LinkedHashMap<>();
         smaller.put("1-intro/goals.md", "What we are building");
         smaller.put("2-constraints/given.md", "What was given");
         upload(systemDocs(), bundleOf(smaller));
 
-        for (int round = 0; round < ROUNDS_UNTIL_SERVED; round++) {
-            trigger.requestEveryPart(SITE);
-            runner.runOnce();
-            if (mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/terms/"))
-                    .andReturn().getResponse().getStatus() == 404) {
-                break;
-            }
-        }
+        runner.runOnce();
 
         mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/terms/"))
                 .andExpect(status().isNotFound());
@@ -321,8 +280,9 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
 
         String route = BASE + "/systems/" + SYSTEM + "/system-architecture/building-block-view/components/"
                        + ASSET_COMPONENT + "/component-architecture/intro/pictures/";
-        buildUntilServed(route);
-        String page = mockMvc.perform(get(route)).andReturn().getResponse().getContentAsString();
+        runner.runOnce();
+        String page = mockMvc.perform(get(route)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
 
         assertServed(page, "src", "overview", "png", files.get("1-intro/img/diagrams/overview.png"), "image/png");
         assertServed(page, "href", "spec", "pdf", files.get("1-intro/files/spec.pdf"), "application/pdf");
@@ -402,12 +362,11 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
     void anUploadedMicrosite_isFramedByAPageInTheChapterItNames() throws Exception {
         upload(micrositeDocs(), micrositeBundle());
 
-        buildUntilServed(BASE + "/systems/" + SYSTEM + "/system-architecture/crosscutting-concepts/"
-                         + "microsites/configuration-reference/");
+        runner.runOnce();
 
         String page = mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/"
                                           + "crosscutting-concepts/microsites/configuration-reference/"))
-                .andReturn().getResponse().getContentAsString();
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         // Named by the label the upload gave it. Where its frame points is not in this HTML: the frame is
         // rendered once the page has mounted, and MicrositeBrowserIT asserts it in a browser.
         assertThat(page).describedAs("the page is the one for the microsite the upload named")
@@ -446,10 +405,14 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
         library.put("topic", "reference");
         upload(library, micrositeBundle());
 
-        buildUntilServed(BASE + "/systems/atlas/system-architecture/crosscutting-concepts/microsites/reference/");
-        buildUntilServed(BASE + "/systems/" + SYSTEM + "/system-architecture/building-block-view/components/"
-                         + "catalog-reports/component-architecture/crosscutting-concepts/microsites/reference/");
-        buildUntilServed(BASE + LIBRARY_TREE + "crosscutting-concepts/microsites/reference/");
+        runner.runOnce();
+        mockMvc.perform(get(BASE + "/systems/atlas/system-architecture/crosscutting-concepts/microsites/reference/"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/building-block-view/components/"
+                            + "catalog-reports/component-architecture/crosscutting-concepts/microsites/reference/"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(BASE + LIBRARY_TREE + "crosscutting-concepts/microsites/reference/"))
+                .andExpect(status().isOk());
     }
 
     /**
@@ -460,8 +423,6 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
     @Test
     @Order(71)
     void aLibraryDocumentedOnlyByAMicrosite_hasAnOverviewWithItsVersionAndProvenance() throws Exception {
-        buildUntilServed(BASE + LIBRARY_TREE + "intro/library-overview/");
-
         mockMvc.perform(get(BASE + LIBRARY_TREE + "intro/library-overview/"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("3.1.0")))
