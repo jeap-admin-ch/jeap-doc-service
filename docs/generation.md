@@ -566,6 +566,38 @@ Times are shown in the offset the service answered with, not converted to the br
 read like the rest of the generated page. The excerpt needs JavaScript and is not in the site search: it is not
 in the published HTML the index is built from, and it carries `data-pagefind-ignore` should that change.
 
+### The blocks of the deployment site
+
+The [deployment site](deployment-site.md) carries two blocks that the site template's code block hands to a
+component of its own (`src/theme/CodeBlock`). The pages stay plain Markdown, and the search skips both blocks
+as it skips every fence.
+
+**`jeap-deployment-details`** is the one block of the details page, with `{}` as its body. Its component takes the
+deployment's identifier from the page address and reads the details live, from
+[`GET /ui-api/deployment-log/deployments`](api.md#the-details-of-a-deployment). It writes times in the zone the
+generator names as `displayTimeZone` in `site.json`, which is the zone of the lists.
+
+**`jeap-version-flow`** is the data of a component's diagram, above its versions:
+
+````markdown
+```jeap-version-flow
+{"stages":["REF","ABN","PROD"],"versions":[{"name":"1.2.0","deployments":[["d-17","REF","2026-10-20T09:33:00Z","SUCCESS"]]}]}
+```
+````
+
+- `stages`: the stages in staging order. These run from the first stage of the version flows to the last, and
+  include any other stage a listed deployment ran on. Where the Deployment Log Service does not name an end,
+  the range runs to the first or last environment.
+- `versions`: the versions in the order the page lists them, each with its listed deployments. A deployment is
+  `[external ID, stage, start, state]`, positional, because the block is the largest part of a component page.
+  The block holds only what the page lists. A deployment without a start time is in the table but not in the diagram.
+
+The component draws the stages side by side and time from the bottom up, one row per moment a deployment
+started. Each version is one line through its deployments in the order they started, in one of eight colors in
+turn. When two versions are on one stage at the same time, each gets a lane of its own. Each point marks the state:
+✓ success, ✕ failure, − cancelled, ◷ started. A point links to the deployment's details, and its tooltip
+names the version, stage, time and state. A block the component cannot read draws nothing.
+
 ### What the navigation shows
 
 **The sidebar shows the path to the open page.** Only the structure at the top of a system's sidebar starts

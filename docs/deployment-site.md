@@ -63,6 +63,26 @@ and when it was deployed, and that time links to the details of the deployment. 
 the first stage of the version flows to its first successful deployment on the last one; the Deployment Log
 Service names both stages and computes the latency.
 
+**A cell of the current state is colored by how it compares with the next stage**, as the Deployment Log
+Service marks it. A legend below the table explains the colors whenever a cell has one. Development
+environments are not compared.
+
+| Marking              | Color  | Legend                                     |
+|----------------------|--------|--------------------------------------------|
+| `CONSISTENT`         | green  | Same version on all non-development stages |
+| `LOWER_NEXT_STAGE`   | yellow | Higher version than on the next stage      |
+| `MISSING_NEXT_STAGE` | blue   | Missing on the next stage                  |
+| `NONE`, or none      | none   | -                                          |
+
+The colors are the [cell tones](custom-documentation.md#where-a-page-lands) of the site template, and a toned
+cell carries its legend text for screen readers.
+
+**A component page draws its versions as a diagram** above the list. The stages are side by side and time
+runs from the bottom up. Each version is a line through its deployments, and each deployment is a point that
+links to its details. The diagram shows exactly what the list below it lists: the same versions and the same
+deployments, within the same [limits](#how-much-is-listed). The diagram is drawn in the reader's browser from data
+the page carries; see [the blocks of the deployment site](generation.md#the-blocks-of-the-deployment-site).
+
 The values come from the Deployment Log Service as they were delivered. Upstream text is shown as text, never
 as markup: the pages are written through the same Markdown writer as every other generated page.
 

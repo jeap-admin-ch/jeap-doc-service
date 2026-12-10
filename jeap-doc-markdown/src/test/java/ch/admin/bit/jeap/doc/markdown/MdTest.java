@@ -257,4 +257,20 @@ class MdTest {
                 .doesNotContain("<script>");
         assertThat(Md.superscript(Markdown.EMPTY)).isEqualTo(Markdown.EMPTY);
     }
+
+    @Test
+    void cellTone_writesTheDirectiveFirstAndEscapesTheMeaning() {
+        assertThat(Md.cellTone(Md.CellTone.CAUTION, "Higher version than on the next stage", Md.code("1.2.0"))
+                .value()).isEqualTo(":cell-tone[Higher version than on the next stage]{tone=caution} `1.2.0`");
+        assertThat(Md.cellTone(Md.CellTone.INFO, "a [b] <c>", Markdown.EMPTY).value())
+                .isEqualTo(":cell-tone[a \\[b\\] \\<c\\>]{tone=info}");
+    }
+
+    @Test
+    void cellTone_withoutAMeaning_thenRefused() {
+        assertThatThrownBy(() -> Md.cellTone(Md.CellTone.POSITIVE, " ", Md.text("x")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Md.cellTone(null, "meaning", Md.text("x")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

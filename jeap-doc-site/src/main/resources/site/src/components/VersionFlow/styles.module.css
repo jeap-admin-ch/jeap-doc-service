@@ -1,0 +1,103 @@
+/* The version-flow diagram: today's Confluence colors in light mode, lighter ones in dark mode. */
+.frame {
+    max-width: 100%;
+    max-height: 70vh;
+    overflow: auto;
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--jeap-border);
+    border-radius: 4px;
+    background: var(--ifm-background-surface-color);
+}
+
+.diagram {
+    display: block;
+    max-width: none;
+    font-family: var(--ifm-font-family-base);
+}
+
+.row {
+    stroke: var(--jeap-surface);
+    stroke-width: 1;
+}
+
+.stage {
+    stroke: var(--jeap-border);
+    stroke-width: 1;
+}
+
+/* The grid is not to be clicked: a click near a point goes to the point. */
+.row,
+.stage {
+    pointer-events: none;
+}
+
+.time {
+    font-size: 10px;
+    fill: var(--jeap-muted);
+}
+
+.stageName {
+    font-weight: bold;
+    fill: var(--ifm-heading-color);
+}
+
+.line {
+    fill: none;
+    stroke: var(--flow-color);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.dot {
+    fill: var(--flow-color);
+    stroke: var(--ifm-background-surface-color);
+    stroke-width: 1.5;
+}
+
+.status {
+    font-size: 17px;
+    font-weight: bold;
+}
+
+.success { fill: #00875a; }
+.failure { fill: #de350b; }
+.cancelled { fill: #6b778c; }
+.started { fill: #0052cc; }
+.unknown { fill: #6554c0; }
+
+.label {
+    fill: var(--ifm-background-surface-color);
+    fill-opacity: 0.94;
+    stroke: var(--flow-color);
+}
+
+.labelText {
+    font-size: 11px;
+    font-weight: bold;
+    fill: var(--ifm-color-content);
+}
+
+.flow0 { --flow-color: #0052cc; }
+.flow1 { --flow-color: #6554c0; }
+.flow2 { --flow-color: #00875a; }
+.flow3 { --flow-color: #ff8b00; }
+.flow4 { --flow-color: #de350b; }
+.flow5 { --flow-color: #00a3bf; }
+.flow6 { --flow-color: #403294; }
+.flow7 { --flow-color: #36b37e; }
+
+[data-theme='dark'] .flow0 { --flow-color: #4c9aff; }
+[data-theme='dark'] .flow1 { --flow-color: #998dd9; }
+[data-theme='dark'] .flow2 { --flow-color: #57d9a3; }
+[data-theme='dark'] .flow3 { --flow-color: #ffab00; }
+[data-theme='dark'] .flow4 { --flow-color: #ff7452; }
+[data-theme='dark'] .flow5 { --flow-color: #79e2f2; }
+[data-theme='dark'] .flow6 { --flow-color: #b3a6f2; }
+[data-theme='dark'] .flow7 { --flow-color: #79f2c0; }
+
+[data-theme='dark'] .success { fill: #57d9a3; }
+[data-theme='dark'] .failure { fill: #ff7452; }
+[data-theme='dark'] .cancelled { fill: #a5adba; }
+[data-theme='dark'] .started { fill: #4c9aff; }
+[data-theme='dark'] .unknown { fill: #998dd9; }

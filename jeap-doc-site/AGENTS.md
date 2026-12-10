@@ -11,9 +11,9 @@ Site sources live under `src/main/resources/site/`. Viewer modules are in its
 Read [security](../docs/security.md), [generation](../docs/generation.md) and
 [search](../docs/search.md) when changing rendering or navigation.
 
-- Keep `remark-escape-raw-html` before plugins that create elements. Details, grouped tables and
-  reaction views accept only their known directives or fence metadata, never arbitrary page HTML
-  or attributes.
+- Keep `remark-escape-raw-html` before plugins that create elements. Details, grouped tables, cell
+  tones and reaction views accept only their known directives or fence metadata, never arbitrary
+  page HTML or attributes. A cell tone takes only the tones `remark-cell-tone` lists.
 - Render labels as text. Table controls may move existing nodes and highlight text nodes, but
   must not build markup from page text or mutate React-owned viewer tables.
 - Keep tables with body row spans or column spans out of ordinary sorting and filtering.

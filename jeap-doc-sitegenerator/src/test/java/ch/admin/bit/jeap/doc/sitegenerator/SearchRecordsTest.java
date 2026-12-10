@@ -138,6 +138,19 @@ class SearchRecordsTest {
         assertThat(records().getFirst().content()).contains("jme_aws_config_service");
     }
 
+    /** A cell tone is the meaning of a colour; the cell's text is what is indexed. A tone not accepted is text. */
+    @Test
+    void of_whenACellHasATone_thenOnlyItsTextIsIndexed() throws IOException {
+        page("prod/systems/orders/index.md", "Orders", """
+                | Component | REF |
+                | --- | --- |
+                | orders-api | :cell-tone[Higher \\[than\\] the next stage]{tone=caution} `1.2.0` |
+                | orders-ui | :cell-tone[Bad]{tone=red} 2.0 |""");
+
+        assertThat(records().getFirst().body())
+                .isEqualTo("Component REF orders-api 1.2.0 orders-ui :cell-tone[Bad]{tone=red} 2.0");
+    }
+
     /**
      * Nobody searches for {@code skinparam}. The plugin this replaces indexed every PlantUML, GraphViz,
      * Mermaid and Avro block on the site because it worked on rendered HTML and had to be told about them as

@@ -59,7 +59,7 @@ public final class DeploymentLogViews {
     }
 
     /**
-     * What runs on one environment. Its drift is kept here for the cell tone, which is not written yet.
+     * What runs on one environment, and how it compares with the next stage.
      *
      * @param deployedAt null where the Deployment Log Service did not say
      * @param drift      null where not known, and always on a development environment, which is not compared
@@ -67,9 +67,18 @@ public final class DeploymentLogViews {
     public record Cell(String version, Instant deployedAt, String externalId, DeploymentLogDrift drift) {
     }
 
-    /** The version flows of one component. */
+    /**
+     * The version flows of one component.
+     *
+     * @param stages the stages its diagram shows, in staging order: those the version flows run between, and any
+     *               other a shown deployment ran on
+     */
     public record ComponentPage(PlannedSystem system, String component, Listing<VersionView> versions,
-                                String versionFlowStart, String versionFlowEnd) {
+                                String versionFlowStart, String versionFlowEnd, List<String> stages) {
+
+        public ComponentPage {
+            stages = List.copyOf(stages);
+        }
     }
 
     /**

@@ -150,6 +150,33 @@ html {
     text-align: left;
 }
 
+/* A table cell in a tone - see plugins/remark-cell-tone. Above the alternating row color, and so is the
+ * cell's text: the tones are light in light mode and dark in dark mode. */
+.markdown table td.cellTone--positive {
+    background-color: var(--jeap-doc-tone-positive);
+}
+
+.markdown table td.cellTone--caution {
+    background-color: var(--jeap-doc-tone-caution);
+}
+
+.markdown table td.cellTone--info {
+    background-color: var(--jeap-doc-tone-info);
+}
+
+/* The meaning of a tone, for a reader who does not see the color: read out, not shown. */
+.cellTone__meaning {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 .markdown blockquote {
     border-left: 3px solid var(--jeap-border-strong);
     background: var(--jeap-surface-alt);

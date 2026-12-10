@@ -3,6 +3,7 @@ import CodeBlock from '@theme-original/CodeBlock';
 import ReactionViewer from '../../components/ReactionViewer';
 import Excerpts from '../../components/Excerpts';
 import DeploymentDetails from '../../components/DeploymentDetails';
+import VersionFlow from '../../components/VersionFlow';
 import {readEntry} from '../../components/Excerpts/model.mjs';
 
 export default function CodeBlockWrapper(props) {
@@ -20,6 +21,10 @@ export default function CodeBlockWrapper(props) {
     // The placeholder of the deployment details page: the details are read in the browser, never shown as code.
     if (props.className === 'language-jeap-deployment-details') {
         return <DeploymentDetails/>;
+    }
+    // The version flows of a component page, drawn from the data in the block rather than shown as it.
+    if (props.className === 'language-jeap-version-flow') {
+        return <VersionFlow source={props.children}/>;
     }
     // The placeholder of the live excerpts: never shown as code, and nothing at all where it cannot be read.
     if (excerpts !== undefined) {

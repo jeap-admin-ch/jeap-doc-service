@@ -73,6 +73,21 @@ The folded Markdown, a table or a diagram included.
 It is a directive and not a `<details>` tag, because raw HTML in a page is shown as text. The summary is text
 as well.
 
+**A table cell may have a background tone.** A cell that starts with a `cell-tone` directive gets the tone's
+color in every color scheme, light and dark:
+
+```markdown
+| Component  | REF                                             |
+|------------|-------------------------------------------------|
+| orders-api | :cell-tone[Not yet on PROD]{tone=caution} 1.2.0 |
+```
+
+The tones are `positive` (green), `caution` (yellow) and `info` (blue). The label in brackets is the tone's
+meaning. The site adds it after the cell's text, hidden on screen but read out by a screen reader, so the
+color is not the only thing that carries it. A color still means nothing to a reader by itself, so put a
+legend below the table. A directive with another tone, or one that does not start a cell, is shown as the text
+it was written as. A toned cell sorts and filters by its text, like any other cell.
+
 **A table can be sorted and filtered in the browser.** Every Markdown table of a page gets a sort button in each
 header cell, and one with more than 15 rows a filter above it - an uploaded table as much as a generated one, with
 nothing to write for it. A table needs a header row to be sortable - see

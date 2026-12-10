@@ -11,6 +11,7 @@ import ch.admin.bit.jeap.doc.domain.content.DeploymentLogContent;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogArchitecture;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogArchitecture.ComponentOwner;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogArchitecture.SystemOwner;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDrift;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Environment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssueLink;
@@ -37,8 +38,10 @@ import ch.admin.bit.jeap.doc.markdown.FrontMatter;
 import ch.admin.bit.jeap.doc.markdown.Markdown;
 import ch.admin.bit.jeap.doc.markdown.MarkdownWriter;
 import ch.admin.bit.jeap.doc.markdown.Md;
+import ch.admin.bit.jeap.doc.markdown.Md.CellTone;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +52,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +82,9 @@ public class DeploymentLogContentWriter implements ContentWriter {
 
     static final String DETAILS_LANGUAGE = "jeap-deployment-details";
 
+    /** The block the site template's {@code VersionFlow} component draws a component's diagram from. */
+    static final String VERSION_FLOW_LANGUAGE = "jeap-version-flow";
+
     /** The key of {@code site.json} that names the zone the details page writes its times in. */
     static final String DISPLAY_TIME_ZONE = "displayTimeZone";
 
@@ -100,6 +110,11 @@ public class DeploymentLogContentWriter implements ContentWriter {
     private static final String DURATION = "Duration";
     private static final String STARTED_BY = "Started by";
     private static final String AD_HOC = "AD_HOC";
+
+    /** What each tone of the current state means, in the order the legend lists them. */
+    private static final Map<CellTone, String> LEGEND = legend();
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final DeploymentLogPages pages;
     private final DeploymentLogArchitecture architecture;
@@ -251,6 +266,15 @@ public class DeploymentLogContentWriter implements ContentWriter {
                     .map(row -> currentStateRow(system, row))
                     .toList());
             truncation(page, overview.rows(), "components", null);
+            boolean toned = overview.rows().shown().stream().flatMap(row -> row.cells().stream())
+                    .anyMatch(cell -> cell != null && toneOf(cell.drift()) != null);
+            if (toned) {
+                page.paragraph(Md.sentence("{} - development environments are not compared.", Md.bold("Legend")))
+                        .table(List.of("Meaning"), LEGEND.entrySet().stream()
+                                .map(tone -> List.of(Md.cellTone(tone.getKey(), tone.getValue(),
+                                        Md.text(tone.getValue()))))
+                                .toList());
+            }
         }
 
         List<Markdown> histories = new ArrayList<>();
@@ -283,13 +307,28 @@ public class DeploymentLogContentWriter implements ContentWriter {
 
     private static Markdown currentStateCell(Cell cell) {
         Markdown version = Md.code(cell.version() == null ? MarkdownWriter.NOT_KNOWN : cell.version());
-        if (cell.deployedAt() == null) {
-            return version;
+        Markdown content = version;
+        if (cell.deployedAt() != null) {
+            Markdown when = Md.text(DisplayTime.of(cell.deployedAt()));
+            Markdown deployed = cell.externalId() == null ? when
+                    : Md.link(DeploymentLogPaths.details(cell.externalId()), when);
+            content = Md.joinWith(" · ", List.of(version, deployed));
         }
-        Markdown when = Md.text(DisplayTime.of(cell.deployedAt()));
-        Markdown deployed = cell.externalId() == null ? when : Md.link(DeploymentLogPaths.details(cell.externalId()),
-                when);
-        return Md.joinWith(" · ", List.of(version, deployed));
+        CellTone tone = toneOf(cell.drift());
+        return tone == null ? content : Md.cellTone(tone, LEGEND.get(tone), content);
+    }
+
+    /** The tone of a cell's drift, null where it has none. */
+    static CellTone toneOf(DeploymentLogDrift drift) {
+        if (drift == null) {
+            return null;
+        }
+        return switch (drift) {
+            case CONSISTENT -> CellTone.POSITIVE;
+            case LOWER_NEXT_STAGE -> CellTone.CAUTION;
+            case MISSING_NEXT_STAGE -> CellTone.INFO;
+            case NONE -> null;
+        };
     }
 
     private void writeHistories(Path directory, PlannedSystem system, Writing writing) throws IOException {
@@ -370,6 +409,7 @@ public class DeploymentLogContentWriter implements ContentWriter {
             page.paragraph("The versions deployed in the last %s, the most recently deployed first."
                     .formatted(periodText(limits.getMaxAge())));
             truncation(page, versions, "versions", limits.getMaxAge());
+            page.fence(VERSION_FLOW_LANGUAGE, versionFlow(component));
         }
         for (VersionView version : versions.shown()) {
             page.heading(2, version.name());
@@ -392,6 +432,43 @@ public class DeploymentLogContentWriter implements ContentWriter {
             truncation(page, version.deployments(), "deployments of this version", null);
         }
         write(file, page);
+    }
+
+    /**
+     * The data of the component's diagram: its stages, and the versions and deployments the page lists - no more,
+     * since the block is the largest part of the page. A deployment is {@code [external ID, stage, start, state]},
+     * its stage spelt as the stages are; one without a start is in the table but not in the diagram.
+     */
+    static String versionFlow(ComponentPage component) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("stages", component.stages());
+        List<Map<String, Object>> versions = new ArrayList<>();
+        for (VersionView version : component.versions().shown()) {
+            List<List<String>> deployments = version.deployments().shown().stream()
+                    .filter(deployment -> deployment.startedAt() != null && deployment.environment() != null)
+                    .map(deployment -> Arrays.asList(deployment.externalId(),
+                            stageOf(component.stages(), deployment.environment()),
+                            deployment.startedAt().toString(), deployment.state()))
+                    .toList();
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", version.name());
+            entry.put("deployments", deployments);
+            versions.add(entry);
+        }
+        data.put("versions", versions);
+        return JSON.writeValueAsString(data);
+    }
+
+    private static String stageOf(List<String> stages, String environment) {
+        return stages.stream().filter(environment::equalsIgnoreCase).findFirst().orElse(environment);
+    }
+
+    private static Map<CellTone, String> legend() {
+        Map<CellTone, String> legend = new EnumMap<>(CellTone.class);
+        legend.put(CellTone.POSITIVE, "Same version on all non-development stages");
+        legend.put(CellTone.CAUTION, "Higher version than on the next stage");
+        legend.put(CellTone.INFO, "Missing on the next stage");
+        return Collections.unmodifiableMap(legend);
     }
 
     private static List<Markdown> flowRow(DeploymentLogVersionFlows.Deployment deployment) {

@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The details of a deployment a page reads: open and read-only, and silent while no site shows the deployment
  * log - which no site of this context does. What the answer looks like where one does is
  * {@code DeploymentDetailsControllerTest}'s business, and what the reader sees of it
- * {@code DeploymentDetailsBrowserIT}'s.
+ * {@code DeploymentSiteBrowserIT}'s.
  * <p>
  * What the class stores it removes again, since every class of this module shares the database.
  */

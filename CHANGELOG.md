@@ -32,6 +32,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   site, as paths relative to the site's root. The entity tag covers them.
 - The timer `jeap.doc.deploymentlog.webhook.publication` measures the time from a webhook call to the publication
   of the deployment site.
+- The deployment site colors a cell of the current state by how it compares with the next stage, with a legend
+  below the table. A component page draws its versions as a diagram: one line per version through the stages,
+  one point per deployment, each linking to its details.
+- Table cell tones: a cell that starts with `:cell-tone[meaning]{tone=positive|caution|info}` gets a background
+  color in every color scheme, generated and uploaded pages alike. The meaning is read out by screen readers.
 
 ## [6.5.0] - 2026-12-09
 

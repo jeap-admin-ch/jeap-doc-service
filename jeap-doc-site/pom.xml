@@ -75,6 +75,26 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>test-cell-tone-plugin</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipSiteInstall}</skip>
+                            <executable>node</executable>
+                            <arguments><argument>src/test/js/cell-tone.test.mjs</argument></arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>test-version-flow-model</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipSiteInstall}</skip>
+                            <executable>node</executable>
+                            <arguments><argument>src/test/js/version-flow.test.mjs</argument></arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>test-sidebar-width-model</id>
                         <phase>test</phase>
                         <goals><goal>exec</goal></goals>

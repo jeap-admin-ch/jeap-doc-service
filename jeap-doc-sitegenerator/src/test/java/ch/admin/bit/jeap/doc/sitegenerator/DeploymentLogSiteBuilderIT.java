@@ -48,7 +48,7 @@ import static org.mockito.Mockito.when;
  * <p>
  * Like {@code GovernanceSiteBuilderIT}, it needs Node and the installed site template dependencies, and looks at
  * the static HTML the build produces. What the details page shows is drawn by the reader's browser; that is
- * {@code DeploymentDetailsBrowserIT}'s business in {@code jeap-doc-web}.
+ * {@code DeploymentSiteBrowserIT}'s business in {@code jeap-doc-web}.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DeploymentLogSiteBuilderIT {
@@ -140,6 +140,39 @@ class DeploymentLogSiteBuilderIT {
                 .doesNotContain("language-jeap-deployment-details");
     }
 
+    /**
+     * The site template takes the directive the generator writes: the drifted cell has its tone and its meaning,
+     * the legend its three tones, and no directive is left as text.
+     */
+    @Test
+    void generate_thenTheCurrentStateHasItsTonesAndTheLegend() throws Exception {
+        String overview = read(directory.resolve("systems/shipping/index.html"));
+
+        assertThat(overview).contains("cellTone--info").contains("cellTone--positive").contains("cellTone--caution")
+                .contains("Legend")
+                .doesNotContain(":cell-tone");
+        // The published HTML is minified: an attribute value may lose its quotes.
+        assertThat(Pattern.compile("<span class=\"?cellTone__meaning\"? data-pagefind-ignore[^>]*> "
+                                   + "\\(Missing on the next stage\\)</span>").matcher(overview).find())
+                .describedAs("the meaning of the drifted cell, hidden and out of the search, in %s",
+                        overview.substring(Math.max(0, overview.indexOf("cellTone--info") - 20),
+                                Math.min(overview.length(), overview.indexOf("cellTone--info") + 400)))
+                .isTrue();
+    }
+
+    /** The diagram is drawn from the page's block: a line per version, a point per deployment. */
+    @Test
+    void generate_thenTheComponentPageDrawsItsVersionFlow() throws Exception {
+        String component = read(directory.resolve("systems/shipping/components/shipping-api/index.html"));
+
+        assertThat(component).contains("data-jeap-version-flow").doesNotContain("language-jeap-version-flow")
+                .containsPattern("data-version=\"?1\\.2\\.0").containsPattern("data-version=\"?1\\.1\\.0")
+                .contains(BASE + "deployment/?id=s3");
+        assertThat(Pattern.compile("<polyline").matcher(component).results().count())
+                .describedAs("only the version with two deployments has a line").isOne();
+        assertThat(Pattern.compile("<circle").matcher(component).results().count()).isEqualTo(3);
+    }
+
     private void fillTheSite() {
         Instant now = GENERATED_AT;
         stored.environments(new DeploymentLogEnvironments(List.of(
@@ -162,7 +195,14 @@ class DeploymentLogSiteBuilderIT {
                         new DeploymentLogVersionFlows.Component("shipping-api", List.of(
                                 new DeploymentLogVersionFlows.Version("1.2.0", now.minus(Duration.ofHours(5)), null,
                                         List.of(), List.of(new DeploymentLogVersionFlows.Deployment("s2", "REF",
-                                        now.minus(Duration.ofHours(5)), "SUCCESS", "AD_HOC", List.of()))))))))
+                                        now.minus(Duration.ofHours(5)), "SUCCESS", "AD_HOC", List.of()))),
+                                new DeploymentLogVersionFlows.Version("1.1.0", now.minus(Duration.ofHours(4)), null,
+                                        List.of(), List.of(
+                                        new DeploymentLogVersionFlows.Deployment("s3", "PROD",
+                                                now.minus(Duration.ofHours(4)), "FAILURE", "STAGED", List.of()),
+                                        new DeploymentLogVersionFlows.Deployment("s1", "REF",
+                                                now.minus(Duration.ofHours(30)), "SUCCESS", "STAGED",
+                                                List.of()))))))))
                 .jiraProjects("SHIP")
                 .jiraIssues(new DeploymentLogJiraIssues("SHIP", List.of(new DeploymentLogJiraIssues.Issue("SHIP-7",
                         "https://jira.example.com/browse/SHIP-7", "REF", null,

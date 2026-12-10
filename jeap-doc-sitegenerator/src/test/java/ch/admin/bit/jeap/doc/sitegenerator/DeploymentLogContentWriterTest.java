@@ -25,6 +25,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogVersionFlows;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplate;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplates;
+import ch.admin.bit.jeap.doc.markdown.Md;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -158,6 +159,96 @@ class DeploymentLogContentWriterTest {
                 .contains("`1.2.0` · [" + DisplayTime.of(hoursAgo(5)) + "](/deployment/?id=s2)")
                 .contains("[REF](/systems/shipping/history/ref/): 2 deployments in the last 12 months");
         assertThat(overview).describedAs("never deployed: listed, but no link").contains("| shipping-ui |");
+    }
+
+    /** A cell's drift is its tone, and the legend below the table says what every tone means. */
+    @Test
+    void write_thenTheDriftOfACellIsItsToneAndTheLegendExplainsTheTones() throws IOException {
+        landscape();
+
+        writer().write(SITE, shell(), content, NOW);
+
+        String overview = Files.readString(tree().resolve("systems/shipping/index.md"));
+        assertThat(overview)
+                .contains("| :cell-tone[Missing on the next stage]{tone=info} `1.2.0` · [")
+                .describedAs("no drift, no tone").contains("| `1.1.0` · [")
+                .contains("**Legend** - development environments are not compared.")
+                .contains("""
+                        | Meaning |
+                        | --- |
+                        | :cell-tone[Same version on all non-development stages]{tone=positive} Same version on all \
+                        non-development stages |
+                        | :cell-tone[Higher version than on the next stage]{tone=caution} Higher version than on the \
+                        next stage |
+                        | :cell-tone[Missing on the next stage]{tone=info} Missing on the next stage |""");
+        assertThat(overview.indexOf("| Component |")).isLessThan(overview.indexOf("**Legend**"));
+    }
+
+    @Test
+    void write_whenNoCellHasATone_thenThereIsNoLegend() throws IOException {
+        landscape();
+        stored.currentState(new DeploymentLogCurrentState("Shipping", List.of(
+                new DeploymentLogCurrentState.Component("shipping-api", true, List.of(
+                        new DeploymentLogCurrentState.Cell("PROD", "1.1.0", hoursAgo(4), "s3",
+                                DeploymentLogDrift.NONE))))));
+
+        writer().write(SITE, shell(), content, NOW);
+
+        assertThat(Files.readString(tree().resolve("systems/shipping/index.md")))
+                .doesNotContain(":cell-tone").doesNotContain("Legend");
+    }
+
+    @Test
+    void toneOf_thenEveryDriftButNoneHasATone() {
+        assertThat(DeploymentLogContentWriter.toneOf(DeploymentLogDrift.CONSISTENT)).isEqualTo(Md.CellTone.POSITIVE);
+        assertThat(DeploymentLogContentWriter.toneOf(DeploymentLogDrift.LOWER_NEXT_STAGE))
+                .isEqualTo(Md.CellTone.CAUTION);
+        assertThat(DeploymentLogContentWriter.toneOf(DeploymentLogDrift.MISSING_NEXT_STAGE))
+                .isEqualTo(Md.CellTone.INFO);
+        assertThat(DeploymentLogContentWriter.toneOf(DeploymentLogDrift.NONE)).isNull();
+        assertThat(DeploymentLogContentWriter.toneOf(null)).isNull();
+    }
+
+    /**
+     * The diagram is drawn from what the page lists: one line per listed version, one point per listed
+     * deployment, and the stages of the version flows.
+     */
+    @Test
+    void write_thenTheComponentPageCarriesTheDataOfItsDiagramAsTheTableListsIt() throws IOException {
+        landscape();
+        limits.getFlow().setMaxDeploymentsPerVersion(2);
+        stored.versionFlows(new DeploymentLogVersionFlows("Shipping", List.of(
+                new DeploymentLogVersionFlows.Component("shipping-api", List.of(
+                        new DeploymentLogVersionFlows.Version("1.2.0", hoursAgo(3), null, List.of(), List.of(
+                                flowDeployment("s4", "prod", hoursAgo(3), "FAILURE"),
+                                flowDeployment("s2", "REF", hoursAgo(5), "SUCCESS"),
+                                // Beyond the maximum: neither in the table nor in the diagram.
+                                flowDeployment("s0", "DEV", hoursAgo(6), "SUCCESS"))),
+                        new DeploymentLogVersionFlows.Version("1.1.0", hoursAgo(30), null, List.of(), List.of(
+                                flowDeployment("s1", "REF", hoursAgo(30), "SUCCESS"))))))));
+
+        writer().write(SITE, shell(), content, NOW);
+
+        String component = Files.readString(tree().resolve("systems/shipping/components/shipping-api.md"));
+        assertThat(component).contains("""
+                ```jeap-version-flow
+                {"stages":["DEV","REF","PROD"],"versions":[\
+                {"name":"1.2.0","deployments":[["s4","PROD","%s","FAILURE"],["s2","REF","%s","SUCCESS"]]},\
+                {"name":"1.1.0","deployments":[["s1","REF","%s","SUCCESS"]]}]}
+                ```""".formatted(hoursAgo(3), hoursAgo(5), hoursAgo(30)));
+        assertThat(component.indexOf("```jeap-version-flow")).describedAs("above the versions")
+                .isLessThan(component.indexOf("## 1.2.0"));
+    }
+
+    @Test
+    void write_whenAComponentHasNoVersionToShow_thenItsPageHasNoDiagram() throws IOException {
+        landscape();
+        stored.versionFlows(new DeploymentLogVersionFlows("Shipping", List.of()));
+
+        writer().write(SITE, shell(), content, NOW);
+
+        assertThat(Files.readString(tree().resolve("systems/shipping/components/shipping-api.md")))
+                .doesNotContain("jeap-version-flow");
     }
 
     @Test
@@ -373,6 +464,12 @@ class DeploymentLogContentWriterTest {
                                             Instant startedAt, String version, String... jiraKeys) {
         return new DeploymentLogEntry(externalId, false, "SUCCESS", startedAt, startedAt.plusSeconds(185), "ci",
                 "Shipping", component, environment, List.of("CODE"), version, List.of(jiraKeys));
+    }
+
+    private static DeploymentLogVersionFlows.Deployment flowDeployment(String externalId, String environment,
+                                                                       Instant startedAt, String state) {
+        return new DeploymentLogVersionFlows.Deployment(externalId, environment, startedAt, state, "STAGED",
+                List.of());
     }
 
     private static Instant hoursAgo(int hours) {

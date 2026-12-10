@@ -71,6 +71,13 @@ public final class SearchRecords {
     /** An admonition marker - {@code :::note} and its closing {@code :::} - which is layout, not text. */
     private static final Pattern ADMONITION = Pattern.compile("^[ \\t]*:::.*$", Pattern.MULTILINE);
 
+    /**
+     * A cell tone directive with a tone the site template accepts: the meaning of a colour, not text a reader
+     * sees. One with another tone is shown as written, and stays.
+     */
+    private static final Pattern CELL_TONE = Pattern.compile(
+            ":cell-tone\\[(?:\\\\.|[^\\]\\\\])*]\\{tone=(?:positive|caution|info)}");
+
     /** The rule under a table's header row. */
     private static final Pattern TABLE_RULE = Pattern.compile("^[ \\t]*\\|?[ \\t]*[-:][-:| \\t]*$", Pattern.MULTILINE);
 
@@ -284,7 +291,8 @@ public final class SearchRecords {
      * markers, and the character references the generator writes for a title back as themselves.
      */
     static String plain(String markdown) {
-        String text = LINK.matcher(markdown).replaceAll("$1");
+        String text = CELL_TONE.matcher(markdown).replaceAll(" ");
+        text = LINK.matcher(text).replaceAll("$1");
         text = ADMONITION.matcher(text).replaceAll(" ");
         text = TABLE_RULE.matcher(text).replaceAll(" ");
         // Emphasis and code markers out - but not the underscore. This documentation is full of snake_case

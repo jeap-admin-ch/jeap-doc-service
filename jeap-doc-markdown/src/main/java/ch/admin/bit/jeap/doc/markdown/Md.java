@@ -157,6 +157,40 @@ public final class Md {
         return body.isEmpty() ? Markdown.EMPTY : new Markdown(":list[" + body + "]");
     }
 
+    /**
+     * The background tones a table cell can take, in every colour scheme of the site. The names are those of
+     * {@code remark-cell-tone} in the site template, and the two have to agree.
+     */
+    public enum CellTone {
+        POSITIVE, CAUTION, INFO;
+
+        /** The name the directive carries. */
+        public String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /**
+     * A table cell in a tone: a {@code :cell-tone[meaning]{tone=...}} directive at the start of the cell, then
+     * its content. {@code remark-cell-tone} in the site template removes the directive, gives the cell the
+     * tone's background and keeps the meaning as hidden text for screen readers - the colour alone says nothing
+     * to them.
+     *
+     * @param meaning what the tone says about the cell, the same text the page's legend gives the colour
+     */
+    public static Markdown cellTone(CellTone tone, String meaning, Markdown content) {
+        if (tone == null) {
+            throw new IllegalArgumentException("A toned cell needs a tone.");
+        }
+        Markdown label = text(meaning);
+        if (label.isEmpty()) {
+            throw new IllegalArgumentException("A toned cell needs its meaning: a reader who cannot see the "
+                                               + "colour has nothing else.");
+        }
+        String directive = ":cell-tone[" + label.value() + "]{tone=" + tone.id() + "}";
+        return new Markdown(content.isEmpty() ? directive : directive + " " + content.value());
+    }
+
     public static Markdown italic(String value) {
         Markdown escaped = text(value);
         return escaped.isEmpty() ? Markdown.EMPTY : new Markdown("*" + escaped.value() + "*");

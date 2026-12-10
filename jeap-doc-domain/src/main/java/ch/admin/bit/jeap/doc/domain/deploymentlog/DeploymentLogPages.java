@@ -206,10 +206,49 @@ public class DeploymentLogPages {
             DeploymentLogVersionFlows.Component flow = flows.get(key);
             String name = flow != null ? flow.name() : names.getOrDefault(key, key);
             List<VersionView> versions = flow == null ? List.of() : versionsOf(flow, plan.since());
-            pages.put(key, new ComponentPage(system, name, cut(versions, properties.getFlow().getMaxVersions()),
-                    plan.environments().versionFlowStart(), plan.environments().versionFlowEnd()));
+            Listing<VersionView> shown = cut(versions, properties.getFlow().getMaxVersions());
+            pages.put(key, new ComponentPage(system, name, shown, plan.environments().versionFlowStart(),
+                    plan.environments().versionFlowEnd(), diagramStages(plan.environments(), shown.shown())));
         }
         return pages;
+    }
+
+    /**
+     * The stages of a component's diagram, in staging order: from the first stage of the version flows to the
+     * last, every stage where they are not known, and any other stage a shown deployment ran on. A stage the
+     * environments do not name comes last, in the order the deployments name it.
+     */
+    static List<String> diagramStages(DeploymentLogEnvironments environments, List<VersionView> versions) {
+        Set<String> seen = new LinkedHashSet<>();
+        versions.forEach(version -> version.deployments().shown().forEach(deployment -> {
+            if (deployment.environment() != null) {
+                seen.add(deployment.environment());
+            }
+        }));
+        List<Environment> all = environments.environments();
+        int start = indexOf(all, environments.versionFlowStart(), 0);
+        int end = indexOf(all, environments.versionFlowEnd(), all.size() - 1);
+        List<String> stages = new ArrayList<>();
+        for (int index = 0; index < all.size(); index++) {
+            String name = all.get(index).name();
+            boolean inRange = start <= end && index >= start && index <= end;
+            if (inRange || seen.stream().anyMatch(name::equalsIgnoreCase)) {
+                stages.add(name);
+            }
+        }
+        seen.stream()
+                .filter(name -> stages.stream().noneMatch(name::equalsIgnoreCase))
+                .forEach(stages::add);
+        return stages;
+    }
+
+    private static int indexOf(List<Environment> environments, String name, int otherwise) {
+        for (int index = 0; index < environments.size(); index++) {
+            if (environments.get(index).name().equalsIgnoreCase(name)) {
+                return index;
+            }
+        }
+        return otherwise;
     }
 
     /** When an issue must have been deployed last to be listed on its project's view. */

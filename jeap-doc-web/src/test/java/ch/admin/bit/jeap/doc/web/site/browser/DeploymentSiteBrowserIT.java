@@ -14,6 +14,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
+import com.microsoft.playwright.options.ColorScheme;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,26 +36,32 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * <b>The details page of a deployment, as the reader sees it.</b>
+ * <b>The deployment site as the reader sees it</b>: the details page of a deployment, the colors of the current
+ * state and the version-flow diagram of a component.
  * <p>
  * The deployment log is stored as its import stores it, the deployment site is really generated with Docusaurus
- * and published, and Chrome opens the one details page with a deployment's identifier in its address. The page
- * reads the deployment live from the running service, after it has hydrated, and links into the pages the site
- * was built with.
+ * and published, and Chrome opens its pages. The details page reads the deployment live from the running
+ * service, after it has hydrated, and links into the pages the site was built with.
  * <p>
  * The site is this class's own and built once. What the class stores of the deployment log it removes again:
  * the web integration tests share the database.
  */
-class DeploymentDetailsBrowserIT extends BrowserTestBase {
+class DeploymentSiteBrowserIT extends BrowserTestBase {
 
     private static final String SITE = "deplogsite";
     private static final String ROOT = "/site/" + SITE;
     private static final String DETAILS = ROOT + "/deployment/";
+    private static final String OVERVIEW = ROOT + "/systems/orders/";
+    private static final String COMPONENT_PAGE = ROOT + "/systems/orders/components/orders-api/";
 
     /** Recent, so that the site lists the deployment and its component has a page to link to. */
     private static final Instant STARTED_AT = Instant.now().minus(Duration.ofHours(2)).truncatedTo(ChronoUnit.SECONDS);
     private static final LocalDate DAY = LocalDate.ofInstant(STARTED_AT, ZoneOffset.UTC);
     private static final String EXTERNAL_ID = "details-browser-orders-api-PROD-1";
+    private static final String EARLIER_ID = "details-browser-orders-api-DEV-1";
+
+    /** Enough components for the current state to get a filter, which a table of more than 15 rows gets. */
+    private static final int MORE_COMPONENTS = 16;
 
     /** Upstream text the read API must not publish. */
     private static final String MARKUP = "<b data-injected>not bold</b>";
@@ -116,10 +123,10 @@ class DeploymentDetailsBrowserIT extends BrowserTestBase {
         jdbc.update("delete from deploymentlog_deployment where external_id = ?", EXTERNAL_ID);
         jdbc.update("delete from deploymentlog_day d where d.day = ? and not exists "
                     + "(select 1 from deploymentlog_deployment x where x.day = d.day)", Date.valueOf(DAY));
-        jdbc.update("delete from deploymentlog_resource where kind in (?, ?, ?, ?, ?)",
+        jdbc.update("delete from deploymentlog_resource where kind in (?, ?, ?, ?, ?, ?)",
                 DeploymentLogResourceKind.ENVIRONMENTS.name(), DeploymentLogResourceKind.SYSTEMS_INDEX.name(),
                 DeploymentLogResourceKind.CURRENT_STATE.name(), DeploymentLogResourceKind.JIRA_PROJECTS_INDEX.name(),
-                DeploymentLogResourceKind.JIRA_ISSUES.name());
+                DeploymentLogResourceKind.JIRA_ISSUES.name(), DeploymentLogResourceKind.VERSION_FLOWS.name());
     }
 
     // ------------------------------------------------------------------------------------------------------
@@ -236,7 +243,100 @@ class DeploymentDetailsBrowserIT extends BrowserTestBase {
         PlaywrightAssertions.assertThat(page.locator("article h1").first()).isVisible();
     }
 
+    /**
+     * A cell of the current state has the color of its drift, in the light and the dark scheme, and its meaning
+     * for a screen reader; a development cell is not compared. The legend below says what the colors mean.
+     */
+    @Test
+    void theCurrentStateIsColoredByItsDriftAndTheLegendExplainsTheColors() {
+        page.emulateMedia(new Page.EmulateMediaOptions().setColorScheme(ColorScheme.LIGHT));
+        open(OVERVIEW);
+
+        Locator prod = currentStateCell("orders-api", 2);
+        PlaywrightAssertions.assertThat(prod).hasClass(Pattern.compile("cellTone--positive"));
+        assertThat(backgroundOf(prod)).isEqualTo("rgb(227, 252, 239)");
+        PlaywrightAssertions.assertThat(prod.locator(".cellTone__meaning"))
+                .hasText(" (Same version on all non-development stages)");
+        assertThat(((Number) prod.locator(".cellTone__meaning")
+                .evaluate("element => element.getBoundingClientRect().width")).doubleValue())
+                .describedAs("read out, not shown").isLessThanOrEqualTo(1);
+        Locator dev = currentStateCell("orders-api", 1);
+        PlaywrightAssertions.assertThat(dev).not().hasClass(Pattern.compile("cellTone"));
+        assertThat(backgroundOf(currentStateCell("orders-worker-01", 2))).isEqualTo("rgb(222, 235, 255)");
+
+        Locator legend = page.locator("article table").filter(new Locator.FilterOptions().setHasText("Meaning"));
+        PlaywrightAssertions.assertThat(legend.locator("td")).hasText(new String[]{
+                "Same version on all non-development stages", "Higher version than on the next stage",
+                "Missing on the next stage"});
+        assertThat(backgroundOf(legend.locator("td").nth(1))).isEqualTo("rgb(255, 250, 230)");
+        PlaywrightAssertions.assertThat(page.locator("article")).containsText(
+                "Legend - development environments are not compared.");
+        PlaywrightAssertions.assertThat(page.locator("article")).not().containsText(":cell-tone");
+
+        page.emulateMedia(new Page.EmulateMediaOptions().setColorScheme(ColorScheme.DARK));
+        page.reload();
+        assertThat(backgroundOf(currentStateCell("orders-api", 2))).isEqualTo("rgb(28, 59, 46)");
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    /** Sorting and filtering move toned cells as they are: the color stays with its cell. */
+    @Test
+    void aTonedTableIsSortedAndFilteredByItsText() {
+        open(OVERVIEW);
+        Locator table = page.locator("article table").first();
+
+        table.locator("th", new Locator.LocatorOptions().setHasText("Component")).locator("button").click();
+        table.locator("th", new Locator.LocatorOptions().setHasText("Component")).locator("button").click();
+        Locator firstRow = table.locator("tbody tr").first();
+        PlaywrightAssertions.assertThat(firstRow.locator("td").first()).hasText("orders-worker-16");
+        PlaywrightAssertions.assertThat(firstRow.locator("td").nth(2)).hasClass(Pattern.compile("cellTone--info"));
+
+        table.locator("xpath=preceding-sibling::*[1][contains(@class, 'jeapTableFilter')]").locator("input")
+                .fill("2.4.0");
+        PlaywrightAssertions.assertThat(table.locator("tbody tr:visible")).hasCount(1);
+        PlaywrightAssertions.assertThat(table.locator("tbody tr:visible td").nth(2))
+                .hasClass(Pattern.compile("cellTone--positive"));
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    /**
+     * The component page draws what it lists: one line per version, one point per deployment, each linking to
+     * the deployment's details.
+     */
+    @Test
+    void theComponentPageDrawsTheVersionFlowOfWhatItLists() {
+        open(COMPONENT_PAGE);
+
+        Locator diagram = page.locator("[data-jeap-version-flow] svg");
+        PlaywrightAssertions.assertThat(diagram).isVisible();
+        PlaywrightAssertions.assertThat(diagram.locator("g[data-version]")).hasCount(2);
+        PlaywrightAssertions.assertThat(diagram.locator("g[data-version='2.4.0'] polyline")).hasCount(1);
+        PlaywrightAssertions.assertThat(diagram.locator("g[data-version='2.3.1'] polyline")).hasCount(0);
+        PlaywrightAssertions.assertThat(diagram.locator("circle")).hasCount(3);
+        PlaywrightAssertions.assertThat(diagram.locator("text", new Locator.LocatorOptions().setHasText("PROD")))
+                .hasCount(1);
+        assertThat(diagram.locator("g[data-version='2.4.0'] a").first().getAttribute("href"))
+                .isEqualTo(DETAILS + "?id=" + EARLIER_ID);
+        assertThat(diagram.locator("g[data-version='2.3.1'] title").textContent()).endsWith("| FAILURE");
+        assertNothingWentWrongInTheBrowser();
+
+        diagram.locator("g[data-version='2.4.0'] a").last().locator("circle").click();
+        page.waitForURL(url -> url.contains("/deployment/?id=" + EXTERNAL_ID));
+        PlaywrightAssertions.assertThat(details("loaded").locator("h1")).containsText("orders-api (PROD)");
+    }
+
     // ------------------------------------------------------------------------------------------------------
+
+    private Locator currentStateCell(String component, int column) {
+        return page.locator("article table").first().locator("tbody tr")
+                .filter(new Locator.FilterOptions().setHas(page.locator("td:first-child",
+                        new Page.LocatorOptions().setHasText(Pattern.compile("^" + component + "$")))))
+                .locator("td").nth(column);
+    }
+
+    private static String backgroundOf(Locator cell) {
+        return (String) cell.evaluate("element => getComputedStyle(element).backgroundColor");
+    }
 
     private Locator details(String status) {
         Locator details = page.locator("[data-jeap-deployment-details='" + status + "']");
@@ -254,13 +354,40 @@ class DeploymentDetailsBrowserIT extends BrowserTestBase {
                 {"environments": [{"name": "DEV", "stagingOrder": 1, "development": true},
                                   {"name": "PROD", "stagingOrder": 2, "productive": true}],
                  "versionFlowStart": "DEV", "versionFlowEnd": "PROD"}""");
+        StringBuilder more = new StringBuilder();
+        StringBuilder moreState = new StringBuilder();
+        for (int index = 1; index <= MORE_COMPONENTS; index++) {
+            more.append(", {\"name\": \"orders-worker-%02d\", \"active\": true}".formatted(index));
+            moreState.append("""
+                    , {"name": "orders-worker-%02d", "active": true, "environments": [
+                       {"environment": "PROD", "version": "1.%d.0", "drift": "MISSING_NEXT_STAGE"}]}"""
+                    .formatted(index, index));
+        }
         store(DeploymentLogResourceKind.SYSTEMS_INDEX, null, """
                 {"systems": [{"name": "orders", "group": "Sales",
-                              "components": [{"name": "orders-api", "active": true}]}]}""");
+                              "components": [{"name": "orders-api", "active": true}%s]}]}""".formatted(more));
+        // The development cell is marked too, and is not compared all the same.
         store(DeploymentLogResourceKind.CURRENT_STATE, "orders", """
                 {"system": "orders", "components": [{"name": "orders-api", "active": true, "environments": [
+                   {"environment": "DEV", "version": "2.5.0", "deployedAt": "%s",
+                    "externalId": "%s", "drift": "LOWER_NEXT_STAGE"},
                    {"environment": "PROD", "version": "2.4.0", "deployedAt": "%s",
-                    "externalId": "%s", "drift": "NONE"}]}]}""".formatted(STARTED_AT, EXTERNAL_ID));
+                    "externalId": "%s", "drift": "CONSISTENT"}]}%s]}"""
+                .formatted(STARTED_AT.minusSeconds(3600), EARLIER_ID, STARTED_AT, EXTERNAL_ID, moreState));
+        // Two versions: one with a line through two deployments, one with a single point.
+        store(DeploymentLogResourceKind.VERSION_FLOWS, "orders", """
+                {"system": "orders", "components": [{"name": "orders-api", "versions": [
+                   {"name": "2.4.0", "latestDeploymentAt": "%s", "jiraIssues": [], "deployments": [
+                      {"externalId": "%s", "environment": "PROD", "startedAt": "%s", "state": "SUCCESS",
+                       "stagingType": "STAGED", "finalDeploymentEnvironments": []},
+                      {"externalId": "%s", "environment": "DEV", "startedAt": "%s", "state": "SUCCESS",
+                       "stagingType": "STAGED", "finalDeploymentEnvironments": ["PROD"]}]},
+                   {"name": "2.3.1", "latestDeploymentAt": "%s", "jiraIssues": [], "deployments": [
+                      {"externalId": "%s", "environment": "DEV", "startedAt": "%s", "state": "FAILURE",
+                       "stagingType": "STAGED", "finalDeploymentEnvironments": []}]}]}]}"""
+                .formatted(STARTED_AT, EXTERNAL_ID, STARTED_AT, EARLIER_ID, STARTED_AT.minusSeconds(3600),
+                        STARTED_AT.minusSeconds(7200), "details-browser-orders-api-DEV-0",
+                        STARTED_AT.minusSeconds(7200)));
         store(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null, """
                 {"projects": [{"key": "ORD"}]}""");
         store(DeploymentLogResourceKind.JIRA_ISSUES, "ORD", """

@@ -41,6 +41,12 @@
     /* A filter match in a table. */
     --jeap-mark-background: #ffd84d;
     --jeap-mark-color: #000000;
+
+    /* The background tones of a table cell - see plugins/remark-cell-tone. The light ones are the colors the
+     * deployment log's Confluence pages used; the dark ones keep the cell's text readable. */
+    --jeap-doc-tone-positive: #c6efd8;
+    --jeap-doc-tone-caution: #fff0b3;
+    --jeap-doc-tone-info: #cce0ff;
 }
 
 [data-theme='dark'] {
@@ -82,4 +88,10 @@
     /* A filter match in a table. */
     --jeap-mark-background: #806400;
     --jeap-mark-color: #ffffff;
+
+    /* The background tones of a table cell - see plugins/remark-cell-tone. The light ones are the colors the
+     * deployment log's Confluence pages used; the dark ones keep the cell's text readable. */
+    --jeap-doc-tone-positive: #14462e;
+    --jeap-doc-tone-caution: #4a3f10;
+    --jeap-doc-tone-info: #15365e;
 }

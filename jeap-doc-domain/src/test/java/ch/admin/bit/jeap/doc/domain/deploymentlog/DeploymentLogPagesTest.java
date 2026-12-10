@@ -244,8 +244,29 @@ class DeploymentLogPagesTest {
         assertThat(newest.deployments().shown()).extracting(DeploymentLogVersionFlows.Deployment::externalId)
                 .containsExactly("s1");
         assertThat(newest.deployments().more()).isOne();
+        assertThat(api.stages()).describedAs("the stages of the version flows").containsExactly("DEV", "REF", "PROD");
         assertThat(components.get("shipping-worker").versions().shown()).describedAs("no version flows stored")
                 .isEmpty();
+    }
+
+    /**
+     * The diagram shows the stages the version flows run between, and a stage outside them only where a shown
+     * deployment ran on it - in staging order, and one the environments do not name last.
+     */
+    @Test
+    void diagramStages_thenTheRangeOfTheVersionFlowsAndTheStagesDeployedTo() {
+        Environment abn = new Environment("ABN", 3, false, false);
+        Environment prod = new Environment("PROD", 4, false, true);
+        DeploymentLogEnvironments environments = new DeploymentLogEnvironments(List.of(prod, DEV, REF, abn),
+                "REF", "ABN");
+        List<VersionView> versions = List.of(
+                versionView("1.1.0", flowDeployment("a", "QA", daysAgo(2)), flowDeployment("b", "prod", daysAgo(2))),
+                versionView("1.0.0", flowDeployment("c", "REF", daysAgo(3))));
+
+        assertThat(DeploymentLogPages.diagramStages(environments, versions))
+                .containsExactly("REF", "ABN", "PROD", "QA");
+        assertThat(DeploymentLogPages.diagramStages(new DeploymentLogEnvironments(List.of(REF, DEV), null, null),
+                List.of())).describedAs("no version flows: every stage").containsExactly("DEV", "REF");
     }
 
     /**
@@ -371,6 +392,10 @@ class DeploymentLogPagesTest {
                                                              DeploymentLogVersionFlows.Deployment... deployments) {
         return new DeploymentLogVersionFlows.Version(name, latest, deployments.length > 1 ? Duration.ofHours(30) : null,
                 List.of(), List.of(deployments));
+    }
+
+    private static VersionView versionView(String name, DeploymentLogVersionFlows.Deployment... deployments) {
+        return new VersionView(name, null, null, List.of(), new Listing<>(List.of(deployments), deployments.length));
     }
 
     private static DeploymentLogVersionFlows.Deployment flowDeployment(String externalId, String environment,
