@@ -36,7 +36,7 @@ interface DeploymentLogResourceJpaRepository extends JpaRepository<DeploymentLog
             where r.kind = :kind and lower(coalesce(r.resourceKey, '')) = lower(coalesce(:key, ''))""")
     int confirm(@Param("kind") String kind, @Param("key") String key, @Param("checkedAt") Instant checkedAt);
 
-    /** One resource per statement: a key joined with another into one {@code in} could match a neighbour. */
+    /** One resource per statement: a key joined with another into one {@code in} could match a neighbor. */
     @Modifying
     @Query("""
             delete from DeploymentLogResourceEntity r

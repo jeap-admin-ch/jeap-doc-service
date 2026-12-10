@@ -1,19 +1,17 @@
 package ch.admin.bit.jeap.doc.web.uiapi.deploymentlog;
 
-import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
 import ch.admin.bit.jeap.doc.web.uiapi.UiApiPaths;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,10 +33,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DeploymentDetailsControllerTest {
 
     private static final String EXTERNAL_ID = "orders-api-PROD-41";
-    private static final String PAYLOAD = """
-            {"externalId":"orders-api-PROD-41","etag":"sha256:9b1f","system":"orders","component":"orders-api",
-             "environment":"PROD","startedAt":"2026-10-20T16:12:00+02:00","state":"SUCCESS",
-             "addedLater":{"nested":[1,2]}}""";
 
     private final DeploymentLogDetails details = mock(DeploymentLogDetails.class);
     private MockMvc mockMvc;
@@ -46,23 +40,21 @@ class DeploymentDetailsControllerTest {
     @BeforeEach
     void setUp() {
         when(details.of(any())).thenReturn(Optional.empty());
-        when(details.of(EXTERNAL_ID)).thenReturn(Optional.of(deployment(PAYLOAD)));
+        when(details.of(EXTERNAL_ID)).thenReturn(Optional.of(deployment("2026-10-20T14:12:00Z")));
         mockMvc = MockMvcBuilders
                 .standaloneSetup(new DeploymentDetailsController(details, JsonMapper.builder().build()))
                 .build();
     }
 
-    /** As the Deployment Log Service delivered it, a field this version does not know included. */
     @Test
-    void get_thenTheDeploymentAsDeliveredAndNoLinksYet() throws Exception {
+    void get_thenOnlyThePublicDeploymentFieldsAndNoLinks() throws Exception {
         mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.deployment.externalId").value(EXTERNAL_ID))
-                .andExpect(jsonPath("$.deployment.startedAt").value("2026-10-20T16:12:00+02:00"))
-                .andExpect(jsonPath("$.deployment.addedLater.nested[1]").value(2))
-                .andExpect(jsonPath("$.links").isMap())
-                .andExpect(jsonPath("$.links").isEmpty())
+                .andExpect(content().json("""
+                        {"deployment":{"externalId":"orders-api-PROD-41","system":"orders","component":"orders-api",
+                                       "environment":"PROD","startedAt":"2026-10-20T14:12:00Z"},"links":{}}
+                        """, JsonCompareMode.STRICT))
                 .andExpect(header().string(HttpHeaders.ETAG, startsWith("W/\"sha256:")))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"));
     }
@@ -78,17 +70,16 @@ class DeploymentDetailsControllerTest {
                 .andExpect(content().bytes(new byte[0]));
     }
 
-    /** A deployment imported again with another payload is another answer, and the old tag does not match it. */
     @Test
-    void get_whenTheDeploymentChanged_thenTheOldTagDoesNotMatch() throws Exception {
+    void get_whenPublicDetailsChanged_thenTheOldTagDoesNotMatch() throws Exception {
         String etag = mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
                 .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
-        when(details.of(EXTERNAL_ID)).thenReturn(Optional.of(deployment(PAYLOAD.replace("SUCCESS", "FAILURE"))));
+        when(details.of(EXTERNAL_ID)).thenReturn(Optional.of(deployment("2026-10-20T14:13:00Z")));
 
         String changed = mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID)
                         .header(HttpHeaders.IF_NONE_MATCH, etag))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.deployment.state").value("FAILURE"))
+                .andExpect(jsonPath("$.deployment.startedAt").value("2026-10-20T14:13:00Z"))
                 .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
         assertThat(changed).isNotEqualTo(etag);
     }
@@ -113,9 +104,7 @@ class DeploymentDetailsControllerTest {
                 .andExpect(jsonPath("$.instance").value(UiApiPaths.DEPLOYMENT_DETAILS));
     }
 
-    private static DeploymentLogDeployment deployment(String payload) {
-        return new DeploymentLogDeployment(EXTERNAL_ID, LocalDate.of(2026, 10, 20), "sha256:9b1f", "orders",
-                "orders-api", "PROD", Instant.parse("2026-10-20T14:12:00Z"),
-                payload.getBytes(StandardCharsets.UTF_8));
+    private static DeploymentLogDetails.Deployment deployment(String startedAt) {
+        return new DeploymentLogDetails.Deployment(EXTERNAL_ID, "orders", "orders-api", "PROD", Instant.parse(startedAt));
     }
 }

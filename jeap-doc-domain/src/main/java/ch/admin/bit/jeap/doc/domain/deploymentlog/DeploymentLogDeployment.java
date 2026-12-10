@@ -2,6 +2,8 @@ package ch.admin.bit.jeap.doc.domain.deploymentlog;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Objects;
 
 /**
  * One deployment or undeployment, as the Deployment Log Service delivers it.
@@ -17,4 +19,27 @@ import java.time.LocalDate;
  */
 public record DeploymentLogDeployment(String externalId, LocalDate day, String etag, String system,
                                       String component, String environment, Instant startedAt, byte[] content) {
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof DeploymentLogDeployment deployment
+                && Objects.equals(externalId, deployment.externalId)
+                && Objects.equals(day, deployment.day)
+                && Objects.equals(etag, deployment.etag)
+                && Objects.equals(system, deployment.system)
+                && Objects.equals(component, deployment.component)
+                && Objects.equals(environment, deployment.environment)
+                && Objects.equals(startedAt, deployment.startedAt)
+                && Arrays.equals(content, deployment.content);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(externalId, day, etag, system, component, environment, startedAt, Arrays.hashCode(content));
+    }
+
+    @Override
+    public String toString() {
+        return "DeploymentLogDeployment[%d bytes]".formatted(content == null ? 0 : content.length);
+    }
 }

@@ -68,12 +68,14 @@ class MicrometerDeploymentLogImportMetricsTest {
         imports.save(imports.state(DeploymentLogImportRun.FULL)
                 .finished(400, NOW.minusSeconds(7200), DeploymentLogImportOutcome.CHANGED, true, null));
         DeploymentLogImportState hourly = imports.state(DeploymentLogImportRun.HOURLY)
-                .finished(412, NOW.minusSeconds(60), DeploymentLogImportOutcome.CHANGED, true, null);
+                .finished(412, NOW.minusSeconds(60), DeploymentLogImportOutcome.PARTIAL, true, "oversize resource");
         imports.save(hourly.finished(419, NOW, DeploymentLogImportOutcome.PARTIAL, false, "one day failed"));
 
         metrics.bindTo(registry);
 
         assertThat(registry.find("jeap.doc.deploymentlog.deployments").gauge().value()).isEqualTo(412d);
+        assertThat(registry.find("jeap.doc.deploymentlog.import.last.success.age").tag("run", "hourly").gauge()
+                .value()).isEqualTo(60d);
         assertThat(imports.state(DeploymentLogImportRun.HOURLY).deploymentCount()).isEqualTo(419);
     }
 

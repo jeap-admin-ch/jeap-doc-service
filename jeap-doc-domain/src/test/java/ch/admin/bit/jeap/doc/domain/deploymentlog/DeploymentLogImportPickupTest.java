@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -17,14 +18,15 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -193,14 +195,44 @@ class DeploymentLogImportPickupTest {
     }
 
     @Test
-    void whenAnImportThrows_thenTheNextOneStillRuns() {
-        doThrow(new IllegalStateException("no")).doReturn(true).when(job).importScoped(any());
+    void whenTheScopedImportThrows_thenTheHourlyStillRunsAndTheScopeIsRetriedWithNewNotices() {
+        pickup.stop();
+        Duration delay = Duration.ofMillis(200);
+        pickup = new DeploymentLogImportPickup(job, delay);
+        DeploymentLogImportScope first = scope("a", "orders");
+        DeploymentLogImportScope second = scope("b", "shipping");
+        AtomicLong failedAt = new AtomicLong();
+        AtomicLong waited = new AtomicLong();
+        doAnswer(invocation -> {
+            pickup.whenNotifiedByWebhook(Optional.of(second));
+            failedAt.set(System.nanoTime());
+            throw new IllegalStateException("cannot acquire the lock");
+        }).doAnswer(invocation -> {
+            waited.set(System.nanoTime() - failedAt.get());
+            return true;
+        }).when(job).importScoped(any());
 
-        pickup.whenNotifiedByWebhook(Optional.of(scope("a", "orders")));
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(job).importScoped(any()));
-        pickup.whenNotifiedByWebhook(Optional.of(scope("b", "orders")));
+        pickup.whenNotifiedByWebhook(Optional.of(first));
+        pickup.pollHourly();
+        pickup.start();
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(job, atLeast(2)).importScoped(any()));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            InOrder calls = inOrder(job);
+            calls.verify(job).importScoped(first);
+            calls.verify(job).importHourly();
+            calls.verify(job).importScoped(first.merge(second));
+            assertThat(waited.get()).isGreaterThanOrEqualTo(delay.toNanos());
+        });
+    }
+
+    @Test
+    void whenTheRequestedFullImportThrows_thenAContendedRetryStillKeepsTheOperatorRequest() {
+        doThrow(new IllegalStateException("cannot acquire the lock")).doReturn(false).doReturn(true)
+                .when(job).importFull();
+
+        pickup.whenAskedForAFullImport();
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> verify(job, times(3)).importFull());
     }
 
     private DeploymentLogImportPickup startedPickup(Duration retryDelay) {

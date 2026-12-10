@@ -7,6 +7,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
 
+import static ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogNotification.forLog;
+
 /**
  * What the Deployment Log Service's webhook call does: drops a repeated event ID, and otherwise asks for what
  * the call names to be read.
@@ -39,9 +41,9 @@ public class DeploymentLogWebhook {
     public boolean notifyOf(DeploymentLogNotification notification) {
         String eventId = notification.eventId();
         boolean newEvent = recent.enqueueIfNew(eventId, () -> enqueue(notification));
-        if (!newEvent) {
-            log.debug("The deployment-log webhook event {} is a duplicate; it is ignored.", eventId);
-        }
+        log.info("The deployment-log webhook reported the event {} ({} of {}): {}.", forLog(eventId),
+                forLog(notification.type()), forLog(notification.externalId()),
+                newEvent ? "received" : "already accepted, ignored");
         return newEvent;
     }
 
@@ -50,12 +52,12 @@ public class DeploymentLogWebhook {
         Optional<DeploymentLogImportScope> scope = notification.scope();
         if (scope.isEmpty()) {
             log.warn("The deployment-log webhook event {} of the type '{}' names no deployment, day or system this "
-                     + "service can read. Everything is reconciled instead.", eventId, notification.type());
+                     + "service can read. Everything is reconciled instead.", forLog(eventId), forLog(notification.type()));
         }
         // An event this instance can no longer import is not remembered, so a redelivery is not ignored.
         boolean queued = pickup.whenNotifiedByWebhook(scope);
         if (!queued) {
-            log.debug("This instance is stopping; the deployment-log webhook event {} is not imported here.", eventId);
+            log.debug("This instance is stopping; the deployment-log webhook event {} is not imported here.", forLog(eventId));
         }
         return queued;
     }

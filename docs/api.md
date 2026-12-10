@@ -724,8 +724,8 @@ What the call names decides what is read: the deployment, the version flows of `
 `environment` are not otherwise read.
 
 A repeated `eventId` on the same instance is ignored for a day, including concurrent deliveries.
-A call that names no deployment, day or system, or has a `type` this
-version does not know, is still answered `202` and leads to a full import. A missing or blank `eventId` answers
+A call that names no deployment, day or system, has a control character in its deployment or system name,
+or has an unknown `type` is still answered `202` and leads to a full import. A missing or blank `eventId` answers
 `400`. The role carries no tenant - see [Security](security.md#the-deployment-log-webhook). What happens on this
 side of the call is in [Importing the Deployment Log Service](deployment-log-import.md).
 
@@ -739,7 +739,7 @@ GET /api/deployment-log/imports
 {
   "configured": true,
   "imports": [
-    {"run": "SCOPED", "deploymentCount": 412318, "lastAttemptAt": "2026-12-10T08:31:02Z",
+    {"run": "SCOPED", "deploymentCount": 412310, "lastAttemptAt": "2026-12-10T08:31:02Z",
      "lastSuccessAt": "2026-12-10T08:31:02Z", "lastOutcome": "CHANGED", "failureReason": null},
     {"run": "HOURLY", "deploymentCount": 412310, "lastAttemptAt": "2026-12-10T08:15:40Z",
      "lastSuccessAt": "2026-12-10T08:15:40Z", "lastOutcome": "UNCHANGED", "failureReason": null},
@@ -751,8 +751,9 @@ GET /api/deployment-log/imports
 ```
 
 One entry per run, whether it has happened or not; `lastOutcome` is `null` for a run that never has.
-`deploymentCount` is how many deployments were stored when the run ended. `configured` is false on an instance
-with no Deployment Log Service.
+Hourly and full runs count stored deployments when they end. A scoped run reuses the latest scheduled
+count, or zero if there has been no scheduled sample. A `PARTIAL` run that only skipped items advances
+`lastSuccessAt`; a run with a failed step does not. `configured` is false when no Deployment Log Service is configured.
 
 `POST /api/deployment-log/imports` asks this instance for a full import and answers `202` at once; it runs in
 the background like the nightly one. `404` where no Deployment Log Service is configured, `503` while the
@@ -846,14 +847,13 @@ deployment the import stored is answered at once, without a site being rebuilt.
 ```json
 {
   "deployment": {"externalId": "orders-api-PROD-41", "system": "orders", "component": "orders-api",
-                 "environment": "PROD", "startedAt": "2026-10-20T16:12:00+02:00", "...": "..."},
+                 "environment": "PROD", "startedAt": "2026-10-20T14:12:00Z"},
   "links": {}
 }
 ```
 
-- `deployment` is the deployment as the Deployment Log Service's `/docs-api` delivered it, field for field, so
-  a field it adds reaches the page without a change here. Its times carry the offset the Deployment Log Service
-  gave them.
+- `deployment` contains only the five fields shown above. `startedAt` is the start time in UTC.
+  The response does not include the stored upstream payload.
 - `links` is empty in this version. A link is set only where the page it leads to exists, and no page a link
   would lead to is written yet.
 - A weak `ETag` over the body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match` - weak for

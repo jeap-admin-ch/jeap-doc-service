@@ -18,8 +18,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are merged into one.
 - `GET /api/deployment-log/imports` reports the three runs; `POST /api/deployment-log/imports` asks for a full
   import.
-- `GET /ui-api/deployment-log/deployments?externalId=` answers one stored deployment for the details page of a
-  deployment: open, with a weak entity tag and `304`, and `404` until a site shows the deployment log.
+- `GET /ui-api/deployment-log/deployments?externalId=` returns only the deployment identifier, system,
+  component, environment and start time. It supports weak entity tags and `304`, and returns `404` until
+  a site shows the deployment log.
 - The meters `jeap.doc.deploymentlog.import`, `.import.items`, `.import.last.success.age` and
   `jeap.doc.deploymentlog.deployments`.
 

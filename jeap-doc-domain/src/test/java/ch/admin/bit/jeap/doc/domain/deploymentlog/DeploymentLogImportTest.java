@@ -45,6 +45,7 @@ class DeploymentLogImportTest {
     private InMemoryResources resources;
     private InMemoryDeployments deployments;
     private InMemoryImports imports;
+    private DeploymentLogImportProperties properties;
     private DeploymentLogImport deploymentLogImport;
 
     @BeforeEach
@@ -53,7 +54,7 @@ class DeploymentLogImportTest {
         resources = new InMemoryResources();
         deployments = new InMemoryDeployments();
         imports = new InMemoryImports();
-        DeploymentLogImportProperties properties = new DeploymentLogImportProperties();
+        properties = new DeploymentLogImportProperties();
         properties.setReplicaLagPause(Duration.ZERO);
         properties.setDaysBack(30);
         deploymentLogImport = new DeploymentLogImport(upstream, resources, deployments, imports,
@@ -208,11 +209,6 @@ class DeploymentLogImportTest {
         assertThat(deployments.byId).containsOnlyKeys("old", "new");
     }
 
-    /**
-     * What the upstream delivers unusably is skipped on every run, and its full run is never a success. It read
-     * everything it could all the same, so the hourly run goes back to its window - and records itself, so its
-     * alarm can clear.
-     */
     @Test
     void hourly_afterAFullRunThatOnlySkipped_thenReadsItsWindowOnly() {
         LocalDate old = TODAY.minusYears(1);
@@ -228,8 +224,11 @@ class DeploymentLogImportTest {
         deploymentLogImport.hourly();
 
         assertThat(deployments.byId).containsOnlyKeys("old");
-        assertThat(imports.state(DeploymentLogImportRun.HOURLY).lastOutcome())
-                .isEqualTo(DeploymentLogImportOutcome.PARTIAL);
+        DeploymentLogImportState hourly = imports.state(DeploymentLogImportRun.HOURLY);
+        assertThat(hourly.lastOutcome()).isEqualTo(DeploymentLogImportOutcome.PARTIAL);
+        assertThat(hourly.lastSuccessAt()).isEqualTo(NOW);
+        assertThat(hourly.lastSuccessCount()).isEqualTo(1L);
+        assertThat(hourly.failureReason()).contains("could not be read");
     }
 
     @Test
@@ -258,6 +257,43 @@ class DeploymentLogImportTest {
         assertThat(deployments.byId).containsOnlyKeys("b");
         assertThat(imports.state(DeploymentLogImportRun.FULL).lastOutcome())
                 .isEqualTo(DeploymentLogImportOutcome.PARTIAL);
+    }
+
+    @Test
+    void full_whenDayReadsKeepFailing_thenStopsSubmittingAndSummarizesTheOutage() {
+        for (int i = 0; i < 40; i++) {
+            LocalDate day = TODAY.minusDays(i);
+            upstream.day(day, deployment("order-" + i, day));
+            upstream.failingDays.add(day);
+        }
+
+        deploymentLogImport.full();
+
+        long attempted = upstream.requests.stream().filter(request -> request.startsWith("day ")).count();
+        assertThat(attempted).isBetween(5L, 8L); // Five failures plus at most three in flight.
+        DeploymentLogImportState state = imports.state(DeploymentLogImportRun.FULL);
+        assertThat(state.failureReason()).contains(attempted + " upstream failure(s)",
+                (40 - attempted) + " item(s) not attempted", "answered 500");
+        assertThat(state.lastSuccessAt()).isNull();
+        assertThat(state.lastCompleteAt()).isNull();
+    }
+
+    @Test
+    void full_whenFailuresAreSeparatedBySuccessfulReads_thenFinishesTheWindow() {
+        properties.setDayConcurrency(1);
+        for (int i = 0; i < 12; i++) {
+            LocalDate day = TODAY.minusDays(i);
+            upstream.day(day, deployment("order-" + i, day));
+            if (i % 2 == 0) {
+                upstream.failingDays.add(day);
+            }
+        }
+
+        deploymentLogImport.full();
+
+        assertThat(upstream.requests).filteredOn(request -> request.startsWith("day ")).hasSize(12);
+        assertThat(imports.state(DeploymentLogImportRun.FULL).failureReason())
+                .contains("6 upstream failure(s)", "0 item(s) not attempted");
     }
 
     @Test
@@ -296,6 +332,26 @@ class DeploymentLogImportTest {
 
         assertThat(resources.keysOf(DeploymentLogResourceKind.CURRENT_STATE)).isEmpty();
         assertThat(resources.keysOf(DeploymentLogResourceKind.VERSION_FLOWS)).isEmpty();
+    }
+
+    @Test
+    void full_whenANonemptyIndexOmitsAResourceThatStillExists_thenKeepsTheResourceAndIndexTag() {
+        upstream.offer(DeploymentLogResourceKind.CURRENT_STATE, "orders", "s1");
+        upstream.offer(DeploymentLogResourceKind.CURRENT_STATE, "shipping", "s1");
+        deploymentLogImport.full();
+        String oldTag = resources.etagOf(DeploymentLogResourceKind.SYSTEMS_INDEX, null);
+        upstream.omitted.add("CURRENT_STATE shipping");
+
+        deploymentLogImport.full();
+
+        assertThat(resources.keysOf(DeploymentLogResourceKind.CURRENT_STATE)).containsExactly("orders", "shipping");
+        assertThat(resources.etagOf(DeploymentLogResourceKind.SYSTEMS_INDEX, null)).isEqualTo(oldTag);
+        assertThat(imports.state(DeploymentLogImportRun.FULL).failureReason()).contains("shipping");
+
+        upstream.removeSystem("shipping");
+        deploymentLogImport.full();
+        assertThat(resources.keysOf(DeploymentLogResourceKind.CURRENT_STATE)).containsExactly("orders");
+        assertThat(resources.etagOf(DeploymentLogResourceKind.SYSTEMS_INDEX, null)).isNotEqualTo(oldTag);
     }
 
     @Test
@@ -345,6 +401,20 @@ class DeploymentLogImportTest {
         assertThat(upstream.requests).containsExactly("deployment orders-prod-1", "resource VERSION_FLOWS orders",
                 "resource CURRENT_STATE orders", "resource JIRA_ISSUES PROJ");
         assertThat(deployments.byId).containsOnlyKeys("orders-prod-1");
+        assertThat(deployments.countQueries).isZero();
+    }
+
+    @Test
+    void scoped_thenReportsTheScheduledSampleWithoutRecounting() {
+        upstream.day(YESTERDAY, deployment("a", YESTERDAY));
+        deploymentLogImport.full();
+        upstream.deployment(deployment("b", TODAY));
+
+        deploymentLogImport.scoped(scopeOf(notice("b", null, TODAY)));
+
+        assertThat(deployments.countQueries).isOne();
+        assertThat(imports.state(DeploymentLogImportRun.SCOPED).deploymentCount()).isOne();
+        assertThat(deployments.byId).containsOnlyKeys("a", "b");
     }
 
     @Test
@@ -420,6 +490,22 @@ class DeploymentLogImportTest {
     }
 
     @Test
+    void scoped_whenManyNoticesMeetAnOutage_thenBoundsReadsAndRecordsTheUnattemptedWork() {
+        DeploymentLogImportScope scope = DeploymentLogImportScope.empty();
+        for (int i = 0; i < 12; i++) {
+            scope = scope.merge(scopeOf(notice("order-" + i, null, TODAY)));
+        }
+        upstream.unreachable = true;
+
+        assertThat(deploymentLogImport.scoped(scope)).isFalse();
+
+        assertThat(upstream.requests).hasSize(5);
+        DeploymentLogImportState state = imports.state(DeploymentLogImportRun.SCOPED);
+        assertThat(state.lastOutcome()).isEqualTo(DeploymentLogImportOutcome.FAILED);
+        assertThat(state.failureReason()).contains("5 upstream failure(s)", "8 item(s) not attempted", "unreachable");
+    }
+
+    @Test
     void scoped_whenTheDeploymentIsNotThereEvenAfterThePause_thenNothingIsStored() {
         boolean changed = deploymentLogImport.scoped(scopeOf(notice("orders-prod-9", "sha256:x", TODAY)));
 
@@ -460,6 +546,7 @@ class DeploymentLogImportTest {
         DeploymentLogDeployment deploymentAfterFirstRead;
         /** "KIND key" to the version of its content. */
         final Map<String, String> resources = new TreeMap<>();
+        final Set<String> omitted = ConcurrentHashMap.newKeySet();
         final Set<String> skipped = ConcurrentHashMap.newKeySet();
 
         void day(LocalDate day, DeploymentLogDeployment... content) {
@@ -520,7 +607,7 @@ class DeploymentLogImportTest {
             resources.forEach((kindAndKey, version) -> {
                 String[] parts = kindAndKey.split(" ", 2);
                 DeploymentLogResourceKind kind = DeploymentLogResourceKind.valueOf(parts[0]);
-                if (indexKind.listedKinds().contains(kind)) {
+                if (indexKind.listedKinds().contains(kind) && !omitted.contains(kindAndKey)) {
                     // Without the quotes, as the indexes list them.
                     entries.add(new DeploymentLogResourceRef(kind, parts[1], "sha256:" + version));
                 }
@@ -632,6 +719,7 @@ class DeploymentLogImportTest {
 
     private static final class InMemoryDeployments implements DeploymentLogDeploymentRepository {
 
+        int countQueries;
         final Map<String, DeploymentLogDeployment> byId = new ConcurrentHashMap<>();
         final Map<LocalDate, DeploymentLogDay> days = new ConcurrentHashMap<>();
         final List<LocalDate> confirmed = Collections.synchronizedList(new ArrayList<>());
@@ -685,6 +773,7 @@ class DeploymentLogImportTest {
 
         @Override
         public long count() {
+            countQueries++;
             return byId.size();
         }
     }

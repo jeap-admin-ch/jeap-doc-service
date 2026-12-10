@@ -16,7 +16,7 @@ import java.time.Clock;
 /**
  * Wires the client of the Deployment Log Service, and refuses to start when it is configured wrongly.
  * <p>
- * The upstream is not called while the service starts: an instance must not fail to boot because a neighbour
+ * The upstream is not called while the service starts: an instance must not fail to boot because a neighbor
  * is deploying.
  */
 @Slf4j

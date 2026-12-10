@@ -1,6 +1,5 @@
 package ch.admin.bit.jeap.doc.web.uiapi.deploymentlog;
 
-import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
 import ch.admin.bit.jeap.doc.web.uiapi.EntityTagged;
 import ch.admin.bit.jeap.doc.web.uiapi.UiApiPaths;
@@ -22,8 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
  * One deployment, which the details page of a deployment reads in the reader's browser.
  * <p>
  * Open, like the sites it is shown on, and answered from what the deployment-log import stored - see
- * {@link DeploymentLogDetails}. The deployment is handed on as the Deployment Log Service delivered it, so a field
- * it adds reaches the page without a change here.
+ * {@link DeploymentLogDetails}.
  */
 @RestController
 @Tag(name = "ui-api", description = "What the pages of the documentation sites read in the browser - open, read-only")
@@ -41,7 +39,7 @@ class DeploymentDetailsController {
      * lead to is written yet.
      */
     @Operation(summary = "One deployment of the Deployment Log Service",
-            description = "The deployment as the Deployment Log Service's docs API delivers it, and the links of "
+            description = "The deployment's identifier, system, component, environment and start time, and the links of "
                           + "the documentation pages it relates to. Answered from the deployments this service "
                           + "imported, never from the Deployment Log Service. 404 as a problem document where no "
                           + "site shows the deployment log, or no deployment of the identifier is imported. A weak "
@@ -54,9 +52,9 @@ class DeploymentDetailsController {
                 .orElseGet(() -> notFound(request));
     }
 
-    private byte[] body(DeploymentLogDeployment deployment) {
+    private byte[] body(DeploymentLogDetails.Deployment deployment) {
         ObjectNode body = json.createObjectNode();
-        body.set("deployment", json.readTree(deployment.content()));
+        body.set("deployment", json.valueToTree(deployment));
         body.putObject("links");
         return json.writeValueAsBytes(body);
     }

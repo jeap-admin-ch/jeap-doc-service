@@ -243,6 +243,16 @@ class DeploymentLogUpstreamAdapterTest {
     }
 
     @Test
+    void days_whenTheCountIsMissingOrNull_thenItRemainsDistinctFromZero() {
+        stub("/docs-api/deployment-days", """
+                {"days":[{"day":"2026-10-20"},{"day":"2026-10-21","deployments":null},
+                         {"day":"2026-10-22","deployments":0}]}""", "\"sha256:days\"");
+
+        assertThat(upstream.days(null)).extracting(DeploymentLogDayEntry::deployments)
+                .containsExactly(null, null, 0);
+    }
+
+    @Test
     void days_whenNoFirstDay_thenEveryDayIsAskedFor() {
         stub("/docs-api/deployment-days", "{\"days\":[]}", "\"sha256:days\"");
 

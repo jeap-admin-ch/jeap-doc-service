@@ -33,12 +33,7 @@ class DeploymentLogDeploymentRepositoryAdapterIT extends PostgresTestContainerBa
         deployments.replaceDay(content(day, "\"sha256:d1\"", "replace-1", "replace-2"), IMPORTED_AT);
 
         assertThat(deployments.days(day)).first().isEqualTo(new DeploymentLogDay(day, "\"sha256:d1\"", 2));
-        assertThat(deployments.find("replace-1")).get().satisfies(stored -> {
-            assertThat(stored.day()).isEqualTo(day);
-            assertThat(stored.system()).isEqualTo("orders");
-            assertThat(stored.etag()).isEqualTo("sha256:replace-1");
-            assertThat(new String(stored.content(), StandardCharsets.UTF_8)).isEqualTo("{\"id\":\"replace-1\"}");
-        });
+        assertThat(deployments.find("replace-1")).contains(deployment("replace-1", day));
         assertThat(deployments.etagOf("replace-2")).contains("sha256:replace-2");
     }
 

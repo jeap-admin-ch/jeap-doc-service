@@ -37,8 +37,8 @@ No content source of this version publishes a site from what is stored. The impo
 every site whose content source does, so a site that is added later is kept current from the start.
 
 **One deployment is also read live**, by the details page of a deployment:
-`GET /ui-api/deployment-log/deployments?externalId={externalId}` answers it from what is stored, so a
-deployment is shown the moment the import has stored it - see [the API](api.md#the-details-of-a-deployment).
+`GET /ui-api/deployment-log/deployments?externalId={externalId}` reads the public fields from the stored
+columns, not the upstream payload. It needs no site rebuild. See [the API](api.md#the-details-of-a-deployment).
 It is open, and answers only where a site shows the deployment log: until a content source publishes one, it
 answers `404` for every deployment.
 
@@ -81,8 +81,9 @@ The Deployment Log Service computes its systems and Jira indexes in the backgrou
 its resource by a few minutes. A resource that answers `304` against a tag the index does not list yet is
 simply still current. The days index lags by moments only.
 
-An empty systems or Jira projects list can be valid. Before accepting it, the import confirms that each
-stored resource answers `404`. A missing or malformed list is an import failure, not an empty list.
+When a systems or Jira index omits a stored resource, the import checks that resource directly. Only a
+`404` confirms removal. Until all omissions are confirmed, the old index tag and the resources are kept.
+This also applies to an empty list. A missing or malformed list is an import failure, not an empty list.
 
 ## The webhook
 
@@ -99,8 +100,9 @@ thread of its own.
   `jeap.doc.deploymentlog.import.replica-lag-pause` (`PT1S`). The Deployment Log Service reads from a read
   replica, which may lag its writer when the call arrives. Either way the deployment's day is marked stale, so
   the next hourly run reads the whole day again.
-- **A call that names no deployment, day or system** - a type this version does not know, say - is logged as a
-  `WARN` and leads to a full run instead.
+- **A call that cannot identify its scope** is logged as a `WARN` and requests a full run instead. This includes
+  unknown event types, missing or invalid days, and deployment or system names containing control characters.
+  The service does not look up a rewritten name.
 
 ## One import at a time
 
@@ -108,6 +110,8 @@ The three runs share one single-threaded pickup and one lock, `deploymentLogImpo
 kept alive while it is held, so a full run that takes longer keeps it. A scheduled run that does not get the
 lock does nothing: every instance's schedule fires at once, and one of them importing is enough. A request
 from a webhook or operator stays pending on lock contention and is retried after 30 seconds.
+If an import throws unexpectedly, the pickup keeps its work for a retry after the same delay. A failed
+webhook import does not prevent an already requested scheduled or operator import from running.
 
 `POST /api/deployment-log/imports` asks this instance for a full run now, for an operator who does not want to
 wait for the night - see [the API](api.md#the-deployment-log-imports).
@@ -115,6 +119,9 @@ wait for the night - see [the API](api.md#the-deployment-log-imports).
 ## When something goes wrong
 
 Nothing an import does can fail a build: what is stored stays, and so does the site published from it.
+After five consecutive upstream failures, the import stops starting further day reads or scoped requests.
+Reads already in flight finish. One error reports how much work was not attempted; the next reconciliation
+can pick it up.
 
 | Situation                                                                                    | What happens                                                                                                                                                        |
 |----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -142,8 +149,9 @@ jeap_doc_deploymentlog_import_last_success_age_seconds{run="hourly"} > 3 * 3600
 Beside it: `jeap.doc.deploymentlog.import` times one run and tags it with `run` and `result`,
 `jeap.doc.deploymentlog.import.items` counts what was stored, confirmed unchanged, removed or skipped per `item`
 (`resource`, `day`, `deployment`), and `jeap.doc.deploymentlog.deployments` reports the count at the last
-successful scheduled run. A partial or failed run does not replace that count. It is `NaN` until a run
-has succeeded.
+scheduled run that completed without a failed step. A run that only skipped unusable items still reports
+`PARTIAL` and the reason, but refreshes the count and the last-success time. A run with a failed step
+refreshes neither. The count is `NaN` before the first successful scheduled run.
 
 **What each run did** is on its row of `deploymentlog_import` and is answered by
 `GET /api/deployment-log/imports`: when it last ran and succeeded, `CHANGED`, `UNCHANGED`, `PARTIAL` or `FAILED`,

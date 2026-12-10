@@ -134,7 +134,7 @@ class DeploymentLogUpstreamAdapter implements DeploymentLogUpstream {
             }
             // A day without a tag is one the Deployment Log Service has not tagged yet. It is read every time
             // until it has one.
-            days.add(new DeploymentLogDayEntry(entry.day(), entry.deployments() == null ? 0 : entry.deployments(),
+            days.add(new DeploymentLogDayEntry(entry.day(), entry.deployments(),
                     isBlank(entry.etag()) ? null : entry.etag()));
         }
         return days;

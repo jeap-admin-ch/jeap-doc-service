@@ -63,13 +63,13 @@ public class MicrometerDeploymentLogImportMetrics implements DeploymentLogImport
         for (DeploymentLogImportRun run : SCHEDULED) {
             Gauge.builder(LAST_SUCCESS_AGE, () -> ageOfLastSuccess(run))
                     .tags(Tags.of(RUN_TAG, tagOf(run)))
-                    .description("How long ago this deployment-log import run last succeeded, NaN if it never has")
+                    .description("Seconds since this import last completed without failures, including runs with skipped items")
                     .baseUnit("seconds")
                     .register(registry);
         }
         // NaN and not zero until a run has succeeded: zero is what an upstream that lost its data reports.
         Gauge.builder(DEPLOYMENTS, this::deploymentsStored)
-                .description("How many deployments are stored, as the last successful scheduled run counted them")
+                .description("Deployments stored at the latest scheduled import that completed without failures")
                 .register(registry);
     }
 

@@ -6,6 +6,7 @@ import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,10 +43,15 @@ public class DeploymentLogDetails {
      * @param externalId the identifier the Deployment Log Service gave the deployment, matched exactly
      * @return empty where no site publishes the deployment log, or no deployment of this identifier is stored
      */
-    public Optional<DeploymentLogDeployment> of(String externalId) {
+    public Optional<Deployment> of(String externalId) {
         if (externalId == null || externalId.isBlank() || publishingSites.isEmpty()) {
             return Optional.empty();
         }
-        return deployments.find(externalId);
+        return deployments.find(externalId).map(stored -> new Deployment(stored.externalId(), stored.system(),
+                stored.component(), stored.environment(), stored.startedAt()));
+    }
+
+    /** The only deployment fields published on an open site. */
+    public record Deployment(String externalId, String system, String component, String environment, Instant startedAt) {
     }
 }

@@ -27,19 +27,20 @@ class DeploymentLogResourceRepositoryAdapter implements DeploymentLogResourceRep
     public List<DeploymentLogResourceRef> findRefs(DeploymentLogResourceKind kind) {
         return resources.findByKindOrderByResourceKeyAsc(kind.name()).stream()
                 .map(DeploymentLogResourceRepositoryAdapter::ref)
+                .flatMap(Optional::stream)
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<DeploymentLogResourceRef> findRef(DeploymentLogResourceKind kind, String key) {
-        return resources.findRef(kind.name(), key).map(DeploymentLogResourceRepositoryAdapter::ref);
+        return resources.findRef(kind.name(), key).flatMap(DeploymentLogResourceRepositoryAdapter::ref);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<DeploymentLogResource> find(DeploymentLogResourceKind kind, String key) {
-        return resources.findOne(kind.name(), key).map(DeploymentLogResourceRepositoryAdapter::resource);
+        return resources.findOne(kind.name(), key).flatMap(DeploymentLogResourceRepositoryAdapter::resource);
     }
 
     @Override
@@ -81,13 +82,21 @@ class DeploymentLogResourceRepositoryAdapter implements DeploymentLogResourceRep
         resources.save(entity);
     }
 
-    private static DeploymentLogResourceRef ref(DeploymentLogResourceRefView view) {
-        return new DeploymentLogResourceRef(DeploymentLogResourceKind.valueOf(view.getKind()), view.getResourceKey(),
-                view.getEtag());
+    private static Optional<DeploymentLogResourceRef> ref(DeploymentLogResourceRefView view) {
+        return storedKind(view.getKind())
+                .map(kind -> new DeploymentLogResourceRef(kind, view.getResourceKey(), view.getEtag()));
     }
 
-    private static DeploymentLogResource resource(DeploymentLogResourceEntity entity) {
-        return new DeploymentLogResource(DeploymentLogResourceKind.valueOf(entity.getKind()), entity.getResourceKey(),
-                entity.getEtag(), entity.getContent(), entity.getSizeInBytes(), entity.getImportedAt());
+    private static Optional<DeploymentLogResource> resource(DeploymentLogResourceEntity entity) {
+        return storedKind(entity.getKind()).map(kind -> new DeploymentLogResource(kind, entity.getResourceKey(),
+                entity.getEtag(), entity.getContent(), entity.getSizeInBytes(), entity.getImportedAt()));
+    }
+
+    private static Optional<DeploymentLogResourceKind> storedKind(String name) {
+        try {
+            return Optional.of(DeploymentLogResourceKind.valueOf(name));
+        } catch (IllegalArgumentException unknownAfterRollback) {
+            return Optional.empty();
+        }
     }
 }

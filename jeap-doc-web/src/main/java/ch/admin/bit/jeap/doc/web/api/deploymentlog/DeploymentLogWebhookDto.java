@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * The body of the webhook call, as the Deployment Log Service sends it. Only what names something to read is
- * used; {@code occurredAt} is for the log line.
+ * used.
  */
 @Schema(description = "A deployment the Deployment Log Service recorded or changed")
 record DeploymentLogWebhookDto(
@@ -34,7 +34,7 @@ record DeploymentLogWebhookDto(
                     example = "2026-10-20") String day) {
     }
 
-    DeploymentLogNotification toNotification(String eventId) {
+    DeploymentLogNotification toNotification() {
         DeploymentDto named = deployment == null ? new DeploymentDto(null, null, null) : deployment;
         return new DeploymentLogNotification(eventId, type, named.externalId(), named.etag(), named.day(), system,
                 component, environment, jiraIssueKeys == null ? List.of() : jiraIssueKeys, currentStateChanged);

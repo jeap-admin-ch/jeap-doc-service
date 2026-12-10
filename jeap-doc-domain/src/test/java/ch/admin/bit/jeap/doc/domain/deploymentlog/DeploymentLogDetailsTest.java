@@ -32,16 +32,19 @@ class DeploymentLogDetailsTest {
 
     private static final DeploymentLogDeployment DEPLOYMENT = new DeploymentLogDeployment("orders-api-PROD-41",
             LocalDate.of(2026, 10, 20), "sha256:9b1f", "orders", "orders-api", "PROD",
-            Instant.parse("2026-10-20T14:12:00Z"), "{}".getBytes(StandardCharsets.UTF_8));
+            Instant.parse("2026-10-20T14:12:00Z"), """
+                    {"buildUrl":"https://build.example/run/41","addedLater":{"operator":"pipeline"}}
+                    """.getBytes(StandardCharsets.UTF_8));
 
     private final DeploymentLogDeploymentRepository deployments = mock(DeploymentLogDeploymentRepository.class);
 
     @Test
-    void of_whenASiteShowsTheDeploymentLog_thenTheStoredDeploymentIsAnswered() {
+    void of_whenASiteShowsTheDeploymentLog_thenOnlyPublicDetailsAreAnswered() {
         when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
 
         assertThat(detailsWith(Map.of("deployments", site(DeploymentsContent.ID))).of("orders-api-PROD-41"))
-                .contains(DEPLOYMENT);
+                .contains(new DeploymentLogDetails.Deployment("orders-api-PROD-41", "orders", "orders-api",
+                        "PROD", Instant.parse("2026-10-20T14:12:00Z")));
     }
 
     @Test

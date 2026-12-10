@@ -22,10 +22,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -50,6 +51,7 @@ public class DeploymentLogImport {
     static final String RESOURCE = "resource";
     static final String DAY = "day";
     static final String DEPLOYMENT = "deployment";
+    private static final int MAX_CONSECUTIVE_FAILURES = 5;
 
     private final DeploymentLogUpstream upstream;
     private final DeploymentLogResourceRepository resources;
@@ -164,17 +166,21 @@ public class DeploymentLogImport {
      * not keep the days from being read.
      */
     private static void step(Tally tally, String subject, Runnable work) {
+        if (tally.stopReading()) {
+            tally.notAttempted++;
+            return;
+        }
         try {
             work.run();
             tally.succeeded();
+            tally.consecutiveFailures = 0;
         } catch (DeploymentLogUnavailableException e) {
-            log.error("The deployment-log import could not read {}: {} What is stored is kept.", subject,
-                    e.getMessage());
-            tally.failed(subject, e.getMessage());
+            tally.upstreamFailed(subject, e.getMessage());
         } catch (RuntimeException e) {
             // Anything the writes throw - a constraint the upstream data violates, a database that went away.
             log.error("The deployment-log import could not store {}. What is stored is kept.", subject, e);
             tally.failed(subject, e.getMessage());
+            tally.consecutiveFailures = 0;
         }
     }
 
@@ -224,15 +230,6 @@ public class DeploymentLogImport {
         List<DeploymentLogResourceRef> listed = upstream.entriesOf(index);
         Map<DeploymentLogResourceRef.Identity, DeploymentLogResourceRef> stored = new LinkedHashMap<>();
         indexKind.listedKinds().forEach(kind -> resources.findRefs(kind).forEach(ref -> stored.put(ref.identity(), ref)));
-        if (listed.isEmpty()) {
-            for (DeploymentLogResourceRef ref : stored.values()) {
-                if (!(upstream.resource(ref.kind(), ref.key(), ref.etag()) instanceof Fetch.Gone<?>)) {
-                    throw new DeploymentLogUnavailableException("The empty %s did not match %s '%s'. Nothing is removed."
-                            .formatted(indexKind, ref.kind(), ref.key()));
-                }
-            }
-        }
-
         List<DeploymentLogResourceRef> confirmed = new ArrayList<>();
         int skipped = 0;
         Set<DeploymentLogResourceRef.Identity> listedIdentities = new HashSet<>();
@@ -257,16 +254,23 @@ public class DeploymentLogImport {
                 }
             }
         }
-        List<DeploymentLogResourceRef> gone = stored.values().stream()
-                .filter(ref -> !listedIdentities.contains(ref.identity()))
-                .toList();
-
         resources.confirm(confirmed, clock.instant());
         tally.count(RESOURCE, "unchanged", confirmed.size());
         if (skipped > 0) {
             tally.skipped(RESOURCE, "%d of the %d resources the %s lists could not be read"
                     .formatted(skipped, listed.size(), indexKind), skipped);
             return;
+        }
+        List<DeploymentLogResourceRef> gone = new ArrayList<>();
+        for (DeploymentLogResourceRef ref : stored.values()) {
+            if (!listedIdentities.contains(ref.identity())) {
+                if (!(upstream.resource(ref.kind(), ref.key(), ref.etag()) instanceof Fetch.Gone<?>)) {
+                    throw new DeploymentLogUnavailableException(("The %s omits %s '%s', but its endpoint did not "
+                            + "answer 404. Nothing is removed.")
+                            .formatted(indexKind, ref.kind(), ref.key()));
+                }
+                gone.add(ref);
+            }
         }
         resources.replace(index, gone);
         if (!gone.isEmpty()) {
@@ -292,20 +296,12 @@ public class DeploymentLogImport {
         tally.count(DAY, "unchanged", listed.size() - toRead.size());
         // The index can lag. Only the day endpoint's 404 confirms a deletion.
         toRead.addAll(missing);
-        for (DayResult result : fetchDays(toRead, stored)) {
-            switch (result.kind()) {
-                case STORED -> tally.count(DAY, "stored", 1);
-                case UNCHANGED -> tally.count(DAY, "unchanged", 1);
-                case REMOVED -> tally.count(DAY, "removed", 1);
-                case SKIPPED -> tally.skipped(DAY, "the day %s: %s".formatted(result.day(), result.reason()), 1);
-                case FAILED -> tally.failed("the day %s".formatted(result.day()), result.reason());
-            }
-        }
+        fetchDays(toRead, stored, tally);
     }
 
-    private List<DayResult> fetchDays(List<LocalDate> days, Map<LocalDate, DeploymentLogDay> stored) {
+    private void fetchDays(List<LocalDate> days, Map<LocalDate, DeploymentLogDay> stored, Tally tally) {
         if (days.isEmpty()) {
-            return List.of();
+            return;
         }
         int threads = Math.min(properties.getDayConcurrency(), days.size());
         AtomicInteger counter = new AtomicInteger();
@@ -315,30 +311,32 @@ public class DeploymentLogImport {
             return thread;
         });
         try {
-            List<Future<DayResult>> futures = new ArrayList<>();
-            for (LocalDate day : days) {
-                futures.add(pool.submit(() -> fetchDay(day, stored.get(day))));
+            var completed = new ExecutorCompletionService<DayResult>(pool);
+            int submitted = 0;
+            int received = 0;
+            boolean stopped = false;
+            tally.consecutiveFailures = 0;
+            while (true) {
+                while (!stopped && submitted < days.size() && submitted - received < threads) {
+                    LocalDate day = days.get(submitted++);
+                    completed.submit(() -> fetchDay(day, stored.get(day)));
+                }
+                if (received == submitted) {
+                    break;
+                }
+                DayResult result = completed.take().get();
+                received++;
+                tally.dayResult(result);
+                stopped |= tally.stopReading();
             }
-            List<DayResult> results = new ArrayList<>();
-            for (int i = 0; i < futures.size(); i++) {
-                results.add(resultOf(futures.get(i), days.get(i)));
-            }
-            return results;
-        } finally {
-            pool.shutdownNow();
-        }
-    }
-
-    private static DayResult resultOf(Future<DayResult> future, LocalDate day) {
-        try {
-            return future.get();
+            tally.notAttempted += days.size() - submitted;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return DayResult.failed(day, "the import was interrupted");
+            throw new IllegalStateException("The deployment day import was interrupted.", e);
         } catch (ExecutionException e) {
-            // fetchDay reports what it expects itself; reaching here is something it did not.
-            log.error("The deployment-log import could not store the day {}.", day, e.getCause());
-            return DayResult.failed(day, String.valueOf(e.getCause().getMessage()));
+            throw new IllegalStateException("The deployment day import failed.", e.getCause());
+        } finally {
+            pool.shutdownNow();
         }
     }
 
@@ -365,8 +363,9 @@ public class DeploymentLogImport {
                 case Fetch.Skipped<DeploymentLogDayContent>(String reason) -> DayResult.skipped(day, reason);
             };
         } catch (DeploymentLogUnavailableException e) {
-            log.error("The deployment-log import could not read the day {}: {} What is stored is kept.", day,
-                    e.getMessage());
+            return new DayResult(day, DayResult.Kind.UNAVAILABLE, e.getMessage());
+        } catch (RuntimeException e) {
+            log.error("The deployment-log import could not store the day {}.", day, e);
             return DayResult.failed(day, e.getMessage());
         }
     }
@@ -429,10 +428,25 @@ public class DeploymentLogImport {
         DeploymentLogImportOutcome outcome = tally.outcome();
         Instant now = clock.instant();
         DeploymentLogImportState before = imports.state(run);
-        imports.save(before.finished(deployments.count(), now, outcome, tally.complete(), tally.failureReason()));
+        String reason = tally.failureReason();
+        if (tally.upstreamFailures > 0) {
+            log.error("The {} deployment-log import ended {}: {} What is stored is kept.", run, outcome, reason);
+        }
+        long deploymentCount = run == DeploymentLogImportRun.SCOPED ? lastScheduledCount() : deployments.count();
+        imports.save(before.finished(deploymentCount, now, outcome, tally.complete(), reason));
         tally.counts.forEach((item, byOutcome) -> byOutcome.forEach((what, count) -> metrics.items(item, what, count)));
         metrics.imported(run, outcome, Duration.between(startedAt, now));
         return outcome;
+    }
+
+    private long lastScheduledCount() {
+        DeploymentLogImportState hourly = imports.state(DeploymentLogImportRun.HOURLY);
+        DeploymentLogImportState full = imports.state(DeploymentLogImportRun.FULL);
+        if (hourly.lastAttemptAt() == null) {
+            return full.deploymentCount();
+        }
+        return full.lastAttemptAt() != null && full.lastAttemptAt().isAfter(hourly.lastAttemptAt())
+                ? full.deploymentCount() : hourly.deploymentCount();
     }
 
     private static String etagOf(DeploymentLogDay day) {
@@ -442,7 +456,7 @@ public class DeploymentLogImport {
     /** What one day's read came to. */
     private record DayResult(LocalDate day, Kind kind, String reason) {
 
-        enum Kind { STORED, UNCHANGED, REMOVED, SKIPPED, FAILED }
+        enum Kind { STORED, UNCHANGED, REMOVED, SKIPPED, UNAVAILABLE, FAILED }
 
         static DayResult of(LocalDate day, Kind kind) {
             return new DayResult(day, kind, null);
@@ -461,7 +475,11 @@ public class DeploymentLogImport {
     private static final class Tally {
 
         private final Map<String, Map<String, Integer>> counts = new LinkedHashMap<>();
-        private final List<String> problems = new ArrayList<>();
+        private final StringJoiner problems = new StringJoiner("; ");
+        private int consecutiveFailures;
+        private int upstreamFailures;
+        private int notAttempted;
+        private String firstUpstreamFailure;
         private int succeededSteps;
         private int failedSteps;
 
@@ -471,7 +489,39 @@ public class DeploymentLogImport {
 
         void failed(String subject, String reason) {
             failedSteps++;
-            problems.add("%s: %s".formatted(subject, reason));
+            problem("%s: %s".formatted(subject, reason));
+        }
+
+        void upstreamFailed(String subject, String reason) {
+            if (upstreamFailures++ == 0) {
+                firstUpstreamFailure = "%s: %s".formatted(subject, reason);
+            }
+            failedSteps++;
+            consecutiveFailures++;
+        }
+
+        boolean stopReading() {
+            return consecutiveFailures >= MAX_CONSECUTIVE_FAILURES;
+        }
+
+        void dayResult(DayResult result) {
+            if (result.kind() != DayResult.Kind.UNAVAILABLE) {
+                consecutiveFailures = 0;
+            }
+            switch (result.kind()) {
+                case STORED -> count(DAY, "stored", 1);
+                case UNCHANGED -> count(DAY, "unchanged", 1);
+                case REMOVED -> count(DAY, "removed", 1);
+                case SKIPPED -> skipped(DAY, "the day %s: %s".formatted(result.day(), result.reason()));
+                case UNAVAILABLE -> upstreamFailed("the day " + result.day(), result.reason());
+                case FAILED -> failed("the day " + result.day(), result.reason());
+            }
+        }
+
+        private void problem(String reason) {
+            if (problems.length() < 2000) {
+                problems.add(reason);
+            }
         }
 
         void count(String item, String outcome, int count) {
@@ -486,7 +536,7 @@ public class DeploymentLogImport {
 
         void skipped(String item, String reason, int count) {
             count(item, "skipped", count);
-            problems.add(reason);
+            problem(reason);
         }
 
         /** Whether nothing failed - skipped items allowed. */
@@ -503,17 +553,20 @@ public class DeploymentLogImport {
             if (failedSteps > 0 && succeededSteps == 0) {
                 return DeploymentLogImportOutcome.FAILED;
             }
-            if (!problems.isEmpty()) {
+            if (failedSteps > 0 || problems.length() > 0) {
                 return DeploymentLogImportOutcome.PARTIAL;
             }
             return changed() ? DeploymentLogImportOutcome.CHANGED : DeploymentLogImportOutcome.UNCHANGED;
         }
 
         String failureReason() {
-            if (problems.isEmpty()) {
+            if (problems.length() == 0 && upstreamFailures == 0) {
                 return null;
             }
-            String joined = String.join("; ", problems);
+            String summary = upstreamFailures == 0 ? "" : "%d upstream failure(s), %d item(s) not attempted. First: %s"
+                    .formatted(upstreamFailures, notAttempted, firstUpstreamFailure);
+            String joined = summary.isEmpty() ? problems.toString()
+                    : problems.length() == 0 ? summary : summary + "; " + problems;
             return joined.length() <= 2000 ? joined : joined.substring(0, 2000) + " ...";
         }
 

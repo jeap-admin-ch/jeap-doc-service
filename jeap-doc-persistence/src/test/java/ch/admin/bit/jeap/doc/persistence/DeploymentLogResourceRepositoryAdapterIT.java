@@ -39,9 +39,8 @@ class DeploymentLogResourceRepositoryAdapterIT extends PostgresTestContainerBase
 
         assertThat(resources.findRefs(DeploymentLogResourceKind.CURRENT_STATE))
                 .filteredOn(ref -> ref.key().equalsIgnoreCase("case-orders")).hasSize(1);
-        assertThat(resources.find(DeploymentLogResourceKind.CURRENT_STATE, "case-orders")).get()
-                .satisfies(stored -> assertThat(new String(stored.content(), StandardCharsets.UTF_8))
-                        .isEqualTo("second"));
+        assertThat(resources.find(DeploymentLogResourceKind.CURRENT_STATE, "case-orders"))
+                .contains(resource(DeploymentLogResourceKind.CURRENT_STATE, "case-orders", "second"));
     }
 
     /** The environments and both indexes have a null key; each is one row of its kind. */

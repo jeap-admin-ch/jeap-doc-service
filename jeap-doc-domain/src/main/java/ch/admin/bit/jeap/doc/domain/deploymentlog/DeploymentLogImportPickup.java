@@ -11,6 +11,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 /**
  * Runs the deployment-log imports of this instance, on one thread: the scoped one the webhook asks for, and the
@@ -21,7 +22,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * merged into one scope, which the next run reads once.
  * <p>
  * Imports requested by a webhook or operator retry after 30 seconds if another instance holds the lock.
- * Scheduled imports do not retry: every instance's schedule fires at once.
+ * Scheduled imports skip a busy lock because every instance's schedule fires at once. If a job throws,
+ * the pickup retries the failed work after the same delay.
  */
 @Slf4j
 @Component
@@ -117,6 +119,9 @@ public class DeploymentLogImportPickup implements SmartLifecycle {
         if (!running) {
             return false;
         }
+        if (retryPending.get()) {
+            return true;
+        }
         if (!queued.compareAndSet(false, true)) {
             // One is already waiting, and it reads everything pending when it starts.
             return true;
@@ -137,6 +142,10 @@ public class DeploymentLogImportPickup implements SmartLifecycle {
      */
     private void runOnce() {
         queued.set(false);
+        // A request may already have queued this run before the preceding one needed a retry.
+        if (retryPending.get()) {
+            return;
+        }
         DeploymentLogImportScope scope;
         boolean hourly;
         boolean full;
@@ -151,36 +160,42 @@ public class DeploymentLogImportPickup implements SmartLifecycle {
             fullScheduled = false;
             fullRequested = false;
         }
+        if (!scope.isEmpty()) {
+            runImport("scoped", () -> job.importScoped(scope), true,
+                    () -> pendingScope = scope.merge(pendingScope));
+        }
+        if (full) {
+            runImport("full", job::importFull, retryFull, () -> {
+                if (retryFull) {
+                    fullRequested = true;
+                } else {
+                    fullScheduled = true;
+                }
+            });
+        } else if (hourly) {
+            runImport("hourly", job::importHourly, false, () -> hourlyAsked = true);
+        }
+    }
+
+    private void runImport(String kind, BooleanSupplier work, boolean retryOnContention, Runnable restore) {
         try {
-            if (!scope.isEmpty() && !job.importScoped(scope)) {
-                synchronized (pendingLock) {
-                    pendingScope = scope.merge(pendingScope);
-                }
-                retryLater();
-            }
-            if (full) {
-                if (!job.importFull() && retryFull) {
-                    synchronized (pendingLock) {
-                        fullRequested = true;
-                    }
-                    retryLater();
-                }
-            } else if (hourly) {
-                job.importHourly();
+            if (work.getAsBoolean() || !retryOnContention) {
+                return;
             }
         } catch (RuntimeException e) {
-            // DeploymentLogImportJob and DeploymentLogImport report what went wrong rather than throw, so reaching
-            // here is a defect in one of them. Nothing above this catches it.
-            log.error("A deployment-log import ended in a way it did not cover itself. The next schedule tries "
-                      + "again.", e);
+            log.error("The {} deployment-log import failed unexpectedly and will be retried.", kind, e);
         }
+        synchronized (pendingLock) {
+            restore.run();
+        }
+        retryLater();
     }
 
     private void retryLater() {
         if (!running || !retryPending.compareAndSet(false, true)) {
             return;
         }
-        log.debug("Another instance holds the deployment-log import lock. Retrying the requested import in {}.", retryDelay);
+        log.debug("Retrying pending deployment-log imports in {}.", retryDelay);
         try {
             imports.schedule(this::retry, retryDelay.toMillis(), TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException e) {

@@ -64,6 +64,17 @@ class DeploymentLogNotificationTest {
         assertThat(noSystem.scope()).isEmpty();
     }
 
+    @Test
+    void scope_whenAResourceNameContainsControls_thenItCannotAddressAScopedImport() {
+        var badSystem = new DeploymentLogNotification("e", "deployment-finished", "orders-1", null,
+                "2026-12-10", "orders\r\nshipping", null, null, null, false);
+        var badId = new DeploymentLogNotification("e", "deployment-finished", "orders\u001b-1", null,
+                "2026-12-10", "orders", null, null, null, false);
+
+        assertThat(badSystem.scope()).isEmpty();
+        assertThat(badId.scope()).isEmpty();
+    }
+
     private static DeploymentLogNotification finished(boolean currentStateChanged, List<String> issues) {
         return new DeploymentLogNotification("e", "deployment-finished", "orders-prod-1", "\"sha256:1\"",
                 "2026-12-10", "orders", "orders-service", "PROD", issues, currentStateChanged);

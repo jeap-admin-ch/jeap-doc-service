@@ -15,10 +15,5 @@ public enum DeploymentLogImportOutcome {
     PARTIAL,
 
     /** Nothing could be read. What is stored is kept. */
-    FAILED;
-
-    /** Whether a run with this outcome counts as a success for the age of the last success. */
-    public boolean isSuccess() {
-        return this == CHANGED || this == UNCHANGED;
-    }
+    FAILED
 }
