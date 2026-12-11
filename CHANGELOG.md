@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.8.0] - 2026-12-14
+
+### Added
+- A live deployment excerpt on the generated system and component pages, beside the governance excerpt: per
+  component the current version on each environment of the site, versions that differ from production marked,
+  and the latest deployments in every state, each linking into the deployment site. The pages read it in the
+  browser, so a deployment rebuilds no page; nothing is shown without a deployment site.
+- `GET /ui-api/excerpts/deployments?component=` answers the excerpt of up to 100 components from the imported
+  deployment log, with a weak entity tag and `no-cache`, `204` where there is nothing to show and `400` without
+  a component or with too many.
+- `jeap.doc.deploymentlog.excerpts.site` names the deployment site the excerpts link into. It is only needed,
+  and then required, where an instance configures more than one site with `content: deployment-log`.
+- An index of the deployments by component (migration `V1_16_0`).
+
 ## [6.7.0] - 2026-12-13
 
 ### Dependencies

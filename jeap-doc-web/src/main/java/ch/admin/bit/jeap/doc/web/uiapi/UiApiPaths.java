@@ -18,6 +18,8 @@ public final class UiApiPaths {
     /** The system is a query parameter, as everywhere else in the API: a name may hold what a path cannot. */
     public static final String GOVERNANCE_EXCERPT = UI_API + "/excerpts/governance/systems";
     public static final String DEPLOYMENT_DETAILS = UI_API + "/deployment-log/deployments";
+    /** The components are query parameters, one {@code component} each. */
+    public static final String DEPLOYMENT_EXCERPT = UI_API + "/excerpts/deployments";
 
     /** Spelled in the domain, because the site generator writes it into the About page as well. */
     public static final String LIVE_STATUS = DocumentationLiveStatus.PATH;

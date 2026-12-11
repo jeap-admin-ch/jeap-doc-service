@@ -1,18 +1,22 @@
 import React, {useEffect, useState} from 'react';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {
-    TIMEOUT_MS, contextPathOf, governanceUrl, scoreMarker, trendLabel, shortenComment, formatDate, formatDateTime,
-    systemRows, componentEntry, complianceLine, sparkline,
+    TIMEOUT_MS, LAST_DEPLOYMENTS, contextPathOf, governanceUrl, deploymentsUrl, scoreMarker, trendLabel, shortenComment,
+    formatDate, formatDateTime, systemRows, componentEntry, complianceLine, sparkline, excerptColumns, environmentLabel,
+    isPageEnvironment, currentOn, versionParts, versionNote, differsFromMain, stateText, deploymentRows, lastDeployment,
+    deploymentSystems, deploymentVersion,
 } from './model.mjs';
 import styles from './styles.module.css';
 
 /**
  * Reads one excerpt once the page has mounted. Until an answer arrives, and on a 204 - nothing to show - any
  * other status, an error or after {@link TIMEOUT_MS}, it hands back null - and the excerpt renders nothing: no frame, no spinner, no message.
+ * Without a URL nothing is read.
  */
 function useExcerpt(url) {
     const [excerpt, setExcerpt] = useState(null);
     useEffect(() => {
+        if (!url) return undefined;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
         fetch(url, {signal: controller.signal, credentials: 'same-origin', cache: 'no-cache',
@@ -142,15 +146,159 @@ function ComponentGovernance({excerpt, entry}) {
     );
 }
 
+/** A column header of the deployment excerpt, which says so to a screen reader where it is the page's own. */
+function EnvironmentHeader({column, current}) {
+    return (
+        <th className={current ? styles.currentEnvironment : undefined}>
+            {column.label}
+            {current && <span className={styles.visuallyHidden}> (current environment)</span>}
+        </th>
+    );
+}
+
+/** A version on the system page: shortened where it carries its build time, the whole one on hover. */
+function VersionCell({component, column, mainColumn, current}) {
+    const deployed = currentOn(component, column.id);
+    const className = current ? styles.currentEnvironment : undefined;
+    if (!deployed) {
+        return <td className={className}>–</td>;
+    }
+    const {shown} = versionParts(deployed.version);
+    return (
+        <td className={className}>
+            <Link className={styles.version} href={deployed.details}>
+                <span title={deployed.version}>{shown}</span>
+            </Link>
+            {differsFromMain(component, column, mainColumn) && (
+                <span className={styles.differs} title={`Differs from ${mainColumn.label}`}>
+                    ≠ {mainColumn.id}
+                </span>
+            )}
+            <span className={styles.versionNote}>{versionNote(deployed)}</span>
+        </td>
+    );
+}
+
+function deploymentSource(page) {
+    return page === 'system' ? 'live · from the deployments site · current version per environment'
+        : 'live · from the deployments site';
+}
+
+function SystemDeployments({excerpt, entry, columns}) {
+    const rows = deploymentRows(excerpt, entry.components);
+    if (rows.length === 0) return null;
+    const systems = deploymentSystems(rows);
+    const mainColumn = columns.find(column => column.main) ?? null;
+    const newest = lastDeployment(rows);
+    return (
+        <Frame title="Deployments" href={systems[0]?.link} source={deploymentSource('system')} footer={
+            systems.map((system, index) => (
+                <React.Fragment key={system.name}>
+                    {index > 0 && ' · '}
+                    <Link className={styles.bottomLink} href={system.link}>{system.name} on the deployments site →</Link>
+                </React.Fragment>
+            ))
+        }>
+            <table className={styles.table}>
+                <thead>
+                <tr>
+                    <th>Component</th>
+                    {columns.map(column => (
+                        <EnvironmentHeader key={column.id} column={column}
+                                           current={isPageEnvironment(column, entry.environment)}/>
+                    ))}
+                </tr>
+                </thead>
+                <tbody>
+                {rows.map(component => (
+                    <tr key={component.name}>
+                        <td><Link href={component.link}>{component.name}</Link></td>
+                        {columns.map(column => (
+                            <VersionCell key={column.id} component={component} column={column} mainColumn={mainColumn}
+                                         current={isPageEnvironment(column, entry.environment)}/>
+                        ))}
+                    </tr>
+                ))}
+                </tbody>
+            </table>
+            {newest && (
+                <p className={styles.compliance}>
+                    Last deployment: {newest.component} <Link href={newest.details}>{deploymentVersion(newest)}</Link>
+                    {' '}on {environmentLabel(columns, newest.environment)} · {formatDateTime(newest.startedAt)}
+                    {newest.state && <> · {stateText(newest.state)}</>}
+                </p>
+            )}
+        </Frame>
+    );
+}
+
+function ComponentDeployments({excerpt, entry, columns}) {
+    const component = componentEntry(excerpt, entry.components[0]);
+    if (!component) return null;
+    const lastDeployments = (component.lastDeployments ?? []).slice(0, LAST_DEPLOYMENTS);
+    return (
+        <Frame title="Deployments" href={component.link} source={deploymentSource('component')} footer={
+            <Link className={styles.bottomLink} href={component.link}>{component.name} on the deployments site →</Link>
+        }>
+            <table className={styles.table}>
+                <thead><tr><th>Environment</th><th>Current version</th><th>Deployed</th><th>State</th></tr></thead>
+                <tbody>
+                {columns.map(column => {
+                    const deployed = currentOn(component, column.id);
+                    const current = isPageEnvironment(column, entry.environment);
+                    return (
+                        <tr key={column.id} className={current ? styles.currentEnvironment : undefined}>
+                            <td>
+                                {column.label}
+                                {current && <span className={styles.visuallyHidden}> (current environment)</span>}
+                            </td>
+                            <td>{deployed ? <Link href={deployed.details}>{deployed.version}</Link> : '–'}</td>
+                            <td className={styles.nowrap}>{deployed ? formatDateTime(deployed.deployedAt) : ''}</td>
+                            <td className={styles.nowrap}>{deployed ? stateText(deployed.state) : ''}</td>
+                        </tr>
+                    );
+                })}
+                </tbody>
+            </table>
+            {lastDeployments.length > 0 && <>
+                <h4 className={styles.subheading}>Last deployments</h4>
+                <table className={styles.table}>
+                    <thead><tr><th>Started</th><th>Environment</th><th>Version</th><th>State</th></tr></thead>
+                    <tbody>
+                    {lastDeployments.map((deployment, index) => (
+                        <tr key={deployment.details ?? index}>
+                            <td className={styles.nowrap}>{formatDateTime(deployment.startedAt)}</td>
+                            <td>{environmentLabel(columns, deployment.environment)}</td>
+                            <td><Link href={deployment.details}>{deploymentVersion(deployment)}</Link></td>
+                            <td className={styles.nowrap}>{stateText(deployment.state)}</td>
+                        </tr>
+                    ))}
+                    </tbody>
+                </table>
+            </>}
+        </Frame>
+    );
+}
+
 /**
- * The live excerpts of a system's or a component's page, filled in from the placeholder the generator wrote.
- * Today that is the governance excerpt; the deployment excerpt joins it here.
+ * The live excerpts of a system's or a component's page, filled in from the placeholder the generator wrote:
+ * the deployment excerpt, then the governance excerpt. Each is read on its own and shows nothing on its own.
  */
 export default function Excerpts({entry}) {
-    const {siteConfig: {baseUrl, customFields: {docSite}}} = useDocusaurusContext();
-    const governance = useExcerpt(governanceUrl(contextPathOf(baseUrl, docSite), entry.system));
-    if (!governance) return null;
-    return entry.page === 'system'
-        ? <SystemGovernance excerpt={governance} entry={entry}/>
-        : <ComponentGovernance excerpt={governance} entry={entry}/>;
+    const {siteConfig: {baseUrl, customFields: {docSite, excerptEnvironments}}} = useDocusaurusContext();
+    const contextPath = contextPathOf(baseUrl, docSite);
+    const columns = excerptColumns(excerptEnvironments);
+    const deployments = useExcerpt(entry.components.length > 0 ? deploymentsUrl(contextPath, entry.components) : null);
+    const governance = useExcerpt(governanceUrl(contextPath, entry.system));
+    const system = entry.page === 'system';
+    return (
+        <>
+            {deployments && columns.length > 0 && (system
+                ? <SystemDeployments excerpt={deployments} entry={entry} columns={columns}/>
+                : <ComponentDeployments excerpt={deployments} entry={entry} columns={columns}/>)}
+            {governance && (system
+                ? <SystemGovernance excerpt={governance} entry={entry}/>
+                : <ComponentGovernance excerpt={governance} entry={entry}/>)}
+        </>
+    );
 }

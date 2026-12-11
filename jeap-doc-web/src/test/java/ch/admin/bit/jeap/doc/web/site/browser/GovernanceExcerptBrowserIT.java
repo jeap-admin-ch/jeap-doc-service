@@ -416,7 +416,8 @@ class GovernanceExcerptBrowserIT extends BrowserTestBase {
     private List<Request> excerptRequests() {
         List<Request> seen = Collections.synchronizedList(new ArrayList<>());
         page.onRequest(request -> {
-            if (request.url().contains("/ui-api/excerpts/")) {
+            // The deployment excerpt asks beside it, and is DeploymentExcerptBrowserIT's business.
+            if (request.url().contains("/ui-api/excerpts/governance/")) {
                 seen.add(request);
             }
         });

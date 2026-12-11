@@ -528,10 +528,10 @@ entries - and after grouping, those entries share a name pattern with tables tha
 
 ### The live excerpts on a system's and a component's page
 
-A system's page and a component's page show how the system scores in governance - read **live**, in the
-reader's browser, rather than written into the page. A scoring run changes the scores up to four times a
-weekday, and a page carrying them would have to be generated again for each - or would go stale the moment
-it was not.
+A system's page and a component's page show what of the system is deployed where, and how it scores in
+governance - read **live**, in the reader's browser, rather than written into the page. Deployments happen many
+times a working day, a scoring run changes the scores up to four times a weekday, and a page carrying either
+would have to be generated again for each - or would go stale the moment it was not.
 
 So the generator writes a placeholder, below the facts and before *Documentation*, in every environment tree.
 On a system's page the facts end with **its components**: a table of every component the tree's model holds,
@@ -548,8 +548,31 @@ the site the excerpt comes from. The template that writes a component's page say
 
 It names what the architecture model of the tree holds and nothing else - the system, and on a system page its
 components sorted by name, on a component page that one component - so a scoring run changes no part's content
-hash. The site template hands the block to its excerpts component, which reads
-[`GET /ui-api/excerpts/governance/systems?system={system}`](api.md#the-governance-excerpt) once the page has mounted:
+hash. The site template hands the block to its excerpts component, which reads two excerpts once the page has
+mounted, each with one request and each on its own: the deployment excerpt first, from
+[`GET /ui-api/excerpts/deployments?component={component}…`](api.md#the-deployment-excerpt) with every component
+of the placeholder, then the governance excerpt, from
+[`GET /ui-api/excerpts/governance/systems?system={system}`](api.md#the-governance-excerpt).
+
+The deployment excerpt:
+
+- **Columns** are the environments of this site, in their configured order and with their labels. A
+  deployment-log environment is the site environment of the same name ignoring case - `PROD` is `prod` -
+  and one the site does not have gets no column. The environment of the page's tree is tinted, and its header
+  says *current environment* to a screen reader. A site without environments shows no deployment excerpt.
+- **System page**: a row per component of the placeholder the answer knows, sorted by name, linking to its
+  version flow on the deployment site; a cell per environment with the current version, linking to its
+  deployment's details. A version of the form `x.y.z-yyyyMMddHHmmss` shows `x.y.z` and below it the day it
+  was built and the day it was deployed; any other is shown whole with the day it was deployed; the whole
+  version is the tooltip. A version that differs from the one on the site's main environment is marked
+  `≠ <main>`, never in the main column and never where the component has no version there. `–` where it
+  has none. Below the table the system's last deployment, and at the bottom a link to each system of the
+  deployment log the components belong to.
+- **Component page**: a row per environment with the current version, when it was deployed and that
+  deployment's state, then its five latest deployments with start, environment, version and state.
+- **States** are ✅ success, ❌ failed, ⚪ cancelled and ⏳ running; any other is its name in lower case.
+
+The governance excerpt:
 
 - **System page**: the system's score with its marker, trend and the last 14 days as a line, the time of the
   scoring run, and a row per component of the placeholder - the lowest score first - with its score and the
@@ -557,14 +580,17 @@ hash. The site template hands the block to its excerpts component, which reads
 - **Component page**: the component's score, and the rules it fails with the state, the comment - its first
   line and first detail, cut at 200 characters, and how many further details there are - and since when;
   below it how many further rules it complies with, and how many are paused or disabled.
-- **Nothing at all** until the answer arrives, and on a `204`, any other status or error, or after five seconds: no frame,
-  no spinner, no message. An instance without a governance site, and a system that is not scored, show the
-  page as it was. A component is found by its name, else by the name that differs in case only; one the answer
-  does not know gets no row, and a system page with no row at all still shows the system's score.
+
+Either excerpt shows **nothing at all** until its answer arrives, and on a `204`, any other status or error, or
+after five seconds: no frame, no spinner, no message. An instance without a deployment site or without a
+governance site, a component that was never deployed and a system that is not scored show the page as it was,
+less that excerpt. A component is found by its name, else by the name that differs in case only; one the
+answer does not know gets no row. A deployment excerpt with no row at all is not shown; a governance excerpt
+with no row still shows the system's score.
 
 Times are shown in the offset the service answered with, not converted to the browser's time zone, so that they
-read like the rest of the generated page. The excerpt needs JavaScript and is not in the site search: it is not
-in the published HTML the index is built from, and it carries `data-pagefind-ignore` should that change.
+read like the rest of the generated page. The excerpts need JavaScript and are not in the site search: they are
+not in the published HTML the index is built from, and they carry `data-pagefind-ignore` should that change.
 
 ### The blocks of the deployment site
 

@@ -164,3 +164,148 @@ export function sparkline(history, width, height) {
         return `${round(index * step)},${round(y)}`;
     }).join(' ');
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The deployment excerpt.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** How many deployments the component page lists. */
+export const LAST_DEPLOYMENTS = 5;
+
+/** Where the deployment excerpt of the components is read: one parameter per component, in the page's order. */
+export function deploymentsUrl(contextPath, components) {
+    const query = components.map(name => `component=${encodeURIComponent(name)}`).join('&');
+    return `${contextPath}/ui-api/excerpts/deployments?${query}`;
+}
+
+/**
+ * The columns of the excerpt: the environments of this site in their configured order, with the site's labels.
+ * Empty on a site without environments.
+ */
+export function excerptColumns(siteEnvironments) {
+    return [...(siteEnvironments ?? [])]
+        .filter(environment => environment && typeof environment.id === 'string')
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
+        .map(environment => ({id: environment.id, label: environment.label || environment.id,
+            main: !!environment.main}));
+}
+
+/** Whether a name of the deployment log is this site environment: `PROD` is `prod`. */
+function sameEnvironment(name, id) {
+    return typeof name === 'string' && typeof id === 'string' && name.toLowerCase() === id.toLowerCase();
+}
+
+/** The label of a deployment-log environment on this site, else its name as the deployment log has it. */
+export function environmentLabel(columns, name) {
+    return columns.find(column => sameEnvironment(name, column.id))?.label ?? name ?? '';
+}
+
+/** Whether the column is that of the page's own environment tree. */
+export function isPageEnvironment(column, pageEnvironment) {
+    return sameEnvironment(pageEnvironment, column.id);
+}
+
+/** The component's current version on a site environment, or null where it has none there. */
+export function currentOn(component, environmentId) {
+    return (component?.current ?? []).find(current => sameEnvironment(current.environment, environmentId)) ?? null;
+}
+
+const BUILT_VERSION = /^(\d+\.\d+\.\d+)-(\d{4})(\d{2})(\d{2})(\d{6})$/;
+
+/**
+ * A version of the form `x.y.z-yyyyMMddHHmmss` shows `x.y.z` and the day it was built; any other version is
+ * shown whole, without a build day.
+ */
+export function versionParts(version) {
+    const text = typeof version === 'string' ? version : '';
+    const match = BUILT_VERSION.exec(text);
+    return match ? {shown: match[1], built: `${match[4]}.${match[3]}.`} : {shown: text, built: null};
+}
+
+/** `dd.MM.`, read off the delivered value as {@link formatDateTime} does. */
+export function formatShortDate(iso) {
+    const match = ISO.exec(iso ?? '');
+    return match ? `${match[3]}.${match[2]}.` : '';
+}
+
+/** The line under a version on the system page: when it was built, if it says, and when it was deployed. */
+export function versionNote(current) {
+    const {built} = versionParts(current.version);
+    const deployed = formatShortDate(current.deployedAt);
+    return [built && `build ${built}`, deployed && `deployed ${deployed}`].filter(Boolean).join(' · ');
+}
+
+/**
+ * Whether a version differs from the one on the site's main environment - production. Never in the main column
+ * itself, and never where the component has no version there.
+ */
+export function differsFromMain(component, column, mainColumn) {
+    if (!mainColumn || column.id === mainColumn.id) return false;
+    const here = currentOn(component, column.id);
+    const main = currentOn(component, mainColumn.id);
+    return !!here && !!main && here.version !== main.version;
+}
+
+/** A deployment's state with the marker of the deployment site; another state as its name in lower case. */
+export function deploymentState(state) {
+    switch (state) {
+        case 'SUCCESS': return {marker: '✅', text: 'success'};
+        case 'FAILURE': return {marker: '❌', text: 'failed'};
+        case 'CANCELLED': return {marker: '⚪', text: 'cancelled'};
+        case 'STARTED': return {marker: '⏳', text: 'running'};
+        case null:
+        case undefined:
+            return {marker: '', text: ''};
+        default: return {marker: '', text: String(state).toLowerCase()};
+    }
+}
+
+/** A state as one string, marker first. */
+export function stateText(state) {
+    const {marker, text} = deploymentState(state);
+    return [marker, text].filter(Boolean).join(' ');
+}
+
+/**
+ * The rows of the system page: the components of the placeholder the answer knows, sorted by name. Empty where
+ * the answer knows none of them.
+ */
+export function deploymentRows(excerpt, componentNames) {
+    const components = excerpt?.components ?? [];
+    const known = new Set(componentNames.map(name => entryOf(components, name)).filter(Boolean));
+    return [...known].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The newest of the rows' latest deployments, with the component it is of; null where there is none. */
+export function lastDeployment(rows) {
+    let newest = null;
+    for (const component of rows) {
+        for (const deployment of component.lastDeployments ?? []) {
+            if (!newest || String(deployment.startedAt ?? '') > String(newest.startedAt ?? '')) {
+                newest = {...deployment, component: component.name};
+            }
+        }
+    }
+    return newest;
+}
+
+/**
+ * The systems of the deployment log the rows belong to, each once - several where the deployment log files the
+ * components of one architecture system under several.
+ */
+export function deploymentSystems(rows) {
+    const systems = new Map();
+    for (const component of rows) {
+        const name = component.system?.name;
+        if (typeof name === 'string' && !systems.has(name.toLowerCase())) {
+            systems.set(name.toLowerCase(), {name, link: component.system.link ?? null});
+        }
+    }
+    return [...systems.values()];
+}
+
+/** A deployment's version as the component page lists it, saying so where it was an undeployment. */
+export function deploymentVersion(deployment) {
+    const version = deployment.version ?? '–';
+    return deployment.undeployment ? `${version} (undeployed)` : version;
+}

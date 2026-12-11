@@ -187,6 +187,29 @@ class DeploymentLogDeploymentRepositoryAdapterIT extends PostgresTestContainerBa
                 .extracting(DeploymentLogDeployment::externalId).containsExactly("case-3", "case-2");
     }
 
+    /**
+     * At most so many of each component, whatever system or environment, the newest first. The component is matched
+     * ignoring case, on both sides.
+     */
+    @Test
+    void latestOfComponents_thenTheNewestOfEachComponent() {
+        Instant at = Instant.parse("2002-02-25T00:00:00Z");
+        store(component("excerpt-1", "Orders-X", "orders-x-api", "DEV-X", at),
+                component("excerpt-2", "orders-x", "orders-x-api", "REF-X", at.plusSeconds(60)),
+                component("excerpt-3", "orders-x", "Orders-X-API", "PROD-X", at.plusSeconds(120)),
+                component("excerpt-4", "orders-x", "orders-x-web", "PROD-X", at.plusSeconds(30)),
+                component("excerpt-5", "orders-x", "orders-x-web", "DEV-X", at.plusSeconds(90)),
+                component("excerpt-6", "orders-x", "orders-x-batch", "DEV-X", at.plusSeconds(180)));
+
+        assertThat(deployments.latestOfComponents(List.of("ORDERS-X-API", "orders-x-web"), 2))
+                .extracting(DeploymentLogDeployment::externalId)
+                .containsExactly("excerpt-3", "excerpt-5", "excerpt-2", "excerpt-4");
+        assertThat(deployments.latestOfComponents(List.of("orders-x-api"), 5))
+                .extracting(DeploymentLogDeployment::externalId)
+                .containsExactly("excerpt-3", "excerpt-2", "excerpt-1");
+        assertThat(deployments.latestOfComponents(List.of(), 5)).isEmpty();
+    }
+
     @Test
     void activitySince_thenTheDeploymentsAreCountedPerComponentAndEnvironment() {
         Instant since = Instant.parse("2002-03-10T00:00:00Z");
@@ -232,6 +255,13 @@ class DeploymentLogDeploymentRepositoryAdapterIT extends PostgresTestContainerBa
         return new DeploymentLogDeployment(externalId, LocalDate.ofInstant(startedAt, java.time.ZoneOffset.UTC),
                 "sha256:" + externalId, system, system.toLowerCase(java.util.Locale.ROOT) + "-api", environment,
                 startedAt, "{\"id\":\"%s\"}".formatted(externalId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static DeploymentLogDeployment component(String externalId, String system, String component,
+                                                     String environment, Instant startedAt) {
+        return new DeploymentLogDeployment(externalId, LocalDate.ofInstant(startedAt, java.time.ZoneOffset.UTC),
+                "sha256:" + externalId, system, component, environment, startedAt,
+                "{\"id\":\"%s\"}".formatted(externalId).getBytes(StandardCharsets.UTF_8));
     }
 
     private static DeploymentLogDayContent content(LocalDate day, String etag, String... externalIds) {

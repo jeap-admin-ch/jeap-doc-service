@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
     readEntry, contextPathOf, governanceUrl, scoreMarker, trendLabel, shortenComment, formatDate, formatDateTime,
     systemRows, componentEntry, complianceLine, sparkline, COMMENT_LIMIT,
+    deploymentsUrl, excerptColumns, environmentLabel, isPageEnvironment, currentOn, versionParts, versionNote,
+    formatShortDate, differsFromMain, deploymentState, stateText, deploymentRows, lastDeployment, deploymentSystems,
+    deploymentVersion,
 } from '../../main/resources/site/src/components/Excerpts/model.mjs';
 
 test('the placeholder is read, and anything else is not an excerpt', () => {
@@ -93,4 +96,120 @@ test('the history line spans the box from the oldest to the newest day', () => {
     assert.equal(sparkline([{score: 90}, {score: 80}], 100, 20), '0,0 100,20');
     assert.equal(sparkline([{score: 90}, {score: 90}, {score: 90}], 100, 20), '0,10 50,10 100,10');
     assert.equal(sparkline([{score: 90}], 100, 20), '');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The deployment excerpt.
+// ---------------------------------------------------------------------------------------------------------------
+
+const SITE_ENVIRONMENTS = [
+    {id: 'prod', label: 'Production', order: 4, main: true},
+    {id: 'dev', label: 'Development', order: 1, main: false},
+    {id: 'abn', label: 'Acceptance', order: 3, main: false},
+    {id: 'ref', label: 'Reference', order: 2, main: false},
+];
+
+const ORDERS_API = {
+    name: 'orders-api',
+    system: {name: 'orders', link: '/site/deployments/systems/orders/'},
+    link: '/site/deployments/systems/orders/components/orders-api/',
+    current: [
+        {environment: 'ABN', version: '0.2.0-20261021142817', deployedAt: '2026-10-22T10:28:14+02:00',
+            state: 'SUCCESS', details: '/site/deployments/deployment/?id=abn-1'},
+        {environment: 'PROD', version: '0.2.0-20260910082636', deployedAt: '2026-10-13T11:29:29+02:00',
+            state: 'SUCCESS', details: '/site/deployments/deployment/?id=prod-1'},
+        {environment: 'DEV', version: '0.2.0-20260910082636', deployedAt: '2026-09-11T08:00:00+02:00',
+            state: 'SUCCESS', details: '/site/deployments/deployment/?id=dev-1'},
+    ],
+    lastDeployments: [
+        {environment: 'REF', version: '0.2.0-20261022084313', startedAt: '2026-10-22T10:28:14+02:00',
+            state: 'STARTED', undeployment: false, details: '/site/deployments/deployment/?id=ref-2'},
+    ],
+};
+
+test('the deployment excerpt is read with one parameter per component, each encoded', () => {
+    assert.equal(deploymentsUrl('/docs', ['orders-api', 'orders & co']),
+        '/docs/ui-api/excerpts/deployments?component=orders-api&component=orders%20%26%20co');
+    assert.equal(deploymentsUrl('', ['a/b']), '/ui-api/excerpts/deployments?component=a%2Fb');
+});
+
+test('the columns are the site environments in their configured order, with their labels', () => {
+    assert.deepEqual(excerptColumns(SITE_ENVIRONMENTS).map(column => column.label),
+        ['Development', 'Reference', 'Acceptance', 'Production']);
+    assert.deepEqual(excerptColumns(SITE_ENVIRONMENTS).filter(column => column.main).map(column => column.id), ['prod']);
+    assert.deepEqual(excerptColumns(undefined), []);
+    assert.equal(excerptColumns([{id: 'x', order: 1}])[0].label, 'x');
+});
+
+test('a deployment-log environment is the site environment of the same name ignoring case', () => {
+    const columns = excerptColumns(SITE_ENVIRONMENTS);
+    assert.equal(currentOn(ORDERS_API, 'prod').details, '/site/deployments/deployment/?id=prod-1');
+    assert.equal(currentOn(ORDERS_API, 'ref'), null);
+    assert.equal(environmentLabel(columns, 'PROD'), 'Production');
+    assert.equal(environmentLabel(columns, 'SANDBOX'), 'SANDBOX');
+    assert.equal(isPageEnvironment({id: 'ref'}, 'REF'), true);
+    assert.equal(isPageEnvironment({id: 'ref'}, 'prod'), false);
+});
+
+test('a version with a build time is shortened to x.y.z and its build day; any other is shown whole', () => {
+    assert.deepEqual(versionParts('0.2.0-20261021142817'), {shown: '0.2.0', built: '21.10.'});
+    assert.deepEqual(versionParts('5.22.0'), {shown: '5.22.0', built: null});
+    assert.deepEqual(versionParts('3f9c2ab'), {shown: '3f9c2ab', built: null});
+    assert.deepEqual(versionParts('1.2.3-2026102114281'), {shown: '1.2.3-2026102114281', built: null});
+    assert.equal(versionNote(ORDERS_API.current[0]), 'build 21.10. · deployed 22.10.');
+    assert.equal(versionNote({version: '5.22.0', deployedAt: '2026-10-13T11:29:29+02:00'}), 'deployed 13.10.');
+    assert.equal(formatShortDate('2026-10-13T23:59:00+02:00'), '13.10.');
+});
+
+test('a version that differs from production is marked, but not in the production column or without one', () => {
+    const columns = excerptColumns(SITE_ENVIRONMENTS);
+    const main = columns.find(column => column.main);
+    const column = id => columns.find(each => each.id === id);
+    assert.equal(differsFromMain(ORDERS_API, column('abn'), main), true);
+    assert.equal(differsFromMain(ORDERS_API, column('dev'), main), false);
+    assert.equal(differsFromMain(ORDERS_API, column('prod'), main), false);
+    assert.equal(differsFromMain(ORDERS_API, column('ref'), main), false);
+    const notOnProd = {...ORDERS_API, current: ORDERS_API.current.filter(current => current.environment !== 'PROD')};
+    assert.equal(differsFromMain(notOnProd, column('abn'), main), false);
+    assert.equal(differsFromMain(ORDERS_API, column('abn'), null), false);
+});
+
+test('deployment states carry the markers of the deployment site, any other is its name in lower case', () => {
+    assert.deepEqual(deploymentState('SUCCESS'), {marker: '✅', text: 'success'});
+    assert.deepEqual(deploymentState('FAILURE'), {marker: '❌', text: 'failed'});
+    assert.deepEqual(deploymentState('CANCELLED'), {marker: '⚪', text: 'cancelled'});
+    assert.deepEqual(deploymentState('STARTED'), {marker: '⏳', text: 'running'});
+    assert.deepEqual(deploymentState('ROLLED_BACK'), {marker: '', text: 'rolled_back'});
+    assert.equal(stateText('STARTED'), '⏳ running');
+    assert.equal(stateText(null), '');
+});
+
+test('the system page lists the components the answer knows, sorted by name, and nothing for the others', () => {
+    const ordersWeb = {...ORDERS_API, name: 'orders-web', lastDeployments: []};
+    const excerpt = {components: [ordersWeb, ORDERS_API]};
+    assert.deepEqual(deploymentRows(excerpt, ['orders-web', 'Orders-API', 'orders-unknown']).map(row => row.name),
+        ['orders-api', 'orders-web']);
+    assert.deepEqual(deploymentRows({components: []}, ['orders-api']), []);
+    assert.deepEqual(deploymentRows(null, ['orders-api']), []);
+});
+
+test('the last deployment of a system is the newest of all its components, with the component named', () => {
+    const ordersWeb = {...ORDERS_API, name: 'orders-web', lastDeployments: [
+        {environment: 'DEV', version: '1.0.0', startedAt: '2026-10-21T09:00:00+02:00', state: 'FAILURE'}]};
+    assert.equal(lastDeployment([ordersWeb, ORDERS_API]).component, 'orders-api');
+    assert.equal(lastDeployment([ordersWeb, ORDERS_API]).state, 'STARTED');
+    assert.equal(lastDeployment([{...ORDERS_API, lastDeployments: []}]), null);
+});
+
+test('each system of the deployment log the components belong to is linked once', () => {
+    const batch = {...ORDERS_API, name: 'orders-batch', system: {name: 'ops-orders', link: '/s/ops-orders/'}};
+    const web = {...ORDERS_API, name: 'orders-web', system: {name: 'Orders', link: '/s/orders/'}};
+    assert.deepEqual(deploymentSystems([ORDERS_API, batch, web]), [
+        {name: 'orders', link: '/site/deployments/systems/orders/'}, {name: 'ops-orders', link: '/s/ops-orders/'}]);
+});
+
+test('an undeployment says so beside its version', () => {
+    assert.equal(deploymentVersion({version: '1.0.0', undeployment: true}), '1.0.0 (undeployed)');
+    assert.equal(deploymentVersion({version: '1.0.0', undeployment: false}), '1.0.0');
+    assert.equal(deploymentVersion({version: null}), '–');
 });

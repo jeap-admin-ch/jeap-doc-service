@@ -377,7 +377,12 @@ const config = {
     baseUrl: site.baseUrl,
     // displayTimeZone only where a content writer names one: the deployment site's details page writes its
     // times in the browser, in the zone of the generated pages.
+    // excerptEnvironments: the deployment excerpt's columns, in this site's order and with its labels. Read from
+    // environments.json, which every build writes, so a page's content does not change for it.
     customFields: {docSite: site.id, reactionEnvironments,
+        excerptEnvironments: perEnvironment
+            ? environments.map(({id, label, order, main}) => ({id, label: label || id, order, main: !!main}))
+            : [],
         ...(site.displayTimeZone ? {displayTimeZone: site.displayTimeZone} : {})},
 
     // Every route is emitted as <route>/index.html. The doc service serves the site from object storage and

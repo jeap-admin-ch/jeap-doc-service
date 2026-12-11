@@ -139,6 +139,20 @@ A link is an absolute URL, because the architecture site is another site and out
 Before any model was imported there are no architecture links, and the deployment site is published all the
 same.
 
+## Excerpts on the architecture pages
+
+The architecture site's system and component pages show a live excerpt of the deployment site: the current
+version per environment and the latest deployments of their components, read in the reader's browser from
+[`GET /ui-api/excerpts/deployments`](api.md#the-deployment-excerpt) - see
+[Generating the documentation](generation.md#the-live-excerpts-on-a-systems-and-a-components-page). A deployment
+shows there as soon as the import stored it; no page of either site is built for it.
+
+The excerpt links into this site - a system to its overview, a component to its page with the version flow, a
+version to its details - to the pages of the site's newest publication, as the details do. Where an instance
+has more than one site of `content: deployment-log`, `jeap.doc.deploymentlog.excerpts.site` names the one the
+excerpts link into, and the service does not start without it. An instance without such a site shows no
+deployment excerpt.
+
 ## How much is listed
 
 The lists of the site are bounded, so that a long-lived landscape does not make the site grow without end. The
@@ -163,5 +177,5 @@ A build asked for because of a webhook call records how long it took from the fi
 
 - [Importing the Deployment Log Service](deployment-log-import.md)
 - [Configuration](configuration.md#the-deployment-site)
-- [The REST API](api.md#the-details-of-a-deployment)
+- [The REST API](api.md#the-details-of-a-deployment), and [its deployment excerpt](api.md#the-deployment-excerpt)
 - [Search](search.md)

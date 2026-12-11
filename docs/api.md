@@ -776,6 +776,7 @@ refused. Nothing below it answers what the open sites would not show.
 |------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `GET /ui-api/sites/{site}/live-status`                           | When each environment of the site last read its architecture repository, whether the import is behind, and when each schedule fires next. Never cached (`no-store`); `404` for a site not configured |
 | `GET /ui-api/excerpts/governance/systems?system={system}`        | The governance excerpt of a system, which its architecture pages show - see below                                                                                                                    |
+| `GET /ui-api/excerpts/deployments?component={component}`         | The deployment excerpt of components, which their system's and their own architecture pages show - see below                                                                                         |
 | `GET /ui-api/deployment-log/deployments?externalId={externalId}` | One deployment of the Deployment Log Service, which the details page of a deployment shows - see below                                                                                               |
 
 The live status is answered whether or not the site has been published, so a site that has never been generated
@@ -835,6 +836,55 @@ every view, and must not depend on another service being up.
 
 There is one resource per system and none per component: a component page reads its system's answer and shows
 its own entry, so all pages of a system share one entity tag and one cache entry.
+
+### The deployment excerpt
+
+`GET /ui-api/excerpts/deployments?component={component}&component={component}` is what a system's and a
+component's architecture page show of the components' deployments. Each `component` is a component's name in
+the architecture model, matched against the deployment log's names exactly and, failing that, ignoring case. A
+system page names all of its components in one request, at most 100. The system is never matched: the
+Deployment Log Service may file a component under a system named otherwise than in the architecture model. It
+is answered from what the [deployment-log import](deployment-log-import.md) stored, **never from the Deployment
+Log Service**.
+
+```json
+{
+  "components": [
+    {
+      "name": "orders-api",
+      "system": {"name": "orders", "link": "/docs/site/deployments/systems/orders/"},
+      "link": "/docs/site/deployments/systems/orders/components/orders-api/",
+      "current": [
+        {"environment": "PROD", "version": "1.2.0-20261010082636", "deployedAt": "2026-10-13T11:29:29+02:00",
+         "state": "SUCCESS", "details": "/docs/site/deployments/deployment/?id=orders-api-PROD-7"}
+      ],
+      "lastDeployments": [
+        {"environment": "REF", "version": "1.3.0-20261022084313", "startedAt": "2026-10-22T10:28:14+02:00",
+         "state": "STARTED", "undeployment": false,
+         "details": "/docs/site/deployments/deployment/?id=orders-api-REF-9"}
+      ]
+    }
+  ]
+}
+```
+
+- `components` holds every requested component the deployment log's systems index lists and that ran
+  somewhere, sorted by name. Unknown components are left out.
+- `system` is the system the deployment log files the component under.
+- `current` is the version on each environment the component runs on, in staging order, with the deployment
+  that put it there: its start as `deployedAt`, its state and its details page. `environment` is the deployment
+  log's name for it; a page matches it to its own environments ignoring case.
+- `lastDeployments` are the component's five latest deployments and undeployments by start time, in every
+  state, the newest first, whatever their age.
+- Times carry the offset of this service's time zone, as for the governance excerpt.
+- Links are paths including the context path, into the site with `content: deployment-log` - the one
+  `jeap.doc.deploymentlog.excerpts.site` names where there are several. They lead to the pages of the site's
+  **newest publication**, as the links of the details do, and are `null` where that publication has no such
+  page. Before the site is first published, every link is `null`, the details pages included.
+- A weak `ETag` over the body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match`, as above.
+- `204` without a body where no site shows the deployment log, nothing has been imported yet, or the
+  deployment log knows none of the components - for the same reason as the governance excerpt's `204`.
+- `400` with a problem document without a `component`, or with more than 100. A page never sends either.
 
 ### The details of a deployment
 

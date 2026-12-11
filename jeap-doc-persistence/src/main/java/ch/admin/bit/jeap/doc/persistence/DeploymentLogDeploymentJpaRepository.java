@@ -42,6 +42,20 @@ interface DeploymentLogDeploymentJpaRepository extends JpaRepository<DeploymentL
                                                            @Param("environment") String environment,
                                                            @Param("since") Instant since, Limit limit);
 
+    /**
+     * The latest deployments of each component, ranked per component. Both sides are lowered by the database,
+     * which is what the index of the component holds, and the names are bound as one array, as in clearForDay.
+     */
+    @Query(value = "select d.* from deploymentlog_deployment d where d.external_id in ("
+                   + "select ranked.external_id from (select external_id, row_number() over ("
+                   + "partition by lower(component) order by started_at desc, external_id desc) as position "
+                   + "from deploymentlog_deployment "
+                   + "where lower(component) = any(select lower(name) from unnest(:components) as name)) ranked "
+                   + "where ranked.position <= :perComponent) "
+                   + "order by d.started_at desc, d.external_id desc", nativeQuery = true)
+    List<DeploymentLogDeploymentEntity> findLatestOfComponents(@Param("components") String[] components,
+                                                               @Param("perComponent") int perComponent);
+
     /** The environment is matched ignoring case, as in findLatestOfSystem, and its index holds it lowered. */
     @Query("select d from DeploymentLogDeploymentEntity d where lower(d.environment) = lower(:environment) "
            + "and d.startedAt >= :since order by d.startedAt desc, d.externalId desc")

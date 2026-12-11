@@ -111,3 +111,45 @@
 .bottomLink {
     font-weight: 700;
 }
+
+/* The deployment excerpt. The page's own environment is tinted with the primary colour. */
+.currentEnvironment {
+    background: color-mix(in srgb, var(--ifm-color-primary) 12%, transparent);
+}
+
+.visuallyHidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.version {
+    font-family: var(--ifm-font-family-monospace);
+    font-size: 0.85rem;
+}
+
+.versionNote {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--jeap-muted);
+    white-space: nowrap;
+}
+
+.differs {
+    margin-left: 0.35rem;
+    padding: 0 0.3rem;
+    border-radius: var(--ifm-global-radius);
+    font-size: 0.7rem;
+    white-space: nowrap;
+    color: var(--ifm-color-warning-contrast-foreground, var(--ifm-font-color-base));
+    background: var(--ifm-color-warning-contrast-background,
+    color-mix(in srgb, var(--ifm-color-warning) 25%, transparent));
+}
+
+.subheading {
+    margin: 0.5rem 0 0.25rem;
+    font-size: 0.9rem;
+}

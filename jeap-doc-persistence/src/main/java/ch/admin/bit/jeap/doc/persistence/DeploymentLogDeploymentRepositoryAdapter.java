@@ -150,6 +150,18 @@ class DeploymentLogDeploymentRepositoryAdapter implements DeploymentLogDeploymen
 
     @Override
     @Transactional(readOnly = true)
+    public List<DeploymentLogDeployment> latestOfComponents(Collection<String> components, int perComponent) {
+        if (components.isEmpty() || perComponent < 1) {
+            return List.of();
+        }
+        return deployments.findLatestOfComponents(components.stream().distinct().toArray(String[]::new),
+                        perComponent).stream()
+                .map(DeploymentLogDeploymentRepositoryAdapter::domainOf)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<DeploymentLogDeployment> latestOnEnvironment(String environment, Instant since, int limit) {
         return deployments.findLatestOnEnvironment(environment, since, Limit.of(limit)).stream()
                 .map(DeploymentLogDeploymentRepositoryAdapter::domainOf)

@@ -15,7 +15,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** The stored deployments, in memory, answering like the database version does. */
@@ -114,6 +116,19 @@ final class InMemoryDeployments implements DeploymentLogDeploymentRepository {
                 .filter(deployment -> deployment.environment().equalsIgnoreCase(environment))
                 .sorted(NEWEST_FIRST)
                 .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public List<DeploymentLogDeployment> latestOfComponents(Collection<String> components, int perComponent) {
+        Set<String> keys = components.stream().map(name -> name.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        Map<String, Integer> listed = new HashMap<>();
+        return byId.values().stream()
+                .filter(deployment -> keys.contains(deployment.component().toLowerCase(Locale.ROOT)))
+                .sorted(NEWEST_FIRST)
+                .filter(deployment -> listed.merge(deployment.component().toLowerCase(Locale.ROOT), 1, Integer::sum)
+                                      <= perComponent)
                 .toList();
     }
 
