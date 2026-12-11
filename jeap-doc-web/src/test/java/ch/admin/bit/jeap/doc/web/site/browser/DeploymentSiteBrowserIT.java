@@ -171,6 +171,11 @@ class DeploymentSiteBrowserIT extends BrowserTestBase {
         PlaywrightAssertions.assertThat(details.locator("tr", new Locator.LocatorOptions().setHasText("region")))
                 .hasText("regionnorth");
         PlaywrightAssertions.assertThat(details).containsText("Two fixes");
+        // Written from the Deployment Log Service, which the footer says, rather than from the architecture model.
+        PlaywrightAssertions.assertThat(page.getByLabel("Where this page came from"))
+                .containsText("from the Deployment Log Service");
+        PlaywrightAssertions.assertThat(page.getByLabel("Where this page came from"))
+                .not().containsText("architecture model");
         // Delivered in UTC, and shown in the zone the lists of the site are written in.
         PlaywrightAssertions.assertThat(row("Started")).hasText(DisplayTime.of(STARTED_AT));
         PlaywrightAssertions.assertThat(page).hasTitle(Pattern.compile("orders-api \\(PROD\\)"));
@@ -201,6 +206,8 @@ class DeploymentSiteBrowserIT extends BrowserTestBase {
         row("Component").locator("a").click();
         page.waitForURL(url -> url.endsWith(ROOT + "/systems/orders/components/orders-api/"));
         PlaywrightAssertions.assertThat(page.locator("article h1").first()).containsText("orders-api");
+        PlaywrightAssertions.assertThat(page.getByLabel("Where this page came from"))
+                .containsText("from the Deployment Log Service");
     }
 
     /**

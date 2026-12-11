@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from './styles.module.css';
+import {sourceText} from './model.mjs';
 
 /**
  * Where a page came from, under the page.
@@ -61,12 +62,8 @@ function Repository({name}) {
 }
 
 /**
- * A page this service wrote: from the architecture model of one environment, or - where `doc_source` says
- * `doc-service` - from the service's own configuration and records.
- *
- * The two are told apart, because saying <em>from the architecture model</em> on a page the model had no part
- * in is simply false: the page describing the documentation and the systems index are both written from what
- * this service holds about itself.
+ * A page this service wrote, and what from: the architecture model of one environment, another service's data,
+ * or the service's own configuration and records - see `sourceText`.
  *
  * The date falls back to when the page was generated. A page that names no import has none to name.
  */
@@ -74,7 +71,6 @@ function GeneratedSource({frontMatter}) {
     const environment = frontMatter.doc_environment;
     const imported = frontMatter.doc_model_imported_at_display || frontMatter.doc_model_imported_at;
     const generated = frontMatter.doc_generated_at_display || frontMatter.doc_generated_at;
-    const fromTheModel = frontMatter.doc_source !== 'doc-service';
     // The one date this page can name: when the model it was written from was imported, or failing that when
     // the page itself was generated. A page that names neither shows none.
     let when = null;
@@ -85,9 +81,7 @@ function GeneratedSource({frontMatter}) {
     }
     return (
         <span className={styles.detail}>
-            {fromTheModel
-                ? ' by the jEAP Doc Service from the architecture model'
-                : ' by the jEAP Doc Service, and not from an architecture model'}
+            {sourceText(frontMatter.doc_source)}
             {environment ? <>{' of the '}<strong>{environment}</strong>{' environment'}</> : null}
             {when ? <>{', '}{when.what}{' '}{when.at}</> : null}
             {'.'}

@@ -38,6 +38,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Table cell tones: a cell that starts with `:cell-tone[meaning]{tone=positive|caution|info}` gets a background
   color in every color scheme, generated and uploaded pages alike. The meaning is read out by screen readers.
 
+### Fixed
+- The note under a generated page names what it was written from: the deployment pages say the Deployment Log
+  Service and the governance pages the Governance Service, not the architecture model.
+
 ## [6.5.0] - 2026-12-09
 
 ### Dependencies
