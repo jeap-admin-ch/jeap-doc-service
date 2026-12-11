@@ -167,6 +167,26 @@ class DeploymentLogDeploymentRepositoryAdapterIT extends PostgresTestContainerBa
                 .extracting(DeploymentLogDeployment::externalId).containsExactly("stage-2");
     }
 
+    /**
+     * The page plan matches an environment ignoring case, so a deployment stored under another case than the stage
+     * it is counted for must be in both lists of that stage, or it is counted and shown nowhere.
+     */
+    @Test
+    void latestLists_whenTheEnvironmentIsStoredInAnotherCase_thenBothListItsDeployments() {
+        Instant since = Instant.parse("2002-02-20T00:00:00Z");
+        store(subject("case-1", "shipping-c", "prod-c", since.plusSeconds(60)),
+                subject("case-2", "shipping-c", "PROD-C", since.plusSeconds(120)),
+                subject("case-3", "shipping-c", "Prod-C", since.plusSeconds(180)),
+                subject("case-4", "shipping-c", "REF-C", since.plusSeconds(240)));
+
+        assertThat(deployments.latestOfSystem("Shipping-C", "PROD-C", since, 10))
+                .extracting(DeploymentLogDeployment::externalId).containsExactly("case-3", "case-2", "case-1");
+        assertThat(deployments.latestOnEnvironment("PROD-C", since, 10))
+                .extracting(DeploymentLogDeployment::externalId).containsExactly("case-3", "case-2", "case-1");
+        assertThat(deployments.latestOnEnvironment("prod-c", since, 2))
+                .extracting(DeploymentLogDeployment::externalId).containsExactly("case-3", "case-2");
+    }
+
     @Test
     void activitySince_thenTheDeploymentsAreCountedPerComponentAndEnvironment() {
         Instant since = Instant.parse("2002-03-10T00:00:00Z");

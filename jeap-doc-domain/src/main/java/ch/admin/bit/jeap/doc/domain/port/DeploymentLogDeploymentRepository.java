@@ -65,13 +65,14 @@ public interface DeploymentLogDeploymentRepository {
     /**
      * The latest deployments of one system on one environment, the newest first.
      *
-     * @param system the system's name, matched ignoring case
-     * @param since  the earliest start listed
-     * @param limit  how many at most
+     * @param system      the system's name, matched ignoring case
+     * @param environment matched ignoring case, as the page plan matches it
+     * @param since       the earliest start listed
+     * @param limit       how many at most
      */
     List<DeploymentLogDeployment> latestOfSystem(String system, String environment, Instant since, int limit);
 
-    /** The latest deployments of every system on one environment, the newest first. */
+    /** The latest deployments of every system on one environment, matched ignoring case, the newest first. */
     List<DeploymentLogDeployment> latestOnEnvironment(String environment, Instant since, int limit);
 
     /**

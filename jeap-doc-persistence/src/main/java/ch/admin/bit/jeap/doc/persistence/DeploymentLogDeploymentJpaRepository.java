@@ -30,14 +30,20 @@ interface DeploymentLogDeploymentJpaRepository extends JpaRepository<DeploymentL
            + "where d.startedAt >= :since group by d.systemName, d.component, d.environment")
     List<Object[]> countBySubjectSince(@Param("since") Instant since);
 
+    /**
+     * The system and the environment are matched ignoring case, as the page plan matches them: a deployment it
+     * counts for an environment must be listed there too. Both are lowered on both sides, which is what the index
+     * of the system holds.
+     */
     @Query("select d from DeploymentLogDeploymentEntity d where lower(d.systemName) = lower(:system) "
-           + "and d.environment = :environment and d.startedAt >= :since "
+           + "and lower(d.environment) = lower(:environment) and d.startedAt >= :since "
            + "order by d.startedAt desc, d.externalId desc")
     List<DeploymentLogDeploymentEntity> findLatestOfSystem(@Param("system") String system,
                                                            @Param("environment") String environment,
                                                            @Param("since") Instant since, Limit limit);
 
-    @Query("select d from DeploymentLogDeploymentEntity d where d.environment = :environment "
+    /** The environment is matched ignoring case, as in findLatestOfSystem, and its index holds it lowered. */
+    @Query("select d from DeploymentLogDeploymentEntity d where lower(d.environment) = lower(:environment) "
            + "and d.startedAt >= :since order by d.startedAt desc, d.externalId desc")
     List<DeploymentLogDeploymentEntity> findLatestOnEnvironment(@Param("environment") String environment,
                                                                 @Param("since") Instant since, Limit limit);

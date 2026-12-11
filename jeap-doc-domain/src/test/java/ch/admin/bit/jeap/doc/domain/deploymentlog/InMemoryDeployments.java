@@ -111,7 +111,7 @@ final class InMemoryDeployments implements DeploymentLogDeploymentRepository {
         String key = system.toLowerCase(Locale.ROOT);
         return startedSince(since)
                 .filter(deployment -> deployment.system().toLowerCase(Locale.ROOT).equals(key))
-                .filter(deployment -> deployment.environment().equals(environment))
+                .filter(deployment -> deployment.environment().equalsIgnoreCase(environment))
                 .sorted(NEWEST_FIRST)
                 .limit(limit)
                 .toList();
@@ -120,7 +120,7 @@ final class InMemoryDeployments implements DeploymentLogDeploymentRepository {
     @Override
     public List<DeploymentLogDeployment> latestOnEnvironment(String environment, Instant since, int limit) {
         return startedSince(since)
-                .filter(deployment -> deployment.environment().equals(environment))
+                .filter(deployment -> deployment.environment().equalsIgnoreCase(environment))
                 .sorted(NEWEST_FIRST)
                 .limit(limit)
                 .toList();

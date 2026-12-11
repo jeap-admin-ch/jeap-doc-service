@@ -232,13 +232,13 @@ final class FakeDeploymentLog implements DeploymentLogResourceRepository, Deploy
         return startedSince(since)
                 .filter(deployment -> deployment.system().toLowerCase(Locale.ROOT)
                         .equals(system.toLowerCase(Locale.ROOT)))
-                .filter(deployment -> deployment.environment().equals(environment))
+                .filter(deployment -> deployment.environment().equalsIgnoreCase(environment))
                 .sorted(NEWEST_FIRST).limit(limit).toList();
     }
 
     @Override
     public List<DeploymentLogDeployment> latestOnEnvironment(String environment, Instant since, int limit) {
-        return startedSince(since).filter(deployment -> deployment.environment().equals(environment))
+        return startedSince(since).filter(deployment -> deployment.environment().equalsIgnoreCase(environment))
                 .sorted(NEWEST_FIRST).limit(limit).toList();
     }
 

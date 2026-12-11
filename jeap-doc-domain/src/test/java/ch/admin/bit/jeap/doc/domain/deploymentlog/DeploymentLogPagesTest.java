@@ -206,6 +206,22 @@ class DeploymentLogPagesTest {
         assertThat(stages.get("PROD").shown()).isEmpty();
     }
 
+    /** A deployment stored under another case than its stage is counted there, and so listed there too. */
+    @Test
+    void historyAndStages_whenTheEnvironmentIsStoredInAnotherCase_thenItIsListedOnItsStage() {
+        stored.deployments(entry("s1", "Shipping", "shipping-api", "ref", daysAgo(1)),
+                entry("s2", "Shipping", "shipping-api", "REF", daysAgo(2)));
+        DeploymentLogPages pages = pages();
+        DeploymentLogSitePlan plan = pages.plan(NOW);
+
+        Listing<DeploymentLogEntry> history = pages.history(plan, plan.system("Shipping").orElseThrow(), REF);
+        Map<String, Listing<DeploymentLogEntry>> stages = pages.stages(plan);
+
+        assertThat(history.shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1", "s2");
+        assertThat(history.total()).isEqualTo(2);
+        assertThat(stages.get("REF").shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1", "s2");
+    }
+
     /** The overview per stage is never longer than the time window, whatever its own period says. */
     @Test
     void stageSince_whenItsOwnPeriodIsLongerThanTheTimeWindow_thenTheWindowLimitsIt() {
