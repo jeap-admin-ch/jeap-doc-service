@@ -38,7 +38,7 @@ class DeploymentLogDetailsTest {
                     """.getBytes(StandardCharsets.UTF_8));
 
     private final DeploymentLogDeploymentRepository deployments = mock(DeploymentLogDeploymentRepository.class);
-    private final DeploymentLogPages pages = mock(DeploymentLogPages.class);
+    private final InMemoryLinkLookups lookups = new InMemoryLinkLookups();
     private final DeploymentLogResourceContent content = mock(DeploymentLogResourceContent.class);
 
     /** What the adapter reads of the payload, which is the only part answered. */
@@ -46,6 +46,12 @@ class DeploymentLogDetailsTest {
             "orders-api-PROD-41", "DEPLOYMENT", "SUCCESS", null, Instant.parse("2026-10-20T14:12:00Z"),
             Instant.parse("2026-10-20T14:15:00Z"), "deploy-bot", "orders", "orders-api", "PROD", "NEW",
             List.of("CODE"), null, null, null, null, null, Map.of(), null);
+
+    private static final DeploymentLogDetails.Deployment WITH_CHANGELOG = new DeploymentLogDetails.Deployment(
+            "orders-api-PROD-41", "DEPLOYMENT", "SUCCESS", null, Instant.parse("2026-10-20T14:12:00Z"), null, null,
+            "Orders", "Orders-API", "PROD", null, List.of(), null, null, null, null, null, Map.of(),
+            new DeploymentLogDetails.Changelog(null, null, List.of(new DeploymentLogJiraIssueLink("ORD-7", null),
+                    new DeploymentLogJiraIssueLink("ORD-8", null))));
 
     @Test
     void of_whenASiteShowsTheDeploymentLog_thenWhatTheAdapterReadIsAnswered() {
@@ -105,18 +111,42 @@ class DeploymentLogDetailsTest {
     }
 
     /**
-     * The links are computed when asked, by the rules the site is written by - not read from a published build -
-     * and from the stored deployment, while only its published fields are answered.
+     * The links lead to the pages of the newest publication of the site, and are found by the published fields:
+     * the system, the component and the issues of the changelog.
      */
     @Test
     void shown_thenThePublishedDetailsAndThePagesOfTheSiteItLinksTo() {
         when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
-        when(content.details(DEPLOYMENT.content())).thenReturn(Optional.of(PUBLISHED));
-        DeploymentLogLinks links = new DeploymentLogLinks("/systems/orders/", null, Map.of());
-        when(pages.linksOf(DEPLOYMENT)).thenReturn(links);
+        when(content.details(DEPLOYMENT.content())).thenReturn(Optional.of(WITH_CHANGELOG));
+        lookups.store("deployments", new DeploymentLogLinkLookup(Instant.parse("2026-10-20T15:00:00Z"),
+                Map.of("orders", "systems/orders/"),
+                Map.of("orders", Map.of("orders-api", "systems/orders/components/orders-api/")),
+                Map.of("ord-7", "changes/ord/ord-7/")));
 
         assertThat(detailsWith(Map.of("deployments", site(DeploymentsContent.ID))).shown("orders-api-PROD-41"))
-                .contains(new DeploymentLogDetails.Shown(PUBLISHED, links));
+                .contains(new DeploymentLogDetails.Shown(WITH_CHANGELOG, new DeploymentLogLinks("systems/orders/",
+                        "systems/orders/components/orders-api/", Map.of("ORD-7", "changes/ord/ord-7/"))));
+    }
+
+    /** Before the site is first published, a stored deployment is answered all the same, without links. */
+    @Test
+    void shown_whenTheSiteWasNotPublishedYet_thenTheDeploymentWithoutLinks() {
+        when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
+        when(content.details(DEPLOYMENT.content())).thenReturn(Optional.of(PUBLISHED));
+
+        assertThat(detailsWith(Map.of("deployments", site(DeploymentsContent.ID))).shown("orders-api-PROD-41"))
+                .contains(new DeploymentLogDetails.Shown(PUBLISHED, DeploymentLogLinks.NONE));
+    }
+
+    /** The links are optional: a failure to read them is logged, and the deployment is still answered. */
+    @Test
+    void shown_whenTheLinksCannotBeRead_thenTheDeploymentWithoutLinks() {
+        when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
+        when(content.details(DEPLOYMENT.content())).thenReturn(Optional.of(PUBLISHED));
+        lookups.failWith(new IllegalStateException("database timeout"));
+
+        assertThat(detailsWith(Map.of("deployments", site(DeploymentsContent.ID))).shown("orders-api-PROD-41"))
+                .contains(new DeploymentLogDetails.Shown(PUBLISHED, DeploymentLogLinks.NONE));
     }
 
     @Test
@@ -124,7 +154,7 @@ class DeploymentLogDetailsTest {
         assertThat(detailsWith(Map.of("static", site(StaticSiteContent.SOURCE_ID))).shown("orders-api-PROD-41"))
                 .isEmpty();
         verify(deployments, never()).find(any());
-        verify(pages, never()).linksOf(any());
+        assertThat(lookups.reads()).isZero();
     }
 
     private DeploymentLogDetails detailsWith(Map<String, SiteProperties.Site> sites) {
@@ -134,7 +164,8 @@ class DeploymentLogDetailsTest {
         ContentSources sources = new ContentSources(List.of(
                 new SystemDocumentationContent(new NoArchitectureModel(), new NoCustomDocumentation()),
                 new StaticSiteContent(), new DeploymentsContent()), configured);
-        return new DeploymentLogDetails(deployments, pages, content, configured, sources);
+        return new DeploymentLogDetails(deployments, new DeploymentLogLinkLookups(lookups), content, configured,
+                sources);
     }
 
     private static SiteProperties.Site site(String content) {

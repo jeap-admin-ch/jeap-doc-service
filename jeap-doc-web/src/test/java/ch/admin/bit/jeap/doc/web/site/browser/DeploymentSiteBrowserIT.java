@@ -124,6 +124,7 @@ class DeploymentSiteBrowserIT extends BrowserTestBase {
     @AfterAll
     static void forgetTheDeploymentLog(@Autowired JdbcTemplate jdbc) {
         jdbc.update("delete from deploymentlog_deployment where external_id = ?", EXTERNAL_ID);
+        jdbc.update("delete from deploymentlog_link_lookup where site_id = ?", SITE);
         jdbc.update("delete from deploymentlog_day d where d.day = ? and not exists "
                     + "(select 1 from deploymentlog_deployment x where x.day = d.day)", Date.valueOf(DAY));
         jdbc.update("delete from deploymentlog_resource where kind in (?, ?, ?, ?, ?, ?)",

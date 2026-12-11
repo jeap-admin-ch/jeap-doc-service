@@ -13,6 +13,9 @@ import java.util.Map;
  */
 public record DeploymentLogLinks(String system, String component, Map<String, String> jiraIssuePages) {
 
+    /** No link: for details answered while the site's pages are not known. */
+    public static final DeploymentLogLinks NONE = new DeploymentLogLinks(null, null, Map.of());
+
     public DeploymentLogLinks {
         jiraIssuePages = Map.copyOf(jiraIssuePages);
     }

@@ -1,5 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.port;
 
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
+
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -15,11 +17,20 @@ import java.util.Map;
  *                          here rather than reported when the model is read, because a build can still fail
  *                          after that, and a gauge described as the last successful build must not move for
  *                          a build that was not one
+ * @param deploymentLinks   the pages of a deployment site, for the details read API to link to once the site is
+ *                          published - and only then, so that no link leads to a page of a build that failed.
+ *                          Null for a site of another content source
  */
 public record BuiltSite(Path directory, int pageCount, long sizeInBytes, long docusaurusMillis,
-                        Map<String, Integer> documentedSystems) {
+                        Map<String, Integer> documentedSystems, DeploymentLogLinkLookup deploymentLinks) {
 
     public BuiltSite {
         documentedSystems = documentedSystems == null ? Map.of() : Map.copyOf(documentedSystems);
+    }
+
+    /** A site that is not a deployment site. */
+    public BuiltSite(Path directory, int pageCount, long sizeInBytes, long docusaurusMillis,
+                     Map<String, Integer> documentedSystems) {
+        this(directory, pageCount, sizeInBytes, docusaurusMillis, documentedSystems, null);
     }
 }

@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookups;
 import ch.admin.bit.jeap.doc.domain.port.BuildMetrics;
 import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
@@ -89,6 +90,8 @@ public class DocumentationBuildRunner {
     private final ArchitectureModelReadiness readiness;
     /** What makes the documentation searchable, run once at the end of a pass that published something. */
     private final SearchIndexing searchIndexing;
+    /** Where the details read API of a deployment site links to, stored once the site is published. */
+    private final DeploymentLogLinkLookups deploymentLinks;
     private final Clock clock;
 
     /**
@@ -804,6 +807,7 @@ public class DocumentationBuildRunner {
         // aborted, and delete the very objects the row points at.
         Published result = publish(site, part, build, request, startedAt);
         if (result != null) {
+            storeTheDeploymentLinks(site, part, build, result.generated());
             afterPublishing(site, part, build, request, result, startedAt);
         }
     }
@@ -941,6 +945,25 @@ public class DocumentationBuildRunner {
         } catch (RuntimeException e) {
             log.warn("{} ({}) is published, but what follows a publication did not all run. It is served; the "
                      + "next build tidies up after this one.", part.key(), build.id(), e);
+        }
+    }
+
+    /**
+     * Stores the pages a published deployment site has, for its details read API to link to.
+     * <p>
+     * After the publication and never before it, so that no link leads to a page of a build that failed. And on
+     * its own, because the links are optional: a lookup that cannot be stored leaves the details linking to the
+     * pages of the previous publication, until a build whose content changed stores the next one.
+     */
+    private void storeTheDeploymentLinks(Site site, SitePart part, DocumentationBuild build, BuiltSite generated) {
+        if (generated.deploymentLinks() == null) {
+            return;
+        }
+        try {
+            deploymentLinks.published(site.id(), generated.deploymentLinks());
+        } catch (RuntimeException e) {
+            log.warn("{} ({}) is published, but the pages its deployment details link to could not be stored; "
+                     + "they link to those of the previous publication.", part.key(), build.id(), e);
         }
     }
 

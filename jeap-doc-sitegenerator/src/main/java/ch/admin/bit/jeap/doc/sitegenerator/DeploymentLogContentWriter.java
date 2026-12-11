@@ -15,6 +15,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDrift;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Environment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssueLink;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPages;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPaths;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSitePlan;
@@ -142,8 +143,9 @@ public class DeploymentLogContentWriter implements ContentWriter {
         writeDetailsPage(tree, writing);
         // Nothing here counts as an environment's model, and the build's own time is volatile already. The
         // details page writes its times in the browser, in the zone the lists are written in.
+        // The pages just planned are those the details read API links to - once this build is published.
         return new WrittenContent(Map.of(), new LinkedHashSet<>(),
-                Map.of(DISPLAY_TIME_ZONE, DisplayTime.zone().getId()));
+                Map.of(DISPLAY_TIME_ZONE, DisplayTime.zone().getId()), DeploymentLogLinkLookup.of(plan));
     }
 
     /** What every page of one build is written from. */

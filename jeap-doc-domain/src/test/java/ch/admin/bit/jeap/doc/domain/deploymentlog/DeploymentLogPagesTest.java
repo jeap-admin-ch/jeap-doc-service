@@ -13,11 +13,9 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogViews.SystemOverv
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogViews.VersionView;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -326,43 +324,20 @@ class DeploymentLogPagesTest {
         assertThat(view.deployments().total()).isEqualTo(2);
     }
 
+    /** The details link to the pages the plan gives a page: the system, the component and the issues with a view. */
     @Test
-    void linksOf_thenThePagesOfTheSystemTheComponentAndTheIssuesThatHaveOne() {
+    void linkLookup_thenThePagesOfTheSystemTheComponentAndTheIssuesThatHaveOne() {
         stored.deployments(entry("s1", "Shipping", "shipping-api", "REF", daysAgo(1), "ORD-9", "NOPE-1"))
                 .jiraProjects("ORD")
                 .jiraIssues(issues("ORD", issue("ORD-9", "REF", daysAgo(1))));
 
-        DeploymentLogLinks links = pages().linksOf(stored.deployments.find("s1").orElseThrow());
+        DeploymentLogLinkLookup lookup = DeploymentLogLinkLookup.of(pages().plan(NOW));
 
-        assertThat(links.system()).isEqualTo("/systems/shipping/");
-        assertThat(links.component()).isEqualTo("/systems/shipping/components/shipping-api/");
-        assertThat(links.jiraIssuePages()).isEqualTo(Map.of("ORD-9", "/changes/ord/ord-9/"));
-    }
-
-    @Test
-    void linksOf_whenTheSiteDoesNotDocumentTheSystem_thenNoLinks() {
-        DeploymentLogDeployment unknown = new DeploymentLogDeployment("c1", LocalDate.of(2026, 12, 9), "e",
-                "catalog", "catalog-api", "REF", daysAgo(1), "nothing".getBytes(StandardCharsets.UTF_8));
-
-        DeploymentLogLinks links = pages().linksOf(unknown);
-
-        assertThat(links.system()).isNull();
-        assertThat(links.component()).isNull();
-        assertThat(links.jiraIssuePages()).isEmpty();
-    }
-
-    /** The details read API links on every view, so it reuses a plan for a minute rather than reading it again. */
-    @Test
-    void recentPlan_thenItIsReusedForAMinute() {
-        MovableClock clock = new MovableClock(NOW);
-        DeploymentLogPages pages = new DeploymentLogPages(stored, stored.deployments, stored, properties, clock);
-        DeploymentLogSitePlan first = pages.recentPlan();
-
-        clock.now = NOW.plus(DeploymentLogPages.PLAN_REUSE);
-        assertThat(pages.recentPlan()).isSameAs(first);
-
-        clock.now = NOW.plus(DeploymentLogPages.PLAN_REUSE).plusSeconds(1);
-        assertThat(pages.recentPlan()).isNotSameAs(first);
+        assertThat(lookup.generatedAt()).isEqualTo(NOW);
+        assertThat(lookup.linksOf("Shipping", "shipping-api", List.of("ORD-9", "NOPE-1")))
+                .isEqualTo(new DeploymentLogLinks("/systems/shipping/", "/systems/shipping/components/shipping-api/",
+                        Map.of("ORD-9", "/changes/ord/ord-9/")));
+        assertThat(lookup.linksOf("catalog", "catalog-api", List.of())).isEqualTo(DeploymentLogLinks.NONE);
     }
 
     @Test
@@ -431,29 +406,5 @@ class DeploymentLogPagesTest {
 
     private static org.assertj.core.groups.Tuple tuple(Object... values) {
         return org.assertj.core.groups.Tuple.tuple(values);
-    }
-
-    private static final class MovableClock extends Clock {
-
-        private Instant now;
-
-        private MovableClock(Instant now) {
-            this.now = now;
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZURICH;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
     }
 }

@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.doc.domain.Site;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -30,21 +31,22 @@ import java.util.TreeMap;
  * Service showed in Confluence. A field the Deployment Log Service adds is stored with the payload, but not
  * published until it is named here.
  */
+@Slf4j
 @Service
 public class DeploymentLogDetails {
 
     private final DeploymentLogDeploymentRepository deployments;
-    private final DeploymentLogPages pages;
+    private final DeploymentLogLinkLookups links;
     private final DeploymentLogResourceContent content;
 
     /** The sites the deployments are shown on. Sites are fixed while the service runs. */
     private final List<String> publishingSites;
 
-    public DeploymentLogDetails(DeploymentLogDeploymentRepository deployments, DeploymentLogPages pages,
+    public DeploymentLogDetails(DeploymentLogDeploymentRepository deployments, DeploymentLogLinkLookups links,
                                 DeploymentLogResourceContent content, DocumentationSites sites,
                                 ContentSources contentSources) {
         this.deployments = deployments;
-        this.pages = pages;
+        this.links = links;
         this.content = content;
         this.publishingSites = sites.all().stream()
                 .filter(site -> contentSources.of(site).publishedByTheDeploymentLogImport())
@@ -61,9 +63,11 @@ public class DeploymentLogDetails {
     }
 
     /**
-     * The deployment and where its details link into the site. The links are computed when asked, by the same
-     * rules the site is written by, so a link may lead to a page the next build writes. They are read from the
-     * stored deployment, and lead only to pages the site shows.
+     * The deployment and where its details link into the site: to the pages the newest publication of the site
+     * wrote, see {@link DeploymentLogLinkLookups}.
+     * <p>
+     * <b>The links are optional; the deployment is not.</b> A deployment that is stored is answered, without links
+     * before the site is first published or where they cannot be read.
      *
      * @param externalId the identifier the Deployment Log Service gave the deployment, matched exactly
      * @return empty where no site publishes the deployment log, or no deployment of this identifier is stored
@@ -72,9 +76,24 @@ public class DeploymentLogDetails {
         if (externalId == null || externalId.isBlank() || publishingSites.isEmpty()) {
             return Optional.empty();
         }
-        return deployments.find(externalId).map(stored -> new Shown(
-                content.details(stored.content()).orElseGet(() -> Deployment.keyedOnly(stored)),
-                pages.linksOf(stored)));
+        return deployments.find(externalId).map(stored -> {
+            Deployment deployment = content.details(stored.content()).orElseGet(() -> Deployment.keyedOnly(stored));
+            return new Shown(deployment, linksOf(deployment));
+        });
+    }
+
+    private DeploymentLogLinks linksOf(Deployment deployment) {
+        List<String> jiraKeys = deployment.changelog() == null ? List.of()
+                : deployment.changelog().jiraIssues().stream().map(DeploymentLogJiraIssueLink::key).toList();
+        try {
+            return links.current()
+                    .map(lookup -> lookup.linksOf(deployment.system(), deployment.component(), jiraKeys))
+                    .orElse(DeploymentLogLinks.NONE);
+        } catch (RuntimeException e) {
+            log.warn("The links of the deployment {} could not be read; it is answered without them: {}",
+                    DeploymentLogNotification.forLog(deployment.externalId()), e.getMessage());
+            return DeploymentLogLinks.NONE;
+        }
     }
 
     /**

@@ -1,5 +1,7 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookups;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.InMemoryLinkLookups;
 import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.port.ExclusiveWork;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
@@ -369,6 +371,7 @@ class DocumentationBuildRunnerConcurrencyTest {
                 new SiteProperties()), new SystemSitePartition(new NoArchitectureModel(), new NoCustomDocumentation()), siteBuilder,
                 aPublicationStorage(), properties, metrics, exclusiveWork,
                 new ArchitectureModelReadiness(new NoArchitectureModel()), new RecordingSearchIndexing(),
+                new DeploymentLogLinkLookups(new InMemoryLinkLookups()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

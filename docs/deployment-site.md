@@ -100,7 +100,9 @@ its message, start, end and duration, who started it, the deployment unit, the i
 Below them are the deployment's links, its build jobs, its properties and its changelog: the version it is
 compared to, the comment and the Jira issues, each linking into Jira and, where it has one, to its view on this
 site. A deployment without a changelog says why there may be none; an undeployment has none to show. The system
-and the component link to their pages on this site. Nothing else of what the Deployment Log Service delivered is
+and the component link to their pages on this site. These links lead to the pages of the site's newest
+publication, which the build stores once the site is published; before the first publication the page shows
+the details without them. Nothing else of what the Deployment Log Service delivered is
 shown: the read API publishes no more - see [Security](security.md). Times are written in the zone the lists are
 written in - the time zone of the doc service - so a deployment shows the same time in a list and on its details
 page.

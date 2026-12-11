@@ -57,13 +57,14 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
     static final String BUILD_COMMAND = "build";
 
     /**
-     * What each environment of a prepared part contributed, until that build is over.
+     * What writing a prepared part produced - what each environment contributed, and the pages of a deployment
+     * site - until that build is over.
      * <p>
      * It is read once, by the build that prepared it, and removed with the workspace. Held here rather than on
      * {@link PreparedPart} because it is the site generator's own bookkeeping - the domain hands the prepared
-     * part back to be generated and has no use for the counts on the way.
+     * part back to be generated and has no use for it on the way.
      */
-    private final Map<Long, Map<String, EnvironmentModel>> preparedModels = new ConcurrentHashMap<>();
+    private final Map<Long, WrittenContent> preparedContent = new ConcurrentHashMap<>();
 
     private final BuildProperties properties;
     private final BuildWorkspaces workspaces;
@@ -83,7 +84,7 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
             WrittenContent written = write(buildId, site, part, workspace, generatedAt);
             String digest = ContentDigest.of(workspace.resolve(SiteTemplate.CONTENT_DIRECTORY),
                     written.volatileTimestamps(), DocServiceVersion.get());
-            preparedModels.put(buildId, written.models());
+            preparedContent.put(buildId, written);
             return new PreparedPart(buildId, part, workspace, digest);
         } catch (IOException e) {
             throw new SiteBuildException("The build workspace could not be prepared: " + e.getMessage(), e);
@@ -108,8 +109,10 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
             if (!Files.isDirectory(output)) {
                 throw new SiteBuildException("The site generator finished without producing " + OUTPUT_DIRECTORY);
             }
+            WrittenContent written = preparedContent.get(prepared.buildId());
             return new BuiltSite(output, countPages(output), sizeOf(output), docusaurusMillis,
-                    systemsPerEnvironment(preparedModels.getOrDefault(prepared.buildId(), Map.of())));
+                    systemsPerEnvironment(written == null ? Map.of() : written.models()),
+                    written == null ? null : written.deploymentLinks());
         } catch (IOException e) {
             throw new SiteBuildException("The site template could not be installed: " + e.getMessage(), e);
         }
@@ -123,7 +126,7 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
 
     @Override
     public void discard(long buildId) {
-        preparedModels.remove(buildId);
+        preparedContent.remove(buildId);
         workspaces.discard(buildId);
     }
 

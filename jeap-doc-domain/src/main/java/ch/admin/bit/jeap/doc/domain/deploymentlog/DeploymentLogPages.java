@@ -23,7 +23,6 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.Period;
 import java.util.ArrayList;
@@ -52,9 +51,6 @@ import java.util.regex.Pattern;
 @Service
 public class DeploymentLogPages {
 
-    /** How long the details read API links by the same plan before it is computed again. */
-    static final Duration PLAN_REUSE = Duration.ofMinutes(1);
-
     /** A Jira issue key: the project, a hyphen and the number. */
     private static final Pattern ISSUE_KEY = Pattern.compile("([A-Z][A-Z0-9_]*)-(\\d+)");
 
@@ -67,8 +63,6 @@ public class DeploymentLogPages {
     private final DeploymentLogResourceContent content;
     private final DeploymentLogPresentationProperties properties;
     private final Clock clock;
-
-    private DeploymentLogSitePlan reusablePlan;
 
     public DeploymentLogPages(DeploymentLogResourceRepository resources, DeploymentLogDeploymentRepository deployments,
                               DeploymentLogResourceContent content, DeploymentLogPresentationProperties properties,
@@ -119,19 +113,6 @@ public class DeploymentLogPages {
 
         return new DeploymentLogSitePlan(now, since, environments, environmentSlugs, systems, projects,
                 issuePages(projects, since));
-    }
-
-    /**
-     * A plan computed at most {@link #PLAN_REUSE} ago, for the details read API, which links on every view. Its
-     * links may lead to a page the next build writes, or miss one a recent import added.
-     */
-    public synchronized DeploymentLogSitePlan recentPlan() {
-        Instant now = clock.instant();
-        if (reusablePlan == null || reusablePlan.generatedAt().plus(PLAN_REUSE).isBefore(now)
-            || reusablePlan.generatedAt().isAfter(now)) {
-            reusablePlan = plan(now);
-        }
-        return reusablePlan;
     }
 
     /** The current state of one system, within the row maximum. */
@@ -280,16 +261,6 @@ public class DeploymentLogPages {
             }
         }
         return new ProjectPages(view, views);
-    }
-
-    /** The links of one deployment's details into the site, by the plan the details read API links by. */
-    public DeploymentLogLinks linksOf(DeploymentLogDeployment deployment) {
-        DeploymentLogSitePlan plan = recentPlan();
-        Map<String, String> issues = new LinkedHashMap<>();
-        content.entry(deployment.content()).map(DeploymentLogEntry::jiraKeys).orElse(List.of())
-                .forEach(key -> plan.issuePath(key).ifPresent(path -> issues.putIfAbsent(key, path)));
-        return new DeploymentLogLinks(plan.systemPath(deployment.system()).orElse(null),
-                plan.componentPath(deployment.system(), deployment.component()).orElse(null), issues);
     }
 
     private PlannedSystem planned(DeploymentLogSystems.SystemEntry system, String slug,

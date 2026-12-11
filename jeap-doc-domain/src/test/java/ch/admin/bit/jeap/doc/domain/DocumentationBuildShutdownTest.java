@@ -1,5 +1,7 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookups;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.InMemoryLinkLookups;
 import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
@@ -78,7 +80,8 @@ class DocumentationBuildShutdownTest {
         metrics = new RecordingBuildMetrics();
         runner = new DocumentationBuildRunner(requests, builds, sites,
                 new SystemSitePartition(new NoArchitectureModel(), new NoCustomDocumentation()), siteBuilder, publication,
-                properties, metrics, alwaysGranting(), alwaysReady(), new RecordingSearchIndexing(), clock);
+                properties, metrics, alwaysGranting(), alwaysReady(), new RecordingSearchIndexing(),
+                new DeploymentLogLinkLookups(new InMemoryLinkLookups()), clock);
         shutdown = new DocumentationBuildShutdown(runner, siteBuilder, properties);
         shutdown.start();
         scheduler = Executors.newSingleThreadExecutor();

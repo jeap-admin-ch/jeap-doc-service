@@ -10,6 +10,7 @@ import ch.admin.bit.jeap.doc.domain.SitePart;
 import ch.admin.bit.jeap.doc.domain.SiteProperties;
 import ch.admin.bit.jeap.doc.domain.SystemSitePartition;
 import ch.admin.bit.jeap.doc.domain.content.DeploymentLogContent;
+import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogArchitecture;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogCurrentState;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDrift;
@@ -17,6 +18,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Environment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinks;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPages;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogVersionFlows;
@@ -35,6 +37,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -59,6 +62,7 @@ class DeploymentLogSiteBuilderIT {
 
     private final FakeDeploymentLog stored = new FakeDeploymentLog();
 
+    private BuiltSite built;
     private Path directory;
 
     @BeforeAll
@@ -96,13 +100,23 @@ class DeploymentLogSiteBuilderIT {
                 new AboutThisDocumentation(), new PublicationProperties());
         var builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties), new SiteTemplate(),
                 new NodeProcess(properties), writing);
-        directory = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT)).directory();
+        built = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT));
+        directory = built.directory();
     }
 
     /**
      * The pages link to each other and to the details page, and the site template fails the whole build on a
      * link that leads nowhere - so a build that succeeds proves the paths linked to are the paths written.
      */
+    /** What the details read API links to once this build is published: the pages it built. */
+    @Test
+    void generate_thenTheBuiltSiteCarriesThePagesTheDetailsLinkTo() {
+        assertThat(built.deploymentLinks().generatedAt()).isEqualTo(GENERATED_AT);
+        assertThat(built.deploymentLinks().linksOf("Shipping", "shipping-api", List.of("SHIP-7")))
+                .isEqualTo(new DeploymentLogLinks("/systems/shipping/", "/systems/shipping/components/shipping-api/",
+                        Map.of("SHIP-7", "/changes/ship/ship-7/")));
+    }
+
     @Test
     void generate_thenEveryPageOfTheDeploymentSiteIsBuiltAndTheLinksBetweenThemResolve() throws Exception {
         assertThat(directory.resolve("index.html")).isRegularFile();

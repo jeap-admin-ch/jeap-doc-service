@@ -29,7 +29,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   overview and the component page link into the architecture documentation where a component is found in the
   architecture model. The lists are bounded by `jeap.doc.deploymentlog.presentation.*`, checked at startup.
 - The details of a deployment carry `links` to the system, component and Jira issue pages of the deployment
-  site, as paths relative to the site's root. The entity tag covers them.
+  site, as paths relative to the site's root. They lead to the pages of the newest publication, which the build
+  stores once the site is published (table `deploymentlog_link_lookup`). The entity tag covers them.
 - The timer `jeap.doc.deploymentlog.webhook.publication` measures the time from a webhook call to the publication
   of the deployment site.
 - The deployment site colors a cell of the current state by how it compares with the next stage, with a legend

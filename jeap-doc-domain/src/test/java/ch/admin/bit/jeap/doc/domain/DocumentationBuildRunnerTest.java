@@ -1,5 +1,8 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookups;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.InMemoryLinkLookups;
 import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
@@ -76,6 +79,8 @@ class DocumentationBuildRunnerTest {
     private RecordingBuildMetrics metrics;
     private ArchitectureModelReadiness readiness;
     private RecordingSearchIndexing searchIndexing;
+    private InMemoryLinkLookups linkLookups;
+    private DeploymentLogLinkLookups deploymentLinks;
     /** What the container did while a build ran - set by the tests that are about the line it produces. */
     private DocumentationBuildRunner runner;
 
@@ -87,9 +92,12 @@ class DocumentationBuildRunnerTest {
         readiness = new ArchitectureModelReadiness(NoArchitectureRepository.INSTANCE);
         metrics = new RecordingBuildMetrics();
         searchIndexing = new RecordingSearchIndexing();
+        linkLookups = new InMemoryLinkLookups();
+        deploymentLinks = new DeploymentLogLinkLookups(linkLookups);
         runner = new DocumentationBuildRunner(requests, builds, sites,
                 new SystemSitePartition(NoArchitectureRepository.INSTANCE, new NoCustomDocumentation()), siteBuilder, publication,
-                properties, metrics, locks, readiness, searchIndexing, Clock.fixed(NOW, ZoneOffset.UTC));
+                properties, metrics, locks, readiness, searchIndexing, deploymentLinks,
+                Clock.fixed(NOW, ZoneOffset.UTC));
 
         when(builds.start(any(), any(), anyString(), any(), any())).thenReturn(build(7L, BuildState.RUNNING));
         when(siteBuilder.prepare(anyLong(), any(), any(), any())).thenAnswer(invocation -> new PreparedPart(
@@ -176,6 +184,48 @@ class DocumentationBuildRunnerTest {
         assertThat(searchIndexing.indexed()).containsExactly(SITE);
     }
 
+    /** The pages a deployment site was written with are what its details link to, once it is published. */
+    @Test
+    void runOnce_whenADeploymentSiteIsPublished_thenItsPagesAreStoredForTheDetails() {
+        pending(SITE);
+        DeploymentLogLinkLookup lookup = aLookup();
+        when(siteBuilder.generate(any())).thenReturn(new BuiltSite(Path.of("build"), 12, 4096, 900, Map.of(), lookup));
+
+        runner.runOnce();
+
+        assertThat(linkLookups.of(SITE)).containsSame(lookup);
+    }
+
+    /** No link leads to a page of a build that was not published. */
+    @Test
+    void runOnce_whenTheDeploymentSiteIsNotPublished_thenItsPagesAreNotStored() {
+        pending(SITE);
+        when(siteBuilder.generate(any())).thenReturn(new BuiltSite(Path.of("build"), 12, 4096, 900, Map.of(), aLookup()));
+        when(publication.publish(any(), any())).thenThrow(new IllegalStateException("the bucket is gone"));
+
+        runner.runOnce();
+
+        assertThat(linkLookups.of(SITE)).isEmpty();
+    }
+
+    /** The links are optional: a lookup that cannot be stored costs them, not the publication. */
+    @Test
+    void runOnce_whenThePagesCannotBeStored_thenThePublicationStands() {
+        pending(SITE);
+        when(siteBuilder.generate(any())).thenReturn(new BuiltSite(Path.of("build"), 12, 4096, 900, Map.of(), aLookup()));
+        linkLookups.failWith(new IllegalStateException("database timeout"));
+
+        assertThat(runner.runOnce()).isTrue();
+
+        verify(builds).succeeded(eq(7L), any(), anyInt(), anyLong(), anyLong(), any(), any());
+        verify(builds, never()).failed(anyLong(), any(), any());
+        assertThat(searchIndexing.indexed()).containsExactly(SITE);
+    }
+
+    private static DeploymentLogLinkLookup aLookup() {
+        return new DeploymentLogLinkLookup(NOW, Map.of("shipping", "systems/shipping/"), Map.of(), Map.of());
+    }
+
     /** A pass that built nothing has nothing to index, and the index it has is still the right one. */
     @Test
     void runOnce_whenNothingWasBuilt_thenNothingIsIndexed() {
@@ -255,7 +305,8 @@ class DocumentationBuildRunnerTest {
         sites = new DocumentationSites(configured);
         runner = new DocumentationBuildRunner(requests, builds, sites,
                 new SystemSitePartition(NoArchitectureRepository.INSTANCE, new NoCustomDocumentation()), siteBuilder, publication,
-                properties, metrics, locks, readiness, searchIndexing, Clock.fixed(NOW, ZoneOffset.UTC));
+                properties, metrics, locks, readiness, searchIndexing, deploymentLinks,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     /**
@@ -661,7 +712,8 @@ class DocumentationBuildRunnerTest {
         properties.setMaxConcurrentParts(4);
         runner = new DocumentationBuildRunner(requests, builds, sites,
                 new SystemSitePartition(NoArchitectureRepository.INSTANCE, new NoCustomDocumentation()), siteBuilder,
-                publication, properties, metrics, locks, readiness, searchIndexing, Clock.fixed(NOW, ZoneOffset.UTC));
+                publication, properties, metrics, locks, readiness, searchIndexing, deploymentLinks,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         List<BuildRequest> pending = List.of(
                 requestedSecondsAgo(part("alpha"), 3), requestedSecondsAgo(part("beta"), 3),
                 requestedSecondsAgo(part("gamma"), 3), requestedSecondsAgo(PartKey.of("heavy", "system-x"), 2),
@@ -755,7 +807,8 @@ class DocumentationBuildRunnerTest {
         DocumentationBuildRunner refusing = new DocumentationBuildRunner(requests, builds,
                 new DocumentationSites(configured),
                 new SystemSitePartition(NoArchitectureRepository.INSTANCE, new NoCustomDocumentation()), siteBuilder,
-                publication, properties, metrics, locks, readiness, searchIndexing, Clock.fixed(NOW, ZoneOffset.UTC));
+                publication, properties, metrics, locks, readiness, searchIndexing, deploymentLinks,
+                Clock.fixed(NOW, ZoneOffset.UTC));
 
         assertThatThrownBy(refusing::checkSlotWeights)
                 .isInstanceOf(IllegalStateException.class)

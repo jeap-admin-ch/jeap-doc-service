@@ -20,6 +20,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Environment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPages;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogVersionFlows;
@@ -374,6 +375,16 @@ class DeploymentLogContentWriterTest {
 
         assertThat(written.siteMetadata())
                 .containsExactly(Map.entry(DeploymentLogContentWriter.DISPLAY_TIME_ZONE, DisplayTime.zone().getId()));
+    }
+
+    /** The details link to the pages this build wrote, once it is published - so the writer hands them on. */
+    @Test
+    void write_thenThePagesWrittenAreHandedOnForTheDetailsToLinkTo() throws IOException {
+        WrittenContent written = writer().write(SITE, shell(), content, NOW);
+
+        DeploymentLogPages pages = new DeploymentLogPages(stored, stored, stored, limits,
+                Clock.fixed(NOW, ZoneId.of("Europe/Zurich")));
+        assertThat(written.deploymentLinks()).isEqualTo(DeploymentLogLinkLookup.of(pages.plan(NOW)));
     }
 
     /**

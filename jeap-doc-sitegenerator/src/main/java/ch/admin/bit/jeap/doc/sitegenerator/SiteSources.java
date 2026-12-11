@@ -162,7 +162,7 @@ public class SiteSources {
         log.debug("Wrote the content of {} - {} - into {}.", part.key(), part.documents(), contentDirectory);
         SequencedSet<String> timestamps = volatileTextOf(buildId, generatedAt, models);
         timestamps.addAll(written.volatileTimestamps());
-        return new WrittenContent(models, timestamps, written.siteMetadata());
+        return new WrittenContent(models, timestamps, written.siteMetadata(), written.deploymentLinks());
     }
 
     /**

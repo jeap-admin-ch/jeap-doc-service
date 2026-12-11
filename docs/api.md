@@ -874,9 +874,13 @@ deployment the import stored is answered at once, without a site being rebuilt.
   are in UTC. `changelog` is `null` where the deployment has none.
 - `links` are the pages of the [deployment site](deployment-site.md) the details link to: the system's
   overview, the component's page and the view of each Jira issue of the changelog. Each is set only where the
-  site has that page. They are computed from what is stored, by the same rules the site is written by, and
-  reused for up to a minute - so a link may lead to a page the next build writes. A path is **relative to the site's root**, without a leading slash, so that
-  the page resolves it against the base URL of the site it is on.
+  site has that page. They lead to the pages of the **newest publication** of the deployment site: the build
+  that publishes the site stores which pages it wrote, and the read API only looks them up. A deployment stored
+  after that publication links to the pages that publication has - its system and component where the site
+  already shows them, and no issue view the next build only writes. **The links are optional**: before the site
+  is first published, or where they cannot be read, the deployment is answered with empty `links`. A path is
+  **relative to the site's root**, without a leading slash, so that the page resolves it against the base URL
+  of the site it is on.
 - A weak `ETag` over the whole body, the links included, `Cache-Control: no-cache`, and `304` for a matching
   `If-None-Match` - weak for the reason given above. A link that moves changes the tag.
 - `404` with a problem document and `Cache-Control: no-store` where no deployment of the identifier is stored,
