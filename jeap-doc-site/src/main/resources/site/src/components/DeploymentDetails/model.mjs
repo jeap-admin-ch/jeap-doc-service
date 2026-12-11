@@ -111,9 +111,9 @@ function text(value) {
 }
 
 /**
- * The rows of the details table, in the order of the documentation of today: each `{label, value}` with `value`
- * one of `{text}`, `{text, href}` (an external link), `{text, to}` (a page of this site) or `{code}`. A row whose
- * value is missing is left out.
+ * The rows of the details table, in the order of the deployment pages in Confluence: each `{label, value}` with
+ * `value` one of `{text}`, `{text, href}` (an external link), `{text, to}` (a page of this site) or `{code}`, which
+ * may carry a `text` shown before it. A row whose value is missing is left out.
  */
 export function rowsOf(deployment, links, baseUrl, timeZone) {
     if (!deployment) return [];
@@ -122,18 +122,14 @@ export function rowsOf(deployment, links, baseUrl, timeZone) {
     const target = deployment.target ?? {};
     const remedy = deployment.remedyChange ?? {};
     const rows = [
-        // The kind is not among the fields the details read API publishes; without it, say nothing.
         ['Kind', {text: deployment.kind ? (isUndeployment(deployment) ? 'Undeployment' : 'Deployment') : null}],
         ['System', link(text(deployment.system), siteLink(baseUrl, links?.system))],
         ['Component', link(text(deployment.component), siteLink(baseUrl, links?.component))],
-        ['Environment', {text: text(deployment.environment)}],
         ['Deployment types', {text: (deployment.deploymentTypes ?? []).filter(Boolean).join(', ') || null}],
         ['Version', version.name ? {code: version.name, href: safeUrl(version.versionControlUrl)} : {text: null}],
-        ['Committed', {text: formatDateTime(version.committedAt, timeZone) || null}],
         ['Sequence', {text: text(deployment.sequence)}],
-        ['Staging type', {text: text(deployment.stagingType)}],
-        ['Target stages', {text: (deployment.finalDeploymentEnvironments ?? []).filter(Boolean).join(', ') || null}],
-        ['Target', {text: [target.type, target.details].filter(Boolean).join(' · ') || null,
+        ['Environment', {text: text(deployment.environment)}],
+        ['Platform', {text: [target.type, target.details].filter(Boolean).join(' · ') || null,
             href: safeUrl(target.url)}],
         ['State', {text: text(deployment.state)}],
         ['Message', {text: text(deployment.message)}],
@@ -141,8 +137,10 @@ export function rowsOf(deployment, links, baseUrl, timeZone) {
         ['Ended', {text: formatDateTime(deployment.endedAt, timeZone) || null}],
         ['Duration', {text: durationBetween(deployment.startedAt, deployment.endedAt) || null}],
         ['Started by', {text: text(deployment.startedBy)}],
-        ['Deployment unit', unit.coordinates ? {code: unit.coordinates, href: safeUrl(unit.artifactRepositoryUrl)}
+        ['Deployment unit', unit.coordinates
+            ? {text: text(unit.type), code: unit.coordinates, href: safeUrl(unit.artifactRepositoryUrl)}
             : {text: text(unit.type)}],
+        ['ID', {text: text(deployment.externalId)}],
         ['Remedy change', remedy.id ? {text: remedy.id, href: safeUrl(remedy.url)} : {text: null}],
     ];
     return rows
@@ -169,33 +167,30 @@ export function propertiesOf(properties) {
 
 /**
  * The changelog: the comment, the version it was compared to, and its Jira issues, each with its link into Jira
- * and its view on this site where the site has one. Null where the deployment has no changelog.
- * <p>
- * Where the answer carries no changelog at all - the details read API publishes only a few fields - the issues
- * are those the links name, each with its view on this site, marked `linksOnly`; undefined where it names none.
+ * and its view on this site where the site has one. Null where the deployment has none - no changelog, or one
+ * that names nothing - which the page explains as the deployment pages in Confluence did.
  */
 export function changelogOf(deployment, links, baseUrl) {
-    const pages = links?.jiraIssuePages ?? {};
-    if (deployment && !Object.hasOwn(deployment, 'changelog')) {
-        const keys = Object.keys(pages).filter((key) => pages[key]).sort();
-        if (keys.length === 0) return undefined;
-        return {
-            linksOnly: true, comment: null, comparedToVersion: null,
-            issues: keys.map((key) => ({key, href: null, to: siteLink(baseUrl, pages[key])})),
-        };
-    }
     const changelog = deployment?.changelog;
     if (!changelog) return null;
-    return {
-        comment: text(changelog.comment),
-        comparedToVersion: text(changelog.comparedToVersion),
-        issues: (changelog.jiraIssues ?? []).filter((issue) => issue && issue.key).map((issue) => ({
-            key: issue.key,
-            href: safeUrl(issue.url),
-            to: siteLink(baseUrl, pages[issue.key]),
-        })),
-    };
+    const pages = links?.jiraIssuePages ?? {};
+    const issues = (changelog.jiraIssues ?? []).filter((issue) => issue && issue.key).map((issue) => ({
+        key: issue.key,
+        href: safeUrl(issue.url),
+        to: siteLink(baseUrl, pages[issue.key]),
+    }));
+    const comparedToVersion = text(changelog.comparedToVersion);
+    const comment = text(changelog.comment);
+    if (!comparedToVersion && !comment && issues.length === 0) return null;
+    return {comment, comparedToVersion, issues};
 }
+
+/** Why a deployment may have no changelog. */
+export const NO_CHANGELOG_CAUSES = [
+    'it is the first deployment of this component to this environment',
+    'no Git tag was published',
+    'the component was renamed (its system or its own name)',
+];
 
 /** What the page says instead of the details. */
 export const MESSAGES = {

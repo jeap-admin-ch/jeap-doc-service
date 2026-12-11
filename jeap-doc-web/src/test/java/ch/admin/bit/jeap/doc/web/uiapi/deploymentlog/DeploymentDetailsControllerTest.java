@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.web.uiapi.deploymentlog;
 
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssueLink;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinks;
 import ch.admin.bit.jeap.doc.web.uiapi.UiApiPaths;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -50,13 +52,28 @@ class DeploymentDetailsControllerTest {
     }
 
     @Test
-    void get_thenOnlyThePublicDeploymentFieldsAndItsLinks() throws Exception {
+    void get_thenThePublishedDeploymentFieldsAndItsLinks() throws Exception {
         mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(content().json("""
-                        {"deployment":{"externalId":"orders-api-PROD-41","system":"orders","component":"orders-api",
-                                       "environment":"PROD","startedAt":"2026-10-20T14:12:00Z"},
+                        {"deployment":{"externalId":"orders-api-PROD-41","kind":"DEPLOYMENT","state":"SUCCESS",
+                                       "message":null,"startedAt":"2026-10-20T14:12:00Z",
+                                       "endedAt":"2026-10-20T14:15:00Z","startedBy":"deploy-bot",
+                                       "system":"orders","component":"orders-api","environment":"PROD",
+                                       "sequence":"NEW","deploymentTypes":["CODE"],
+                                       "version":{"name":"1.2.0","versionControlUrl":"https://git.example/c/1",
+                                                  "deploymentUnit":{"type":"DOCKER_IMAGE",
+                                                                    "coordinates":"orders-api:1.2.0",
+                                                                    "artifactRepositoryUrl":null}},
+                                       "target":{"type":"AWS","url":null,"details":"cluster: orders"},
+                                       "remedyChange":{"id":"CHG-1","url":null},
+                                       "links":[{"label":"Pipeline run","url":"https://ci.example/run/1"}],
+                                       "buildJobLinks":[],
+                                       "properties":{"region":"north"},
+                                       "changelog":{"comment":null,"comparedToVersion":"1.1.0",
+                                                    "jiraIssues":[{"key":"ORD-9",
+                                                                   "url":"https://jira.example/browse/ORD-9"}]}},
                          "links":{"jiraIssuePages":{}}}
                         """, JsonCompareMode.STRICT))
                 .andExpect(header().string(HttpHeaders.ETAG, startsWith("W/\"sha256:")))
@@ -107,7 +124,7 @@ class DeploymentDetailsControllerTest {
     }
 
     @Test
-    void get_whenPublicDetailsChanged_thenTheOldTagDoesNotMatch() throws Exception {
+    void get_whenPublishedDetailsChanged_thenTheOldTagDoesNotMatch() throws Exception {
         String etag = mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
                 .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
         when(details.shown(EXTERNAL_ID)).thenReturn(Optional.of(shown("2026-10-20T14:13:00Z", NO_LINKS)));
@@ -141,7 +158,16 @@ class DeploymentDetailsControllerTest {
     }
 
     private static DeploymentLogDetails.Shown shown(String startedAt, DeploymentLogLinks links) {
-        return new DeploymentLogDetails.Shown(new DeploymentLogDetails.Deployment(EXTERNAL_ID, "orders", "orders-api",
-                "PROD", Instant.parse(startedAt)), links);
+        return new DeploymentLogDetails.Shown(new DeploymentLogDetails.Deployment(EXTERNAL_ID, "DEPLOYMENT",
+                "SUCCESS", null, Instant.parse(startedAt), Instant.parse("2026-10-20T14:15:00Z"), "deploy-bot",
+                "orders", "orders-api", "PROD", "NEW", List.of("CODE"),
+                new DeploymentLogDetails.Version("1.2.0", "https://git.example/c/1",
+                        new DeploymentLogDetails.DeploymentUnit("DOCKER_IMAGE", "orders-api:1.2.0", null)),
+                new DeploymentLogDetails.Target("AWS", null, "cluster: orders"),
+                new DeploymentLogDetails.RemedyChange("CHG-1", null),
+                List.of(new DeploymentLogDetails.Link("Pipeline run", "https://ci.example/run/1")), List.of(),
+                Map.of("region", "north"), new DeploymentLogDetails.Changelog(null, "1.1.0",
+                        List.of(new DeploymentLogJiraIssueLink("ORD-9", "https://jira.example/browse/ORD-9")))),
+                links);
     }
 }

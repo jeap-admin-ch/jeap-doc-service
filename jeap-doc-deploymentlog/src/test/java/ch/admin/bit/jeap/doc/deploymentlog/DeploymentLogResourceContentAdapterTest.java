@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.deploymentlog;
 
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogCurrentState;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDrift;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
@@ -15,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -141,11 +143,65 @@ class DeploymentLogResourceContentAdapterTest {
         assertThat(entry.deploymentTypes()).containsExactly("CODE");
     }
 
+    /** The details page shows what the Confluence page of a deployment showed, and nothing else of the body. */
+    @Test
+    void details_thenTheFieldsOfTheDetailsPageAndNoOther() {
+        DeploymentLogDetails.Deployment details = content.details(bytes("""
+                {"externalId": "d1", "kind": "DEPLOYMENT", "state": "FAILURE", "message": "health check failed",
+                 "startedAt": "2026-10-20T14:30:00+02:00", "endedAt": "2026-10-20T14:32:30+02:00",
+                 "startedBy": "pipeline", "system": "Shipping", "component": "shipping-api", "environment": "PROD",
+                 "sequence": "NEW", "deploymentTypes": ["CODE", null], "stagingType": "NEW",
+                 "finalDeploymentEnvironments": ["PROD"], "references": ["internal"],
+                 "version": {"name": "1.2.0", "committedAt": "2026-10-19T10:00:00+02:00",
+                             "versionControlUrl": "https://git.example/shipping/commit/1",
+                             "deploymentUnit": {"type": "DOCKER_IMAGE", "coordinates": "shipping-api:1.2.0",
+                                                "artifactRepositoryUrl": "https://registry.example/shipping-api"}},
+                 "target": {"type": "AWS", "url": "https://console.example", "details": "cluster: shipping"},
+                 "remedyChange": {"id": "CHG-1", "url": null},
+                 "links": [{"label": "Pipeline run", "url": "https://ci.example/run/1"}, {}],
+                 "buildJobLinks": [{"label": "Build", "url": "https://ci.example/build/1"}],
+                 "properties": {"region": "north", "replicas": 3, "nested": {"a": 1}, "nothing": null},
+                 "changelog": {"comment": "two fixes", "comparedToVersion": "1.1.0",
+                               "jiraIssues": [{"key": "SHIP-7", "url": "https://jira.example/browse/SHIP-7"},
+                                              {"url": "no key"}]},
+                 "addedLater": {"operator": "someone"}}
+                """)).orElseThrow();
+
+        assertThat(details).isEqualTo(new DeploymentLogDetails.Deployment("d1", "DEPLOYMENT", "FAILURE",
+                "health check failed", Instant.parse("2026-10-20T12:30:00Z"), Instant.parse("2026-10-20T12:32:30Z"),
+                "pipeline", "Shipping", "shipping-api", "PROD", "NEW", List.of("CODE"),
+                new DeploymentLogDetails.Version("1.2.0", "https://git.example/shipping/commit/1",
+                        new DeploymentLogDetails.DeploymentUnit("DOCKER_IMAGE", "shipping-api:1.2.0",
+                                "https://registry.example/shipping-api")),
+                new DeploymentLogDetails.Target("AWS", "https://console.example", "cluster: shipping"),
+                new DeploymentLogDetails.RemedyChange("CHG-1", null),
+                List.of(new DeploymentLogDetails.Link("Pipeline run", "https://ci.example/run/1")),
+                List.of(new DeploymentLogDetails.Link("Build", "https://ci.example/build/1")),
+                Map.of("region", "north", "replicas", "3"),
+                new DeploymentLogDetails.Changelog("two fixes", "1.1.0",
+                        List.of(new DeploymentLogJiraIssueLink("SHIP-7", "https://jira.example/browse/SHIP-7")))));
+    }
+
+    @Test
+    void details_whenTheOptionalPartsAreMissing_thenNullOrEmpty() {
+        DeploymentLogDetails.Deployment details = content.details(bytes("""
+                {"externalId": "d2", "kind": "UNDEPLOYMENT", "startedAt": "not a time", "remedyChange": {"id": ""}}
+                """)).orElseThrow();
+
+        assertThat(details.startedAt()).isNull();
+        assertThat(details.version()).isNull();
+        assertThat(details.remedyChange()).isNull();
+        assertThat(details.changelog()).isNull();
+        assertThat(details.links()).isEmpty();
+        assertThat(details.properties()).isEmpty();
+    }
+
     /** One unreadable body is left out of the site; the build goes on. */
     @Test
     void read_whenTheBodyIsNotJson_thenNothingRatherThanAFailure() {
         assertThat(content.systems(bytes("<html>"))).isEmpty();
         assertThat(content.entry(null)).isEmpty();
+        assertThat(content.details(bytes("[]"))).isEmpty();
         assertThat(content.environments(bytes("null"))).isEmpty();
     }
 

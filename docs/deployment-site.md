@@ -94,12 +94,16 @@ identifier the Deployment Log Service gave it. Once the page has loaded, it read
 [`GET /ui-api/deployment-log/deployments`](api.md#the-details-of-a-deployment). That read is answered from what
 the import stored, so a deployment is shown as soon as it is stored, without a build.
 
-The page shows the fields the details read API publishes: the system, the component, the environment and the
-start time. The system and the component link to their pages on this site, and the page lists the Jira issues of
-the deployment's changelog that have a view on this site, each linking to it. Nothing else of what the Deployment
-Log Service delivered is shown: the read API publishes no more - see [Security](security.md). The start time is
-written in the zone the lists are written in - the time zone of the doc service - so a deployment shows the same
-time in a list and on its details page.
+The page shows what the deployment pages in Confluence showed, in their order: the system and the component,
+the deployment types, the version with its commit, the sequence, the environment, the platform, the state and
+its message, start, end and duration, who started it, the deployment unit, the identifier and the Remedy change.
+Below them are the deployment's links, its build jobs, its properties and its changelog: the version it is
+compared to, the comment and the Jira issues, each linking into Jira and, where it has one, to its view on this
+site. A deployment without a changelog says why there may be none; an undeployment has none to show. The system
+and the component link to their pages on this site. Nothing else of what the Deployment Log Service delivered is
+shown: the read API publishes no more - see [Security](security.md). Times are written in the zone the lists are
+written in - the time zone of the doc service - so a deployment shows the same time in a list and on its details
+page.
 
 It keeps the sidebar, so a reader arriving from a link can go on from it, but it is not an entry of the sidebar,
 and the search does not index it: without a deployment to show it shows nothing. It says so instead of the

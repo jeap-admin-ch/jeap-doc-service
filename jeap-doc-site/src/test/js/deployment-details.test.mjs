@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
     detailsUrl, externalIdOf, siteLink, safeUrl, formatDateTime, durationBetween, titleOf, rowsOf, linksOf,
-    propertiesOf, changelogOf, MESSAGES,
+    propertiesOf, changelogOf, MESSAGES, NO_CHANGELOG_CAUSES,
 } from '../../main/resources/site/src/components/DeploymentDetails/model.mjs';
 
 const deployment = {
@@ -18,16 +18,13 @@ const deployment = {
     environment: 'PROD',
     sequence: 'DEPLOYED',
     deploymentTypes: ['CODE'],
-    stagingType: 'FINAL',
-    finalDeploymentEnvironments: ['PROD'],
-    version: {name: '1.0.0', committedAt: '2026-10-19T09:00:00+02:00', versionControlUrl: 'https://git.example.com/orders',
+    version: {name: '1.0.0', versionControlUrl: 'https://git.example.com/orders',
         deploymentUnit: {type: 'DOCKER_IMAGE', coordinates: 'registry.example.com/orders-api:1.0.0',
             artifactRepositoryUrl: 'https://registry.example.com'}},
     target: {type: 'AWS', url: 'https://console.example.com', details: 'eu-central-2'},
     remedyChange: {id: 'CRQ1', url: null},
     links: [{label: 'Pipeline run', url: 'https://ci.example.com/run/7'}, {label: 'Bad', url: 'javascript:alert(1)'}],
     properties: {b: '2', a: '1'},
-    references: [],
     buildJobLinks: [{label: 'Build', url: 'https://ci.example.com/build/42'}],
     changelog: {comment: 'Fixes', comparedToVersion: '0.9.0',
         jiraIssues: [{key: 'ORD-1', url: 'https://jira.example.com/browse/ORD-1'}, {key: 'ORD-2', url: null}]},
@@ -86,16 +83,20 @@ test('the title names when, what and where, and marks an undeployment', () => {
     assert.equal(titleOf(undefined), 'Deployment');
 });
 
-test('every field the deployment has is a row, linking the system and component into the site', () => {
+test('every field the deployment has is a row, in the order of Confluence, linking into the site', () => {
     const rows = rowsOf(deployment, links, '/site/deployments/');
     const byLabel = Object.fromEntries(rows.map((row) => [row.label, row.value]));
-    assert.deepEqual(rows.map((row) => row.label), ['Kind', 'System', 'Component', 'Environment', 'Deployment types',
-        'Version', 'Committed', 'Sequence', 'Staging type', 'Target stages', 'Target', 'State', 'Started', 'Ended',
-        'Duration', 'Started by', 'Deployment unit', 'Remedy change']);
+    assert.deepEqual(rows.map((row) => row.label), ['Kind', 'System', 'Component', 'Deployment types', 'Version',
+        'Sequence', 'Environment', 'Platform', 'State', 'Started', 'Ended', 'Duration', 'Started by',
+        'Deployment unit', 'ID', 'Remedy change']);
     assert.deepEqual(byLabel.System, {text: 'Orders', to: '/site/deployments/systems/orders/'});
     assert.deepEqual(byLabel.Component, {text: 'orders-api', to: '/site/deployments/systems/orders/components/orders-api/'});
     assert.deepEqual(byLabel.Version, {code: '1.0.0', href: 'https://git.example.com/orders'});
     assert.deepEqual(byLabel['Remedy change'], {text: 'CRQ1', href: null});
+    assert.deepEqual(byLabel.Platform, {text: 'AWS · eu-central-2', href: 'https://console.example.com'});
+    assert.deepEqual(byLabel['Deployment unit'], {text: 'DOCKER_IMAGE',
+        code: 'registry.example.com/orders-api:1.0.0', href: 'https://registry.example.com'});
+    assert.deepEqual(byLabel.ID, {text: 'orders-api-PROD-41'});
     assert.equal(byLabel.Message, undefined);
 });
 
@@ -119,25 +120,24 @@ test('the changelog links its issues into Jira and to their views on the site', 
     assert.equal(changelogOf({...deployment, changelog: null}, links, '/'), null);
 });
 
-/** What the details read API publishes: five fields, and the links. */
-const PUBLIC = {externalId: 'orders-api-PROD-41', system: 'orders', component: 'orders-api', environment: 'PROD',
-    startedAt: '2026-10-20T14:12:00Z'};
-
-test('an answer of the public fields shows those, and no kind it was not told', () => {
-    const rows = rowsOf(PUBLIC, {system: 'systems/orders/'}, '/site/deployments/', 'UTC');
-
-    assert.deepEqual(rows.map((row) => row.label), ['System', 'Component', 'Environment', 'Started']);
-    assert.equal(rows[0].value.to, '/site/deployments/systems/orders/');
+test('a changelog that names nothing is no changelog, and the page says why there may be none', () => {
+    assert.equal(changelogOf({...deployment, changelog: {comment: null, comparedToVersion: null, jiraIssues: []}},
+        links, '/'), null);
+    assert.deepEqual(changelogOf({...deployment, changelog: {comparedToVersion: '0.9.0', jiraIssues: []}}, links, '/'),
+        {comment: null, comparedToVersion: '0.9.0', issues: []});
+    assert.equal(NO_CHANGELOG_CAUSES.length, 3);
 });
 
-test('an answer without a changelog lists the issues its links name, and none says nothing', () => {
-    assert.deepEqual(changelogOf(PUBLIC, {jiraIssuePages: {'ORD-2': 'changes/ord/ord-2/', 'ORD-1': 'changes/ord/ord-1/'}},
-        '/site/deployments/'), {
-        linksOnly: true, comment: null, comparedToVersion: null,
-        issues: [{key: 'ORD-1', href: null, to: '/site/deployments/changes/ord/ord-1/'},
-            {key: 'ORD-2', href: null, to: '/site/deployments/changes/ord/ord-2/'}],
-    });
-    assert.equal(changelogOf(PUBLIC, {jiraIssuePages: {}}, '/'), undefined);
+/** What the answer holds where the stored payload could not be read: the key columns, every other field null. */
+const KEYED_ONLY = {externalId: 'orders-api-PROD-41', kind: null, state: null, startedAt: '2026-10-20T14:12:00Z',
+    system: 'orders', component: 'orders-api', environment: 'PROD', deploymentTypes: [], version: null,
+    target: null, remedyChange: null, links: [], buildJobLinks: [], properties: {}, changelog: null};
+
+test('an answer of the key columns only shows those, and no kind it was not told', () => {
+    const rows = rowsOf(KEYED_ONLY, {system: 'systems/orders/'}, '/site/deployments/', 'UTC');
+
+    assert.deepEqual(rows.map((row) => row.label), ['System', 'Component', 'Environment', 'Started', 'ID']);
+    assert.equal(rows[0].value.to, '/site/deployments/systems/orders/');
 });
 
 test('the page says when a deployment is unknown and when it cannot be loaded', () => {

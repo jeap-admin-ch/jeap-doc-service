@@ -37,8 +37,8 @@ A site of `content: deployment-log` is published from what is stored - see
 [The deployment site](deployment-site.md). The import asks for a build of every such site.
 
 **One deployment is also read live**, by the details page of a deployment:
-`GET /ui-api/deployment-log/deployments?externalId={externalId}` reads the public fields from the stored
-columns, not the upstream payload. It needs no site rebuild. See [the API](api.md#the-details-of-a-deployment).
+`GET /ui-api/deployment-log/deployments?externalId={externalId}` reads the published fields from the stored
+deployment: those the deployment pages in Confluence showed, and no others. It needs no site rebuild. See [the API](api.md#the-details-of-a-deployment).
 It is open, and answers only where a site shows the deployment log: on an instance without a site of
 `content: deployment-log`, it answers `404` for every deployment.
 

@@ -136,6 +136,12 @@ final class StoredDeploymentLog implements DeploymentLogResourceRepository, Depl
         return parsed(content, DeploymentLogEntry.class);
     }
 
+    /** No page is written from the details; the details page reads them live. */
+    @Override
+    public Optional<DeploymentLogDetails.Deployment> details(byte[] content) {
+        return parsed(content, DeploymentLogDetails.Deployment.class);
+    }
+
     private <T> Optional<T> parsed(byte[] content, Class<T> type) {
         Object value = parsed.get(new String(content, StandardCharsets.UTF_8));
         return type.isInstance(value) ? Optional.of(type.cast(value)) : Optional.empty();

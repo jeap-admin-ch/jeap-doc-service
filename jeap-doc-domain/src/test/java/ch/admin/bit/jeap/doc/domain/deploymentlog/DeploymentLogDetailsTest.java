@@ -8,6 +8,7 @@ import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.content.StaticSiteContent;
 import ch.admin.bit.jeap.doc.domain.content.SystemDocumentationContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -38,14 +39,42 @@ class DeploymentLogDetailsTest {
 
     private final DeploymentLogDeploymentRepository deployments = mock(DeploymentLogDeploymentRepository.class);
     private final DeploymentLogPages pages = mock(DeploymentLogPages.class);
+    private final DeploymentLogResourceContent content = mock(DeploymentLogResourceContent.class);
+
+    /** What the adapter reads of the payload, which is the only part answered. */
+    private static final DeploymentLogDetails.Deployment PUBLISHED = new DeploymentLogDetails.Deployment(
+            "orders-api-PROD-41", "DEPLOYMENT", "SUCCESS", null, Instant.parse("2026-10-20T14:12:00Z"),
+            Instant.parse("2026-10-20T14:15:00Z"), "deploy-bot", "orders", "orders-api", "PROD", "NEW",
+            List.of("CODE"), null, null, null, null, null, Map.of(), null);
 
     @Test
-    void of_whenASiteShowsTheDeploymentLog_thenOnlyPublicDetailsAreAnswered() {
+    void of_whenASiteShowsTheDeploymentLog_thenWhatTheAdapterReadIsAnswered() {
         when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
+        when(content.details(DEPLOYMENT.content())).thenReturn(Optional.of(PUBLISHED));
 
         assertThat(detailsWith(Map.of("deployments", site(DeploymentsContent.ID))).of("orders-api-PROD-41"))
-                .contains(new DeploymentLogDetails.Deployment("orders-api-PROD-41", "orders", "orders-api",
-                        "PROD", Instant.parse("2026-10-20T14:12:00Z")));
+                .contains(PUBLISHED);
+    }
+
+    /** A payload that cannot be read is a defect the adapter logs; the deployment is still found. */
+    @Test
+    void of_whenThePayloadCannotBeRead_thenTheStoredKeyColumns() {
+        when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
+        when(content.details(any())).thenReturn(Optional.empty());
+
+        assertThat(detailsWith(Map.of("deployments", site(DeploymentsContent.ID))).of("orders-api-PROD-41"))
+                .contains(new DeploymentLogDetails.Deployment("orders-api-PROD-41", null, null, null,
+                        Instant.parse("2026-10-20T14:12:00Z"), null, null, "orders", "orders-api", "PROD", null,
+                        List.of(), null, null, null, List.of(), List.of(), Map.of(), null));
+    }
+
+    @Test
+    void deployment_thenPropertiesAreSortedByKey() {
+        DeploymentLogDetails.Deployment deployment = new DeploymentLogDetails.Deployment("d", null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null,
+                Map.of("zone", "b", "build", "a", "region", "c"), null);
+
+        assertThat(deployment.properties().keySet()).containsExactly("build", "region", "zone");
     }
 
     @Test
@@ -77,17 +106,17 @@ class DeploymentLogDetailsTest {
 
     /**
      * The links are computed when asked, by the rules the site is written by - not read from a published build -
-     * and from the stored deployment, while only its public fields are answered.
+     * and from the stored deployment, while only its published fields are answered.
      */
     @Test
-    void shown_thenThePublicDetailsAndThePagesOfTheSiteItLinksTo() {
+    void shown_thenThePublishedDetailsAndThePagesOfTheSiteItLinksTo() {
         when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
+        when(content.details(DEPLOYMENT.content())).thenReturn(Optional.of(PUBLISHED));
         DeploymentLogLinks links = new DeploymentLogLinks("/systems/orders/", null, Map.of());
         when(pages.linksOf(DEPLOYMENT)).thenReturn(links);
 
         assertThat(detailsWith(Map.of("deployments", site(DeploymentsContent.ID))).shown("orders-api-PROD-41"))
-                .contains(new DeploymentLogDetails.Shown(new DeploymentLogDetails.Deployment("orders-api-PROD-41",
-                        "orders", "orders-api", "PROD", Instant.parse("2026-10-20T14:12:00Z")), links));
+                .contains(new DeploymentLogDetails.Shown(PUBLISHED, links));
     }
 
     @Test
@@ -105,7 +134,7 @@ class DeploymentLogDetailsTest {
         ContentSources sources = new ContentSources(List.of(
                 new SystemDocumentationContent(new NoArchitectureModel(), new NoCustomDocumentation()),
                 new StaticSiteContent(), new DeploymentsContent()), configured);
-        return new DeploymentLogDetails(deployments, pages, configured, sources);
+        return new DeploymentLogDetails(deployments, pages, content, configured, sources);
     }
 
     private static SiteProperties.Site site(String content) {

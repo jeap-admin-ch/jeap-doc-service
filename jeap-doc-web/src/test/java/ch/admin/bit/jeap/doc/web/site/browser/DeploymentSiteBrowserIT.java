@@ -63,8 +63,11 @@ class DeploymentSiteBrowserIT extends BrowserTestBase {
     /** Enough components for the current state to get a filter, which a table of more than 15 rows gets. */
     private static final int MORE_COMPONENTS = 16;
 
-    /** Upstream text the read API must not publish. */
+    /** Upstream text, which the page shows as text. */
     private static final String MARKUP = "<b data-injected>not bold</b>";
+
+    /** What the deployment pages in Confluence did not show, which the read API does not publish. */
+    private static final String UNPUBLISHED = "unpublished-upstream-value";
 
     private static final int TICKS_UNTIL_BUILT = 20;
 
@@ -150,10 +153,24 @@ class DeploymentSiteBrowserIT extends BrowserTestBase {
 
         Locator details = details("loaded");
         PlaywrightAssertions.assertThat(details.locator("h1")).containsText("orders-api (PROD)");
-        // Only the fields the read API publishes.
-        PlaywrightAssertions.assertThat(details.locator("th")).hasText(new String[]{
-                "System", "Component", "Environment", "Started"});
+        // What the deployment page in Confluence showed, in its order; the properties have a table of their own.
+        PlaywrightAssertions.assertThat(details.locator("table").first().locator("th")).hasText(new String[]{
+                "Kind", "System", "Component", "Deployment types", "Version", "Sequence", "Environment", "Platform",
+                "State", "Message", "Started", "Ended", "Duration", "Started by", "Deployment unit", "ID",
+                "Remedy change"});
         PlaywrightAssertions.assertThat(row("Environment")).hasText("PROD");
+        PlaywrightAssertions.assertThat(row("Duration")).hasText("3 min 5 s");
+        PlaywrightAssertions.assertThat(row("Started by")).hasText("pipeline");
+        PlaywrightAssertions.assertThat(row("Deployment unit")).hasText("DOCKER_IMAGE orders-api:2.4.0");
+        assertThat(row("Version").locator("a").getAttribute("href"))
+                .isEqualTo("https://git.example.com/orders/commit/2.4.0");
+        assertThat(row("Remedy change").locator("a").getAttribute("href"))
+                .isEqualTo("https://changes.example.com/CHG-7");
+        PlaywrightAssertions.assertThat(details.locator("h2")).hasText(new String[]{
+                "Links", "Build jobs", "Properties", "Changes since version 2.3.1"});
+        PlaywrightAssertions.assertThat(details.locator("tr", new Locator.LocatorOptions().setHasText("region")))
+                .hasText("regionnorth");
+        PlaywrightAssertions.assertThat(details).containsText("Two fixes");
         // Delivered in UTC, and shown in the zone the lists of the site are written in.
         PlaywrightAssertions.assertThat(row("Started")).hasText(DisplayTime.of(STARTED_AT));
         PlaywrightAssertions.assertThat(page).hasTitle(Pattern.compile("orders-api \\(PROD\\)"));
@@ -161,9 +178,10 @@ class DeploymentSiteBrowserIT extends BrowserTestBase {
         assertThat(row("System").locator("a").getAttribute("href")).isEqualTo(ROOT + "/systems/orders/");
         assertThat(row("Component").locator("a").getAttribute("href"))
                 .isEqualTo(ROOT + "/systems/orders/components/orders-api/");
-        // The issue the changelog names, by its link into the site: the changelog itself is not published.
-        PlaywrightAssertions.assertThat(details.locator("h2")).hasText("Jira issues");
+        // The issue the changelog names, into Jira and to its view on the site.
         Locator issue = details.locator("li", new Locator.LocatorOptions().setHasText("ORD-12"));
+        assertThat(issue.locator("a", new Locator.LocatorOptions().setHasText("ORD-12")).getAttribute("href"))
+                .isEqualTo("https://jira.example.com/browse/ORD-12");
         assertThat(issue.locator("a", new Locator.LocatorOptions().setHasText("deployments")).getAttribute("href"))
                 .isEqualTo(ROOT + "/changes/ord/ord-12/");
 
@@ -185,15 +203,19 @@ class DeploymentSiteBrowserIT extends BrowserTestBase {
         PlaywrightAssertions.assertThat(page.locator("article h1").first()).containsText("orders-api");
     }
 
-    /** What the read API does not publish, such as the message, is not on the page - as text or as markup. */
+    /**
+     * Upstream text is shown as text, never as markup, and what Confluence did not show - fields such as the
+     * staging type or the references, and a field the Deployment Log Service adds later - is not shown at all.
+     */
     @Test
-    void whatIsNotPublishedIsNotShown() {
+    void upstreamTextIsShownAsTextAndWhatIsNotPublishedIsNotShown() {
         open(DETAILS + "?id=" + EXTERNAL_ID);
 
         Locator details = details("loaded");
-        PlaywrightAssertions.assertThat(details).not().containsText("not bold");
-        PlaywrightAssertions.assertThat(details).not().containsText("pipeline");
+        PlaywrightAssertions.assertThat(row("Message")).hasText(MARKUP);
         PlaywrightAssertions.assertThat(page.locator("[data-injected]")).hasCount(0);
+        PlaywrightAssertions.assertThat(details).not().containsText(UNPUBLISHED);
+        PlaywrightAssertions.assertThat(details).not().containsText("STAGED");
         assertNothingWentWrongInTheBrowser();
     }
 
@@ -401,12 +423,22 @@ class DeploymentSiteBrowserIT extends BrowserTestBase {
                 {"externalId": "%s", "kind": "DEPLOYMENT", "state": "SUCCESS", "message": %s,
                  "startedAt": "%s", "endedAt": "%s", "startedBy": "pipeline",
                  "system": "orders", "component": "orders-api", "environment": "PROD",
-                 "deploymentTypes": ["CODE"],
-                 "version": {"name": "2.4.0", "versionControlUrl": "https://git.example.com/orders/commit/2.4.0"},
-                 "changelog": {"comparedToVersion": "2.3.1",
-                               "jiraIssues": [{"key": "ORD-12", "url": "https://jira.example.com/browse/ORD-12"}]}}
+                 "sequence": "NEW", "deploymentTypes": ["CODE"],
+                 "stagingType": "STAGED", "finalDeploymentEnvironments": ["%s"], "references": ["%s"],
+                 "version": {"name": "2.4.0", "committedAt": "%s",
+                             "versionControlUrl": "https://git.example.com/orders/commit/2.4.0",
+                             "deploymentUnit": {"type": "DOCKER_IMAGE", "coordinates": "orders-api:2.4.0",
+                                                "artifactRepositoryUrl": "https://registry.example.com/orders-api"}},
+                 "target": {"type": "AWS", "url": "https://console.example.com", "details": "cluster: orders"},
+                 "remedyChange": {"id": "CHG-7", "url": "https://changes.example.com/CHG-7"},
+                 "links": [{"label": "Pipeline run", "url": "https://ci.example.com/run/7"}],
+                 "buildJobLinks": [{"label": "Build", "url": "https://ci.example.com/build/42"}],
+                 "properties": {"region": "north"},
+                 "changelog": {"comment": "Two fixes", "comparedToVersion": "2.3.1",
+                               "jiraIssues": [{"key": "ORD-12", "url": "https://jira.example.com/browse/ORD-12"}]},
+                 "addedLater": "%s"}
                 """.formatted(EXTERNAL_ID, "\"" + MARKUP.replace("\"", "\\\"") + "\"", STARTED_AT,
-                STARTED_AT.plusSeconds(185));
+                STARTED_AT.plusSeconds(185), UNPUBLISHED, UNPUBLISHED, UNPUBLISHED, UNPUBLISHED);
         deployments.store(new DeploymentLogDeployment(EXTERNAL_ID, DAY, "sha256:details-browser", "orders",
                 "orders-api", "PROD", STARTED_AT, deployment.getBytes(StandardCharsets.UTF_8)), Instant.now());
     }

@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.deploymentlog;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The parts of the stored {@code /docs-api} payloads the deployment pages are written from. Times and durations
@@ -81,5 +82,36 @@ final class ContentDtos {
     }
 
     record ChangelogDto(List<JiraIssueDto> jiraIssues) {
+    }
+
+    /**
+     * What the details page shows of a deployment: the fields of the deployment pages the Deployment Log Service
+     * wrote to Confluence, and no other. A property's value is read as any JSON value, so that one that is not
+     * text leaves only itself out.
+     */
+    record DeploymentDetailsDto(String externalId, String kind, String state, String message, String startedAt,
+                                String endedAt, String startedBy, String system, String component,
+                                String environment, String sequence, List<String> deploymentTypes,
+                                DetailsVersionDto version, TargetDto target, RemedyChangeDto remedyChange,
+                                List<LinkDto> links, List<LinkDto> buildJobLinks, Map<String, Object> properties,
+                                DetailsChangelogDto changelog) {
+    }
+
+    record DetailsVersionDto(String name, String versionControlUrl, DeploymentUnitDto deploymentUnit) {
+    }
+
+    record DeploymentUnitDto(String type, String coordinates, String artifactRepositoryUrl) {
+    }
+
+    record TargetDto(String type, String url, String details) {
+    }
+
+    record RemedyChangeDto(String id, String url) {
+    }
+
+    record LinkDto(String label, String url) {
+    }
+
+    record DetailsChangelogDto(String comment, String comparedToVersion, List<JiraIssueDto> jiraIssues) {
     }
 }

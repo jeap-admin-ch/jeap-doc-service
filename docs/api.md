@@ -846,15 +846,32 @@ deployment the import stored is answered at once, without a site being rebuilt.
 
 ```json
 {
-  "deployment": {"externalId": "orders-api-PROD-41", "system": "orders", "component": "orders-api",
-                 "environment": "PROD", "startedAt": "2026-10-20T14:12:00Z"},
+  "deployment": {
+    "externalId": "orders-api-PROD-41", "kind": "DEPLOYMENT", "state": "SUCCESS", "message": null,
+    "startedAt": "2026-10-20T14:12:00Z", "endedAt": "2026-10-20T14:15:05Z", "startedBy": "pipeline",
+    "system": "orders", "component": "orders-api", "environment": "PROD", "sequence": "NEW",
+    "deploymentTypes": ["CODE"],
+    "version": {"name": "1.2.0", "versionControlUrl": "https://git.example.com/orders/commit/1",
+                "deploymentUnit": {"type": "DOCKER_IMAGE", "coordinates": "orders-api:1.2.0",
+                                   "artifactRepositoryUrl": "https://registry.example.com/orders-api"}},
+    "target": {"type": "AWS", "url": "https://console.example.com", "details": "cluster: orders"},
+    "remedyChange": {"id": "CHG-7", "url": "https://changes.example.com/CHG-7"},
+    "links": [{"label": "Pipeline run", "url": "https://ci.example.com/run/7"}],
+    "buildJobLinks": [{"label": "Build", "url": "https://ci.example.com/build/42"}],
+    "properties": {"region": "north"},
+    "changelog": {"comment": null, "comparedToVersion": "1.1.0",
+                  "jiraIssues": [{"key": "ORD-12", "url": "https://jira.example.com/browse/ORD-12"}]}
+  },
   "links": {"system": "systems/orders/", "component": "systems/orders/components/orders-api/",
             "jiraIssuePages": {"ORD-12": "changes/ord/ord-12/"}}
 }
 ```
 
-- `deployment` contains only the five fields shown above. `startedAt` is the start time in UTC.
-  The response does not include the stored upstream payload.
+- `deployment` holds the fields the deployment pages of the Deployment Log Service showed in Confluence, and
+  no others. The staging type, the target stages, the commit time and the references are not included, and
+  neither is a field the Deployment Log Service adds later: the response is built from a fixed list of fields,
+  not from the stored payload. A field without a value is `null`, or empty for a list or the properties. Times
+  are in UTC. `changelog` is `null` where the deployment has none.
 - `links` are the pages of the [deployment site](deployment-site.md) the details link to: the system's
   overview, the component's page and the view of each Jira issue of the changelog. Each is set only where the
   site has that page. They are computed from what is stored, by the same rules the site is written by, and

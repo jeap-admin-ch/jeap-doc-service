@@ -2,7 +2,8 @@ import React, {useEffect, useState} from 'react';
 import Head from '@docusaurus/Head';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {
-    TIMEOUT_MS, MESSAGES, detailsUrl, externalIdOf, titleOf, rowsOf, linksOf, propertiesOf, changelogOf,
+    TIMEOUT_MS, MESSAGES, NO_CHANGELOG_CAUSES, detailsUrl, externalIdOf, titleOf, rowsOf, linksOf, propertiesOf,
+    changelogOf, isUndeployment,
 } from './model.mjs';
 import {contextPathOf} from '../Excerpts/model.mjs';
 import styles from './styles.module.css';
@@ -48,7 +49,9 @@ function useDeployment(contextPath) {
 }
 
 function Value({value}) {
-    const content = value.code ? <code>{value.code}</code> : value.text;
+    const content = value.code
+        ? <>{value.text && <>{value.text} </>}<code>{value.code}</code></>
+        : value.text;
     if (value.to) return <a href={value.to}>{content}</a>;
     if (value.href) return <a href={value.href} target="_blank" rel="noopener noreferrer">{content}</a>;
     return content;
@@ -70,24 +73,34 @@ function LinkList({entries}) {
 
 function Changelog({changelog}) {
     if (!changelog) {
-        return <p>This deployment has no changelog.</p>;
+        return (
+            <>
+                <h2>No changelog</h2>
+                <p>Possible causes:</p>
+                <ul>{NO_CHANGELOG_CAUSES.map((cause) => <li key={cause}>{cause}</li>)}</ul>
+            </>
+        );
     }
     return (
         <>
-            {changelog.comparedToVersion && <p>Compared to <code>{changelog.comparedToVersion}</code>.</p>}
+            <h2>{changelog.comparedToVersion
+                ? <>Changes since version <code>{changelog.comparedToVersion}</code></>
+                : 'Changes'}</h2>
             {changelog.comment && <pre className={styles.comment}>{changelog.comment}</pre>}
-            {changelog.issues.length > 0 && (
-                <ul>
-                    {changelog.issues.map((issue) => (
-                        <li key={issue.key}>
-                            {issue.href
-                                ? <a href={issue.href} target="_blank" rel="noopener noreferrer">{issue.key}</a>
-                                : issue.key}
-                            {issue.to && <> · <a href={issue.to}>deployments</a></>}
-                        </li>
-                    ))}
-                </ul>
-            )}
+            {changelog.issues.length > 0
+                ? (
+                    <ul>
+                        {changelog.issues.map((issue) => (
+                            <li key={issue.key}>
+                                {issue.href
+                                    ? <a href={issue.href} target="_blank" rel="noopener noreferrer">{issue.key}</a>
+                                    : issue.key}
+                                {issue.to && <> · <a href={issue.to}>deployments</a></>}
+                            </li>
+                        ))}
+                    </ul>
+                )
+                : <p>No Jira issues were found in the commit log.</p>}
         </>
     );
 }
@@ -97,7 +110,6 @@ function Details({deployment, links, baseUrl, timeZone}) {
     const otherLinks = linksOf(deployment.links);
     const buildJobs = linksOf(deployment.buildJobLinks);
     const properties = propertiesOf(deployment.properties);
-    const references = (deployment.references ?? []).filter(Boolean);
     const changelog = changelogOf(deployment, links, baseUrl);
     return (
         <>
@@ -126,18 +138,8 @@ function Details({deployment, links, baseUrl, timeZone}) {
                     </table>
                 </>
             )}
-            {references.length > 0 && (
-                <>
-                    <h2>References</h2>
-                    <ul>{references.map((reference, index) => <li key={index}><code>{String(reference)}</code></li>)}</ul>
-                </>
-            )}
-            {changelog !== undefined && (
-                <>
-                    <h2>{changelog?.linksOnly ? 'Jira issues' : 'Changelog'}</h2>
-                    <Changelog changelog={changelog}/>
-                </>
-            )}
+            {/* An undeployment brings no change, so it has no changelog to show or explain. */}
+            {!isUndeployment(deployment) && <Changelog changelog={changelog}/>}
         </>
     );
 }

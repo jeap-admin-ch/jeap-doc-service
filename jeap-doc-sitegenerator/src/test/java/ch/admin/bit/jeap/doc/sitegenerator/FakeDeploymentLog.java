@@ -6,6 +6,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDay;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDayContent;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
@@ -159,6 +160,12 @@ final class FakeDeploymentLog implements DeploymentLogResourceRepository, Deploy
     @Override
     public Optional<DeploymentLogEntry> entry(byte[] content) {
         return parsed(content, DeploymentLogEntry.class);
+    }
+
+    /** No page is written from the details; the details page reads them live. */
+    @Override
+    public Optional<DeploymentLogDetails.Deployment> details(byte[] content) {
+        return parsed(content, DeploymentLogDetails.Deployment.class);
     }
 
     // --- the stored deployments ------------------------------------------------------------------------------

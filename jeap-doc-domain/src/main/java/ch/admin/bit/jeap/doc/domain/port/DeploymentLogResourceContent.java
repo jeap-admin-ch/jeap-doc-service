@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.port;
 
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogCurrentState;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
@@ -34,4 +35,7 @@ public interface DeploymentLogResourceContent {
 
     /** What a list shows of one stored deployment. */
     Optional<DeploymentLogEntry> entry(byte[] content);
+
+    /** What the details page of one stored deployment shows of it, and nothing else of the payload. */
+    Optional<DeploymentLogDetails.Deployment> details(byte[] content);
 }

@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.deploymentlog;
 
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogCurrentState;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDrift;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
@@ -17,7 +18,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -140,6 +143,68 @@ class DeploymentLogResourceContentAdapter implements DeploymentLogResourceConten
                         .map(ContentDtos.JiraIssueDto::key)
                         .filter(DeploymentLogResourceContentAdapter::hasText)
                         .toList()));
+    }
+
+    @Override
+    public Optional<DeploymentLogDetails.Deployment> details(byte[] content) {
+        return read(content, ContentDtos.DeploymentDetailsDto.class, "deployment",
+                dto -> new DeploymentLogDetails.Deployment(dto.externalId(), dto.kind(), dto.state(), dto.message(),
+                        instantOf(dto.startedAt()), instantOf(dto.endedAt()), dto.startedBy(), dto.system(),
+                        dto.component(), dto.environment(), dto.sequence(),
+                        listOf(dto.deploymentTypes()).stream().filter(Objects::nonNull).toList(),
+                        versionOf(dto.version()), targetOf(dto.target()), remedyChangeOf(dto.remedyChange()),
+                        linksOf(dto.links()), linksOf(dto.buildJobLinks()), propertiesOf(dto.properties()),
+                        changelogOf(dto.changelog())));
+    }
+
+    private static DeploymentLogDetails.Version versionOf(ContentDtos.DetailsVersionDto version) {
+        if (version == null) {
+            return null;
+        }
+        ContentDtos.DeploymentUnitDto unit = version.deploymentUnit();
+        DeploymentLogDetails.DeploymentUnit deploymentUnit = unit == null ? null
+                : new DeploymentLogDetails.DeploymentUnit(unit.type(), unit.coordinates(), unit.artifactRepositoryUrl());
+        return new DeploymentLogDetails.Version(version.name(), version.versionControlUrl(), deploymentUnit);
+    }
+
+    private static DeploymentLogDetails.Target targetOf(ContentDtos.TargetDto target) {
+        return target == null ? null : new DeploymentLogDetails.Target(target.type(), target.url(), target.details());
+    }
+
+    private static DeploymentLogDetails.RemedyChange remedyChangeOf(ContentDtos.RemedyChangeDto change) {
+        return change == null || !hasText(change.id()) ? null
+                : new DeploymentLogDetails.RemedyChange(change.id(), change.url());
+    }
+
+    private static DeploymentLogDetails.Changelog changelogOf(ContentDtos.DetailsChangelogDto changelog) {
+        if (changelog == null) {
+            return null;
+        }
+        return new DeploymentLogDetails.Changelog(changelog.comment(), changelog.comparedToVersion(),
+                listOf(changelog.jiraIssues()).stream()
+                        .filter(issue -> issue != null && hasText(issue.key()))
+                        .map(issue -> new DeploymentLogJiraIssueLink(issue.key(), issue.url()))
+                        .toList());
+    }
+
+    private static List<DeploymentLogDetails.Link> linksOf(List<ContentDtos.LinkDto> links) {
+        return listOf(links).stream()
+                .filter(link -> link != null && (hasText(link.label()) || hasText(link.url())))
+                .map(link -> new DeploymentLogDetails.Link(link.label(), link.url()))
+                .toList();
+    }
+
+    /** Text, numbers and booleans as text; a property without a key or with a structured value is left out. */
+    private static Map<String, String> propertiesOf(Map<String, Object> properties) {
+        Map<String, String> read = new LinkedHashMap<>();
+        if (properties != null) {
+            properties.forEach((key, value) -> {
+                if (key != null && (value instanceof String || value instanceof Number || value instanceof Boolean)) {
+                    read.put(key, String.valueOf(value));
+                }
+            });
+        }
+        return read;
     }
 
     private <D, T> Optional<T> read(byte[] content, Class<D> type, String what, Function<D, T> mapping) {

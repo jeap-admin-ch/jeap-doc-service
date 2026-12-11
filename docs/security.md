@@ -98,8 +98,8 @@ beside `/api`, with a security filter chain of its own that answers `GET` and `H
 every other method. `/api/**` stays "a bearer token, always", without an exception carved into it. Nothing below
 `/ui-api` answers what the open sites would not show: the live status of a site (see below), the governance
 excerpt of a system, which repeats what the governance site publishes, and the details of a deployment, answered
-only where a site shows the deployment log. Only the deployment identifier, system, component, environment
-and start time are public. Importing a new upstream field does not publish it. See [The REST API](api.md).
+only where a site shows the deployment log. Only the fields the deployment pages in Confluence showed are
+public, from a fixed list: importing a new upstream field does not publish it. See [The REST API](api.md).
 
 The actuator keeps its own chain from the jEAP monitoring starter, and `/actuator/prometheus` stays behind Basic
 auth - **its password has to be set per instance**, see [Observability](observability.md).

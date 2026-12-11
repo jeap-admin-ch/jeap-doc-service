@@ -44,7 +44,8 @@ class DeploymentDetailsController {
      * is on, so the answer names no site.
      */
     @Operation(summary = "One deployment of the Deployment Log Service",
-            description = "The deployment's identifier, system, component, environment and start time, and the links of "
+            description = "The deployment as the deployment pages in Confluence showed it - what was deployed where, "
+                          + "when and by whom, its state, platform, links, properties and changelog - and the links of "
                           + "the documentation pages it relates to. Answered from the deployments this service "
                           + "imported, never from the Deployment Log Service. 404 as a problem document where no "
                           + "site shows the deployment log, or no deployment of the identifier is imported. A weak "
