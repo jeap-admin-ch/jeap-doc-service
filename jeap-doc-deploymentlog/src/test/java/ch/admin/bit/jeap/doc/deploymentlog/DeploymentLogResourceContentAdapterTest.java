@@ -126,6 +126,63 @@ class DeploymentLogResourceContentAdapterTest {
                 null, List.of()));
     }
 
+    /** A {@code null} inside a list is one odd value: it is left out, and the rest of the body is read. */
+    @Test
+    void read_whenAListHoldsANull_thenOnlyThatElementIsLeftOut() {
+        assertThat(content.environments(bytes("""
+                {"environments": [null, {"name": "PROD", "stagingOrder": 1}]}
+                """)).orElseThrow().environments()).extracting(DeploymentLogEnvironments.Environment::name)
+                .containsExactly("PROD");
+
+        DeploymentLogSystems systems = content.systems(bytes("""
+                {"systems": [null, {"name": "Shipping", "aliases": [null, "ship"],
+                                    "components": [null, {"name": "shipping-api"}]}]}
+                """)).orElseThrow();
+        assertThat(systems.systems()).containsExactly(new DeploymentLogSystems.SystemEntry("Shipping", null,
+                List.of("ship"), List.of(new DeploymentLogSystems.ComponentEntry("shipping-api", null))));
+
+        DeploymentLogCurrentState state = content.currentState(bytes("""
+                {"system": "Shipping", "components": [null, {"name": "shipping-api",
+                   "environments": [null, {"environment": "PROD", "version": "1.0.0"}]}]}
+                """)).orElseThrow();
+        assertThat(state.components().getFirst().environments())
+                .extracting(DeploymentLogCurrentState.Cell::environment).containsExactly("PROD");
+
+        DeploymentLogVersionFlows flows = content.versionFlows(bytes("""
+                {"system": "Shipping", "components": [null, {"name": "shipping-api", "versions": [null,
+                   {"name": "1.2.0", "jiraIssues": [null, {"key": "SHIP-7"}],
+                    "deployments": [null, {"externalId": "d1", "finalDeploymentEnvironments": [null, "PROD"]}]}]}]}
+                """)).orElseThrow();
+        DeploymentLogVersionFlows.Version version = flows.components().getFirst().versions().getFirst();
+        assertThat(version.jiraIssues()).extracting(DeploymentLogJiraIssueLink::key).containsExactly("SHIP-7");
+        assertThat(version.deployments()).singleElement()
+                .satisfies(deployment -> assertThat(deployment.finalDeploymentEnvironments()).containsExactly("PROD"));
+
+        assertThat(content.jiraProjects(bytes("""
+                {"projects": [null, {"key": "SHIP"}]}
+                """))).contains(List.of("SHIP"));
+
+        DeploymentLogJiraIssues issues = content.jiraIssues(bytes("""
+                {"project": "SHIP", "issues": [null, {"key": "SHIP-7", "deployments": [null, "d1"]}]}
+                """)).orElseThrow();
+        assertThat(issues.issues()).singleElement()
+                .satisfies(issue -> assertThat(issue.deployments()).containsExactly("d1"));
+
+        assertThat(content.entry(bytes("""
+                {"externalId": "d1", "deploymentTypes": [null, "CODE"],
+                 "changelog": {"jiraIssues": [null, {"key": "SHIP-7"}]}}
+                """)).orElseThrow().jiraKeys()).containsExactly("SHIP-7");
+
+        DeploymentLogDetails.Deployment details = content.details(bytes("""
+                {"externalId": "d1", "links": [null, {"label": "Run", "url": "https://ci.example/1"}],
+                 "buildJobLinks": [null], "changelog": {"jiraIssues": [null, {"key": "SHIP-7"}]}}
+                """)).orElseThrow();
+        assertThat(details.links()).containsExactly(new DeploymentLogDetails.Link("Run", "https://ci.example/1"));
+        assertThat(details.buildJobLinks()).isEmpty();
+        assertThat(details.changelog().jiraIssues()).extracting(DeploymentLogJiraIssueLink::key)
+                .containsExactly("SHIP-7");
+    }
+
     @Test
     void entry_thenWhatTheListsShowOfTheDeployment() {
         DeploymentLogEntry entry = content.entry(bytes("""

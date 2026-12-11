@@ -58,7 +58,7 @@ class DeploymentLogResourceContentAdapter implements DeploymentLogResourceConten
                 listOf(dto.systems()).stream()
                         .filter(system -> hasText(system.name()))
                         .map(system -> new DeploymentLogSystems.SystemEntry(system.name(), system.group(),
-                                listOf(system.aliases()).stream().filter(Objects::nonNull).toList(),
+                                listOf(system.aliases()),
                                 listOf(system.components()).stream()
                                         .filter(component -> hasText(component.name()))
                                         .map(component -> new DeploymentLogSystems.ComponentEntry(
@@ -121,7 +121,7 @@ class DeploymentLogResourceContentAdapter implements DeploymentLogResourceConten
                                         : new DeploymentLogJiraIssues.LatestDeployment(
                                                 issue.latestDeployment().externalId(),
                                                 instantOf(issue.latestDeployment().startedAt())),
-                                listOf(issue.deployments()).stream().filter(Objects::nonNull).toList()))
+                                listOf(issue.deployments())))
                         .toList()));
     }
 
@@ -137,7 +137,7 @@ class DeploymentLogResourceContentAdapter implements DeploymentLogResourceConten
                 dto.system(),
                 dto.component(),
                 dto.environment(),
-                listOf(dto.deploymentTypes()).stream().filter(Objects::nonNull).toList(),
+                listOf(dto.deploymentTypes()),
                 dto.version() == null ? null : dto.version().name(),
                 dto.changelog() == null ? List.of() : listOf(dto.changelog().jiraIssues()).stream()
                         .map(ContentDtos.JiraIssueDto::key)
@@ -151,7 +151,7 @@ class DeploymentLogResourceContentAdapter implements DeploymentLogResourceConten
                 dto -> new DeploymentLogDetails.Deployment(dto.externalId(), dto.kind(), dto.state(), dto.message(),
                         instantOf(dto.startedAt()), instantOf(dto.endedAt()), dto.startedBy(), dto.system(),
                         dto.component(), dto.environment(), dto.sequence(),
-                        listOf(dto.deploymentTypes()).stream().filter(Objects::nonNull).toList(),
+                        listOf(dto.deploymentTypes()),
                         versionOf(dto.version()), targetOf(dto.target()), remedyChangeOf(dto.remedyChange()),
                         linksOf(dto.links()), linksOf(dto.buildJobLinks()), propertiesOf(dto.properties()),
                         changelogOf(dto.changelog())));
@@ -182,14 +182,14 @@ class DeploymentLogResourceContentAdapter implements DeploymentLogResourceConten
         }
         return new DeploymentLogDetails.Changelog(changelog.comment(), changelog.comparedToVersion(),
                 listOf(changelog.jiraIssues()).stream()
-                        .filter(issue -> issue != null && hasText(issue.key()))
+                        .filter(issue -> hasText(issue.key()))
                         .map(issue -> new DeploymentLogJiraIssueLink(issue.key(), issue.url()))
                         .toList());
     }
 
     private static List<DeploymentLogDetails.Link> linksOf(List<ContentDtos.LinkDto> links) {
         return listOf(links).stream()
-                .filter(link -> link != null && (hasText(link.label()) || hasText(link.url())))
+                .filter(link -> hasText(link.label()) || hasText(link.url()))
                 .map(link -> new DeploymentLogDetails.Link(link.label(), link.url()))
                 .toList();
     }
@@ -233,8 +233,7 @@ class DeploymentLogResourceContentAdapter implements DeploymentLogResourceConten
                         .map(deployment -> new DeploymentLogVersionFlows.Deployment(deployment.externalId(),
                                 deployment.environment(), instantOf(deployment.startedAt()), deployment.state(),
                                 deployment.stagingType(),
-                                listOf(deployment.finalDeploymentEnvironments()).stream()
-                                        .filter(Objects::nonNull).toList()))
+                                listOf(deployment.finalDeploymentEnvironments())))
                         .toList());
     }
 
@@ -271,8 +270,12 @@ class DeploymentLogResourceContentAdapter implements DeploymentLogResourceConten
         }
     }
 
+    /**
+     * A delivered list without its {@code null} elements. A JSON {@code null} inside an array is one odd value: read
+     * as an element, it would throw where the element is used, and {@link #read} would leave the whole body out.
+     */
     private static <T> List<T> listOf(List<T> values) {
-        return values == null ? List.of() : values;
+        return values == null ? List.of() : values.stream().filter(Objects::nonNull).toList();
     }
 
     private static boolean hasText(String value) {
