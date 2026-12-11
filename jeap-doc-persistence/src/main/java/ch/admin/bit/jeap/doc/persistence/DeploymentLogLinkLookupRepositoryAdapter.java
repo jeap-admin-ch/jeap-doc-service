@@ -73,16 +73,38 @@ class DeploymentLogLinkLookupRepositoryAdapter implements DeploymentLogLinkLooku
     @Override
     @Transactional(readOnly = true)
     public Optional<DeploymentLogLinkLookup> newest() {
+        return read("""
+                select l.generated_at, p.kind, p.name_key, p.component_key, p.path
+                from (select site_id, generated_at from deploymentlog_link_lookup
+                      order by generated_at desc, site_id limit 1) l
+                left join deploymentlog_link_page p on p.site_id = l.site_id""");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> generatedAtOf(String siteId) {
+        return jdbc.query("select generated_at from deploymentlog_link_lookup where site_id = ?",
+                        (row, number) -> row.getTimestamp("generated_at").toInstant(), siteId)
+                .stream().findFirst();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<DeploymentLogLinkLookup> of(String siteId) {
+        return read("""
+                select l.generated_at, p.kind, p.name_key, p.component_key, p.path
+                from deploymentlog_link_lookup l
+                left join deploymentlog_link_page p on p.site_id = l.site_id
+                where l.site_id = ?""", siteId);
+    }
+
+    /** One statement, so that the time and the pages are of the same lookup however a build replaces it. */
+    private Optional<DeploymentLogLinkLookup> read(String sql, Object... arguments) {
         Instant[] generatedAt = new Instant[1];
         Map<String, String> systems = new HashMap<>();
         Map<String, Map<String, String>> components = new HashMap<>();
         Map<String, String> issues = new HashMap<>();
-        // One statement, so that the time and the pages are of the same lookup however a build replaces it.
-        jdbc.query("""
-                select l.generated_at, p.kind, p.name_key, p.component_key, p.path
-                from (select site_id, generated_at from deploymentlog_link_lookup
-                      order by generated_at desc, site_id limit 1) l
-                left join deploymentlog_link_page p on p.site_id = l.site_id""", row -> {
+        jdbc.query(sql, row -> {
             generatedAt[0] = row.getTimestamp("generated_at").toInstant();
             String kind = row.getString("kind");
             String name = row.getString("name_key");
@@ -95,7 +117,7 @@ class DeploymentLogLinkLookupRepositoryAdapter implements DeploymentLogLinkLooku
                 issues.put(name, path);
             }
             // No page (a site without any), or a kind a later version writes: this one links to no such page.
-        });
+        }, arguments);
         return generatedAt[0] == null ? Optional.empty()
                 : Optional.of(new DeploymentLogLinkLookup(generatedAt[0], systems, components, issues));
     }

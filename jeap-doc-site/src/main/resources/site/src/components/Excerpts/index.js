@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {
-    TIMEOUT_MS, LAST_DEPLOYMENTS, contextPathOf, governanceUrl, deploymentsUrl, scoreMarker, trendLabel, shortenComment,
+    TIMEOUT_MS, LAST_DEPLOYMENTS, contextPathOf, governanceUrl, deploymentsUrls, combineDeploymentExcerpts, scoreMarker, trendLabel, shortenComment,
     formatDate, formatDateTime, systemRows, componentEntry, complianceLine, sparkline, excerptColumns, environmentLabel,
     isPageEnvironment, currentOn, versionParts, versionNote, differsFromMain, stateText, deploymentRows, lastDeployment,
     deploymentSystems, deploymentVersion,
@@ -9,29 +9,39 @@ import {
 import styles from './styles.module.css';
 
 /**
- * Reads one excerpt once the page has mounted. Until an answer arrives, and on a 204 - nothing to show - any
- * other status, an error or after {@link TIMEOUT_MS}, it hands back null - and the excerpt renders nothing: no frame, no spinner, no message.
- * Without a URL nothing is read.
+ * Reads one excerpt once the page has mounted, from one request or several, whose answers {@code combine} makes
+ * one excerpt of. Until every answer has arrived, and on any status but 200 and 204 - which has nothing to show -
+ * an error or after {@link TIMEOUT_MS}, it hands back null - and the excerpt renders nothing: no frame, no spinner,
+ * no message. A part of the excerpt is not shown as if it were the whole. Without a request nothing is read.
  */
-function useExcerpt(url) {
+function useExcerpt(urls, combine) {
     const [excerpt, setExcerpt] = useState(null);
+    const key = urls.join('\n');
     useEffect(() => {
-        if (!url) return undefined;
+        if (urls.length === 0) return undefined;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
-        fetch(url, {signal: controller.signal, credentials: 'same-origin', cache: 'no-cache',
-            headers: {Accept: 'application/json'}})
-            .then(response => (response.status === 200 ? response.json() : null))
-            .then(payload => setExcerpt(payload && typeof payload === 'object' ? payload : null))
+        Promise.all(urls.map(url => fetch(url, {signal: controller.signal, credentials: 'same-origin',
+            cache: 'no-cache', headers: {Accept: 'application/json'}})
+            .then(response => {
+                if (response.status === 204) return null;
+                if (response.status !== 200) throw new Error(`excerpt answered ${response.status}`);
+                return response.json().then(payload => (payload && typeof payload === 'object' ? payload : null));
+            })))
+            .then(answers => setExcerpt(combine(answers)))
             .catch(() => setExcerpt(null))
             .finally(() => clearTimeout(timeout));
         return () => {
             clearTimeout(timeout);
             controller.abort();
         };
-    }, [url]);
+        // The requests are what the key names; a new array of the same requests reads nothing again.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [key, combine]);
     return excerpt;
 }
+
+const single = answers => answers[0] ?? null;
 
 function Link({href, className, children}) {
     return href ? <a className={className} href={href}>{children}</a> : <span className={className}>{children}</span>;
@@ -288,8 +298,8 @@ export default function Excerpts({entry}) {
     const {siteConfig: {baseUrl, customFields: {docSite, excerptEnvironments}}} = useDocusaurusContext();
     const contextPath = contextPathOf(baseUrl, docSite);
     const columns = excerptColumns(excerptEnvironments);
-    const deployments = useExcerpt(entry.components.length > 0 ? deploymentsUrl(contextPath, entry.components) : null);
-    const governance = useExcerpt(governanceUrl(contextPath, entry.system));
+    const deployments = useExcerpt(deploymentsUrls(contextPath, entry.components), combineDeploymentExcerpts);
+    const governance = useExcerpt([governanceUrl(contextPath, entry.system)], single);
     const system = entry.page === 'system';
     return (
         <>

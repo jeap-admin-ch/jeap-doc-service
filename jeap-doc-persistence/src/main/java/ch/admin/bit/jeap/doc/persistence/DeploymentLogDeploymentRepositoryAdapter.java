@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDay;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDayContent;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository.ComponentOfSystem;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
@@ -17,8 +18,10 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -150,11 +153,22 @@ class DeploymentLogDeploymentRepositoryAdapter implements DeploymentLogDeploymen
 
     @Override
     @Transactional(readOnly = true)
-    public List<DeploymentLogDeployment> latestOfComponents(Collection<String> components, int perComponent) {
-        if (components.isEmpty() || perComponent < 1) {
+    public List<DeploymentLogDeployment> latestOfComponents(Collection<ComponentOfSystem> components,
+                                                            int perComponent) {
+        // Each pair once, as the database folds it: a pair twice would join, and rank, every deployment twice.
+        Map<List<String>, ComponentOfSystem> pairs = new LinkedHashMap<>();
+        for (ComponentOfSystem pair : components) {
+            if (pair.system() != null && pair.component() != null) {
+                pairs.putIfAbsent(List.of(pair.system().toLowerCase(Locale.ROOT),
+                        pair.component().toLowerCase(Locale.ROOT)), pair);
+            }
+        }
+        if (pairs.isEmpty() || perComponent < 1) {
             return List.of();
         }
-        return deployments.findLatestOfComponents(components.stream().distinct().toArray(String[]::new),
+        return deployments.findLatestOfComponents(
+                        pairs.values().stream().map(ComponentOfSystem::system).toArray(String[]::new),
+                        pairs.values().stream().map(ComponentOfSystem::component).toArray(String[]::new),
                         perComponent).stream()
                 .map(DeploymentLogDeploymentRepositoryAdapter::domainOf)
                 .toList();

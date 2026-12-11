@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDay;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDayContent;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository.ComponentOfSystem;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -192,21 +193,29 @@ class DeploymentLogDeploymentRepositoryAdapterIT extends PostgresTestContainerBa
      * ignoring case, on both sides.
      */
     @Test
-    void latestOfComponents_thenTheNewestOfEachComponent() {
+    void latestOfComponents_thenTheNewestOfEachComponentOfItsSystem() {
         Instant at = Instant.parse("2002-02-25T00:00:00Z");
         store(component("excerpt-1", "Orders-X", "orders-x-api", "DEV-X", at),
                 component("excerpt-2", "orders-x", "orders-x-api", "REF-X", at.plusSeconds(60)),
                 component("excerpt-3", "orders-x", "Orders-X-API", "PROD-X", at.plusSeconds(120)),
                 component("excerpt-4", "orders-x", "orders-x-web", "PROD-X", at.plusSeconds(30)),
                 component("excerpt-5", "orders-x", "orders-x-web", "DEV-X", at.plusSeconds(90)),
-                component("excerpt-6", "orders-x", "orders-x-batch", "DEV-X", at.plusSeconds(180)));
+                component("excerpt-6", "orders-x", "orders-x-batch", "DEV-X", at.plusSeconds(180)),
+                // The same name in another system is another component.
+                component("excerpt-7", "shipping-x", "orders-x-api", "PROD-X", at.plusSeconds(240)));
 
-        assertThat(deployments.latestOfComponents(List.of("ORDERS-X-API", "orders-x-web"), 2))
+        assertThat(deployments.latestOfComponents(List.of(new ComponentOfSystem("ORDERS-X", "ORDERS-X-API"),
+                        new ComponentOfSystem("orders-x", "orders-x-web")), 2))
                 .extracting(DeploymentLogDeployment::externalId)
                 .containsExactly("excerpt-3", "excerpt-5", "excerpt-2", "excerpt-4");
-        assertThat(deployments.latestOfComponents(List.of("orders-x-api"), 5))
+        // A pair named twice, in another case, still ranks each deployment once.
+        assertThat(deployments.latestOfComponents(List.of(new ComponentOfSystem("orders-x", "orders-x-api"),
+                        new ComponentOfSystem("Orders-X", "Orders-X-Api")), 3))
                 .extracting(DeploymentLogDeployment::externalId)
                 .containsExactly("excerpt-3", "excerpt-2", "excerpt-1");
+        assertThat(deployments.latestOfComponents(List.of(new ComponentOfSystem("shipping-x", "orders-x-api")), 5))
+                .extracting(DeploymentLogDeployment::externalId)
+                .containsExactly("excerpt-7");
         assertThat(deployments.latestOfComponents(List.of(), 5)).isEmpty();
     }
 

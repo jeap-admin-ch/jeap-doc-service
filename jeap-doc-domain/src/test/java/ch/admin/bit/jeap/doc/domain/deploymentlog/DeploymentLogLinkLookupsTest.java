@@ -57,6 +57,23 @@ class DeploymentLogLinkLookupsTest {
         assertThat(lookups.current()).containsSame(next);
     }
 
+    /** Each site has pages of its own: another site's newer publication is not this site's. */
+    @Test
+    void ofSite_thenThatSitesNewestOnly_heldUntilANewerOneOfItIsStored() {
+        DeploymentLogLinkLookup history = lookupAt(FIRST, "systems/shipping/");
+        lookups.published("history", history);
+        lookups.published("deployments", lookupAt(NEXT, "systems/shipping-2/"));
+
+        assertThat(lookups.ofSite("history")).containsSame(history);
+        assertThat(lookups.ofSite("history")).containsSame(history);
+        assertThat(stored.reads()).isEqualTo(1);
+        assertThat(lookups.ofSite("archive")).isEmpty();
+
+        DeploymentLogLinkLookup next = lookupAt(NEXT, "systems/shipping-3/");
+        stored.store("history", next);
+        assertThat(lookups.ofSite("history")).containsSame(next);
+    }
+
     @Test
     void linksOf_thenFoundIgnoringCaseAndUnderTheKeysTheChangelogNames() {
         DeploymentLogLinkLookup lookup = new DeploymentLogLinkLookup(FIRST, Map.of("shipping", "systems/shipping/"),

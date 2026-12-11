@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.Site;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository.ComponentOfSystem;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +35,7 @@ import java.util.function.Function;
  * <p>
  * <b>Only where a site publishes the deployment log.</b> What is read here is open, and must not show what no open
  * site shows. The links lead into that site, to the pages its newest publication wrote
- * ({@link DeploymentLogLinkLookups}), so a link leads to a page the site has.
+ * ({@link DeploymentLogLinkLookups#ofSite}), so a link leads to a page the site has.
  * <p>
  * <b>Matched by the component's name</b>, exactly first and ignoring case after that. The architecture model and
  * the deployment data may file a component under systems of different names, so the system is never matched.
@@ -149,8 +150,10 @@ public class DeploymentExcerpts {
                 .filter(Objects::nonNull)
                 .toList()));
         Map<String, List<DeploymentLogEntry>> latest = new HashMap<>();
-        for (DeploymentLogEntry entry : entriesById(deployments.latestOfComponents(
-                known.values().stream().map(Known::name).toList(), LAST_DEPLOYMENTS)).values()) {
+        // Of the component of the system it was matched in: another system may have one of the same name.
+        for (DeploymentLogEntry entry : entriesById(deployments.latestOfComponents(known.values().stream()
+                .map(component -> new ComponentOfSystem(component.system(), component.name()))
+                .toList(), LAST_DEPLOYMENTS)).values()) {
             if (entry.component() != null) {
                 latest.computeIfAbsent(DeploymentLogSlugs.keyOf(entry.component()), key -> new ArrayList<>())
                         .add(entry);
@@ -166,7 +169,9 @@ public class DeploymentExcerpts {
                     .filter(cell -> cell.version() != null)
                     .map(cell -> new DeploymentExcerpt.Current(cell.environment(), cell.version(),
                             inOwnZone(cell.deployedAt()), stateOf(currentDeployments.get(cell.externalId())),
-                            linksOfSite.details(cell.externalId())))
+                            // The current state may name a deployment not stored here, whose details are none.
+                            currentDeployments.containsKey(cell.externalId())
+                                    ? linksOfSite.details(cell.externalId()) : null))
                     .toList()
                     : List.of();
             List<DeploymentExcerpt.Deployment> lastDeployments = latest.getOrDefault(entry.getKey(), List.of())
@@ -231,12 +236,13 @@ public class DeploymentExcerpts {
     }
 
     /**
-     * The links of the site's newest publication. Before the site is first published, or where they cannot be
-     * read, there is none: the site has no page to lead to yet, not even the details page.
+     * The links of this site's newest publication - not another site's, whose pages may differ. Before the site
+     * is first published, or where they cannot be read, there is none: the site has no page to lead to yet, not
+     * even the details page.
      */
     private Links linksOf(Site site) {
         try {
-            return links.current().map(lookup -> new Links(site.routePrefix(), lookup)).orElse(Links.NONE);
+            return links.ofSite(site.id()).map(lookup -> new Links(site.routePrefix(), lookup)).orElse(Links.NONE);
         } catch (RuntimeException e) {
             log.warn("The links of the deployment excerpt could not be read; it is answered without them: {}",
                     e.getMessage());

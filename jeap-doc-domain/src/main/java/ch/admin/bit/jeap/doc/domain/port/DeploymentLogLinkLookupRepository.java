@@ -22,4 +22,10 @@ public interface DeploymentLogLinkLookupRepository {
 
     /** The newest lookup of any site. */
     Optional<DeploymentLogLinkLookup> newest();
+
+    /** When the build wrote the site's lookup, without reading the lookup; empty before the site is published. */
+    Optional<Instant> generatedAtOf(String siteId);
+
+    /** The site's lookup, empty before the site is published. */
+    Optional<DeploymentLogLinkLookup> of(String siteId);
 }

@@ -172,10 +172,34 @@ export function sparkline(history, width, height) {
 /** How many deployments the component page lists. */
 export const LAST_DEPLOYMENTS = 5;
 
+/** How many components one request of the deployment excerpt may name; the endpoint refuses more. */
+export const COMPONENTS_PER_REQUEST = 100;
+
 /** Where the deployment excerpt of the components is read: one parameter per component, in the page's order. */
 export function deploymentsUrl(contextPath, components) {
     const query = components.map(name => `component=${encodeURIComponent(name)}`).join('&');
     return `${contextPath}/ui-api/excerpts/deployments?${query}`;
+}
+
+/**
+ * The requests that read the deployment excerpt of the components: one per {@link COMPONENTS_PER_REQUEST}, so that
+ * a system with more components than one request may name still shows them all. None without a component.
+ */
+export function deploymentsUrls(contextPath, components) {
+    const urls = [];
+    for (let start = 0; start < components.length; start += COMPONENTS_PER_REQUEST) {
+        urls.push(deploymentsUrl(contextPath, components.slice(start, start + COMPONENTS_PER_REQUEST)));
+    }
+    return urls;
+}
+
+/**
+ * The answers of the requests as one excerpt: their components together. An answer without content - nothing to
+ * show for its components - adds none; null where no answer has any.
+ */
+export function combineDeploymentExcerpts(answers) {
+    const components = answers.flatMap(answer => (Array.isArray(answer?.components) ? answer.components : []));
+    return components.length > 0 ? {components} : null;
 }
 
 /**
@@ -276,12 +300,22 @@ export function deploymentRows(excerpt, componentNames) {
     return [...known].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * The moment a time stands for, for comparing: the offsets of two times may differ - around the change from summer
+ * time, 02:15+01:00 is after 02:45+02:00 - so their text does not order them. A time that cannot be read is the
+ * earliest.
+ */
+function instantOf(time) {
+    const moment = typeof time === 'string' ? Date.parse(time) : Number.NaN;
+    return Number.isNaN(moment) ? Number.NEGATIVE_INFINITY : moment;
+}
+
 /** The newest of the rows' latest deployments, with the component it is of; null where there is none. */
 export function lastDeployment(rows) {
     let newest = null;
     for (const component of rows) {
         for (const deployment of component.lastDeployments ?? []) {
-            if (!newest || String(deployment.startedAt ?? '') > String(newest.startedAt ?? '')) {
+            if (!newest || instantOf(deployment.startedAt) > instantOf(newest.startedAt)) {
                 newest = {...deployment, component: component.name};
             }
         }

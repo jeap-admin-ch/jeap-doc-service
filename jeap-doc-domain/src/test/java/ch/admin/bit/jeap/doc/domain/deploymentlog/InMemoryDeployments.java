@@ -120,16 +120,21 @@ final class InMemoryDeployments implements DeploymentLogDeploymentRepository {
     }
 
     @Override
-    public List<DeploymentLogDeployment> latestOfComponents(Collection<String> components, int perComponent) {
-        Set<String> keys = components.stream().map(name -> name.toLowerCase(Locale.ROOT))
+    public List<DeploymentLogDeployment> latestOfComponents(
+            Collection<DeploymentLogDeploymentRepository.ComponentOfSystem> components, int perComponent) {
+        Set<List<String>> keys = components.stream().map(pair -> keyOf(pair.system(), pair.component()))
                 .collect(Collectors.toSet());
-        Map<String, Integer> listed = new HashMap<>();
+        Map<List<String>, Integer> listed = new HashMap<>();
         return byId.values().stream()
-                .filter(deployment -> keys.contains(deployment.component().toLowerCase(Locale.ROOT)))
+                .filter(deployment -> keys.contains(keyOf(deployment.system(), deployment.component())))
                 .sorted(NEWEST_FIRST)
-                .filter(deployment -> listed.merge(deployment.component().toLowerCase(Locale.ROOT), 1, Integer::sum)
-                                      <= perComponent)
+                .filter(deployment -> listed.merge(keyOf(deployment.system(), deployment.component()), 1,
+                        Integer::sum) <= perComponent)
                 .toList();
+    }
+
+    private static List<String> keyOf(String system, String component) {
+        return List.of(system.toLowerCase(Locale.ROOT), component.toLowerCase(Locale.ROOT));
     }
 
     @Override

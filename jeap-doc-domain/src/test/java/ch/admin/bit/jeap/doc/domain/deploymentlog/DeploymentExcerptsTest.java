@@ -178,6 +178,53 @@ class DeploymentExcerptsTest {
         assertThat(component.system().link()).isEqualTo("/site/deployments/systems/orders/");
     }
 
+    /** Another site's pages are not this site's: its newer publication does not link this one. */
+    @Test
+    void ofComponents_whenOnlyAnotherSiteWasPublished_thenWithoutLinks() {
+        storeOrders();
+        publishTheSite("deployments");
+        DeploymentLogExcerptProperties properties = new DeploymentLogExcerptProperties();
+        properties.setSite("history");
+
+        DeploymentExcerpt.Component component = excerpts(sites("deployments", "history"), properties)
+                .ofComponents(List.of("orders-api")).orElseThrow().components().getFirst();
+
+        assertThat(component.link()).isNull();
+        assertThat(component.system().link()).isNull();
+        assertThat(component.current()).allSatisfy(current -> assertThat(current.details()).isNull());
+    }
+
+    /** A current version whose deployment is not stored here is shown, without details that would not open. */
+    @Test
+    void ofComponents_whenTheDeploymentOfACurrentVersionIsNotStored_thenItHasNoDetails() {
+        storeOrders();
+        stored.currentState(new DeploymentLogCurrentState("orders", List.of(new DeploymentLogCurrentState.Component(
+                "orders-api", true, List.of(cell("PROD", "1.1.0", "2026-10-01T14:00:00Z", "orders-api-PROD-gone"))))));
+        publishTheSite();
+
+        DeploymentExcerpt.Component component = excerpts(Map.of("deployments", deploymentSite()))
+                .ofComponents(List.of("orders-api")).orElseThrow().components().getFirst();
+
+        assertThat(component.current()).containsExactly(new DeploymentExcerpt.Current("PROD", "1.1.0",
+                at("2026-10-01T16:00:00+02:00"), null, null));
+    }
+
+    /** Two systems may each have a component of one name; the excerpt shows the one it matched. */
+    @Test
+    void ofComponents_whenAnotherSystemHasAComponentOfTheSameName_thenOnlyItsOwnDeployments() {
+        storeOrders();
+        stored.systems(new DeploymentLogSystems(List.of(system("orders", "orders-api"), system("legacy", "orders-api"))))
+                .deployments(entry("legacy-orders-api-1", false, "SUCCESS", "2026-11-20T09:00:00Z", "legacy",
+                        "orders-api", "PROD", "0.1.0"));
+
+        DeploymentExcerpt.Component component = excerpts(Map.of("deployments", deploymentSite()))
+                .ofComponents(List.of("orders-api")).orElseThrow().components().getFirst();
+
+        assertThat(component.system().name()).isEqualTo("orders");
+        assertThat(component.lastDeployments()).hasSize(DeploymentExcerpts.LAST_DEPLOYMENTS)
+                .noneMatch(deployment -> "0.1.0".equals(deployment.version()));
+    }
+
     /** What is stored is not shown on any open site then, so it is not answered either. */
     @Test
     void ofComponents_whenNoSiteShowsTheDeploymentLog_thenNothing() {
@@ -209,7 +256,7 @@ class DeploymentExcerptsTest {
     @Test
     void ofComponents_whenTheSiteIsTheDefaultOne_thenTheLinksHaveNoPrefix() {
         storeOrders();
-        publishTheSite();
+        publishTheSite("default");
 
         DeploymentExcerpt.Component component = excerpts(Map.of("default", deploymentSite()))
                 .ofComponents(List.of("orders-api")).orElseThrow().components().getFirst();
@@ -220,7 +267,7 @@ class DeploymentExcerptsTest {
     @Test
     void construction_whenSeveralSitesShowTheDeploymentLog_thenTheNamedOne() {
         storeOrders();
-        publishTheSite();
+        publishTheSite("history");
         DeploymentLogExcerptProperties properties = new DeploymentLogExcerptProperties();
         properties.setSite("history");
 
@@ -274,7 +321,11 @@ class DeploymentExcerptsTest {
     }
 
     private void publishTheSite() {
-        lookups.store("deployments", new DeploymentLogLinkLookup(Instant.parse("2026-11-20T11:00:00Z"),
+        publishTheSite("deployments");
+    }
+
+    private void publishTheSite(String siteId) {
+        lookups.store(siteId, new DeploymentLogLinkLookup(Instant.parse("2026-11-20T11:00:00Z"),
                 Map.of("orders", "/systems/orders/", "ops-orders", "/systems/ops-orders/"),
                 Map.of("orders", Map.of("orders-api", "/systems/orders/components/orders-api/")), Map.of()));
     }

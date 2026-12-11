@@ -88,6 +88,20 @@ class DeploymentLogLinkLookupRepositoryAdapterIT extends PostgresTestContainerBa
         assertThat(lookups.newest()).contains(next);
     }
 
+    @Test
+    void of_withSeveralSites_thenThatSitesOwn() {
+        DeploymentLogLinkLookup first = new DeploymentLogLinkLookup(FIRST, Map.of("shipping", "systems/shipping/"),
+                Map.of("shipping", Map.of("shipping-api", "systems/shipping/components/shipping-api/")), Map.of());
+        lookups.store("deployments", first);
+        lookups.store("other-deployments", new DeploymentLogLinkLookup(NEXT, Map.of("orders", "systems/orders/"),
+                Map.of(), Map.of()));
+
+        assertThat(lookups.generatedAtOf("deployments")).contains(FIRST);
+        assertThat(lookups.of("deployments")).contains(first);
+        assertThat(lookups.generatedAtOf("unpublished")).isEmpty();
+        assertThat(lookups.of("unpublished")).isEmpty();
+    }
+
     /** A whole site's pages are written as one batch; a site with many issue views is no special case. */
     @Test
     void store_withThousandsOfPages_thenAllAreReadBack() {

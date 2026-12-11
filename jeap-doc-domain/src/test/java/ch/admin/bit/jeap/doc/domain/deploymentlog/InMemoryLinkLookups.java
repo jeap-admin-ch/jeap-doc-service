@@ -35,7 +35,16 @@ public final class InMemoryLinkLookups implements DeploymentLogLinkLookupReposit
         return newestLookup();
     }
 
+    @Override
+    public Optional<Instant> generatedAtOf(String siteId) {
+        failIfAsked();
+        return Optional.ofNullable(bySite.get(siteId)).map(DeploymentLogLinkLookup::generatedAt);
+    }
+
+    @Override
     public Optional<DeploymentLogLinkLookup> of(String siteId) {
+        failIfAsked();
+        reads.incrementAndGet();
         return Optional.ofNullable(bySite.get(siteId));
     }
 

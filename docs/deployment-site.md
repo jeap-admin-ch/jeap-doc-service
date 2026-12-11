@@ -148,7 +148,7 @@ version per environment and the latest deployments of their components, read in 
 shows there as soon as the import stored it; no page of either site is built for it.
 
 The excerpt links into this site - a system to its overview, a component to its page with the version flow, a
-version to its details - to the pages of the site's newest publication, as the details do. Where an instance
+version to its details - to the pages of this site's newest publication. Where an instance
 has more than one site of `content: deployment-log`, `jeap.doc.deploymentlog.excerpts.site` names the one the
 excerpts link into, and the service does not start without it. An instance without such a site shows no
 deployment excerpt.

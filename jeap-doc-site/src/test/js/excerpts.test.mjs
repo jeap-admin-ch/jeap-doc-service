@@ -5,7 +5,7 @@ import {
     systemRows, componentEntry, complianceLine, sparkline, COMMENT_LIMIT,
     deploymentsUrl, excerptColumns, environmentLabel, isPageEnvironment, currentOn, versionParts, versionNote,
     formatShortDate, differsFromMain, deploymentState, stateText, deploymentRows, lastDeployment, deploymentSystems,
-    deploymentVersion,
+    deploymentVersion, deploymentsUrls, combineDeploymentExcerpts, COMPONENTS_PER_REQUEST,
 } from '../../main/resources/site/src/components/Excerpts/model.mjs';
 
 test('the placeholder is read, and anything else is not an excerpt', () => {
@@ -199,6 +199,35 @@ test('the last deployment of a system is the newest of all its components, with 
     assert.equal(lastDeployment([ordersWeb, ORDERS_API]).component, 'orders-api');
     assert.equal(lastDeployment([ordersWeb, ORDERS_API]).state, 'STARTED');
     assert.equal(lastDeployment([{...ORDERS_API, lastDeployments: []}]), null);
+});
+
+test('the last deployment is the newest moment, also where summer time ends and the offsets differ', () => {
+    // 02:15+01:00 is 01:15Z, after 02:45+02:00, which is 00:45Z - though its text sorts before it.
+    const ordersApi = {...ORDERS_API, lastDeployments: [
+        {environment: 'REF', version: '1.0.0', startedAt: '2026-10-25T02:45:00+02:00', state: 'SUCCESS'}]};
+    const ordersWeb = {...ORDERS_API, name: 'orders-web', lastDeployments: [
+        {environment: 'REF', version: '2.0.0', startedAt: '2026-10-25T02:15:00+01:00', state: 'SUCCESS'}]};
+    assert.equal(lastDeployment([ordersApi, ordersWeb]).component, 'orders-web');
+    assert.equal(lastDeployment([ordersWeb, ordersApi]).component, 'orders-web');
+});
+
+test('more components than one request may name are read in several requests', () => {
+    const names = Array.from({length: 2 * COMPONENTS_PER_REQUEST + 1}, (_, index) => `orders-${index}`);
+    const urls = deploymentsUrls('/docs', names);
+    assert.equal(urls.length, 3);
+    assert.deepEqual(urls.map(url => new URL(url, 'http://host').searchParams.getAll('component').length),
+        [COMPONENTS_PER_REQUEST, COMPONENTS_PER_REQUEST, 1]);
+    assert.equal(urls[2], '/docs/ui-api/excerpts/deployments?component=orders-200');
+    assert.deepEqual(deploymentsUrls('/docs', ['orders-api']), [deploymentsUrl('/docs', ['orders-api'])]);
+    assert.deepEqual(deploymentsUrls('/docs', []), []);
+});
+
+test('the answers of several requests are one excerpt, and none where no answer has a component', () => {
+    const ordersWeb = {...ORDERS_API, name: 'orders-web'};
+    assert.deepEqual(combineDeploymentExcerpts([{components: [ORDERS_API]}, null, {components: [ordersWeb]}]),
+        {components: [ORDERS_API, ordersWeb]});
+    assert.equal(combineDeploymentExcerpts([null, {components: []}]), null);
+    assert.equal(combineDeploymentExcerpts([]), null);
 });
 
 test('each system of the deployment log the components belong to is linked once', () => {

@@ -73,13 +73,18 @@ public interface DeploymentLogDeploymentRepository {
     List<DeploymentLogDeployment> latestOfSystem(String system, String environment, Instant since, int limit);
 
     /**
-     * The latest deployments of each of the components, of any system, on every environment and of any age.
+     * The latest deployments of each of the components, on every environment and of any age. A component is one
+     * of its system: two systems may each have a component of the same name.
      *
-     * @param components   the components' names, matched ignoring case
+     * @param components   the components with their systems, both matched ignoring case
      * @param perComponent how many at most of each component
      * @return the newest first, ties by identifier
      */
-    List<DeploymentLogDeployment> latestOfComponents(Collection<String> components, int perComponent);
+    List<DeploymentLogDeployment> latestOfComponents(Collection<ComponentOfSystem> components, int perComponent);
+
+    /** A component of the deployment log, under the system it belongs to there. */
+    record ComponentOfSystem(String system, String component) {
+    }
 
     /** The latest deployments of every system on one environment, matched ignoring case, the newest first. */
     List<DeploymentLogDeployment> latestOnEnvironment(String environment, Instant since, int limit);

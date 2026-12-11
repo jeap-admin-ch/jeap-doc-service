@@ -43,17 +43,22 @@ interface DeploymentLogDeploymentJpaRepository extends JpaRepository<DeploymentL
                                                            @Param("since") Instant since, Limit limit);
 
     /**
-     * The latest deployments of each component, ranked per component. Both sides are lowered by the database,
-     * which is what the index of the component holds, and the names are bound as one array, as in clearForDay.
+     * The latest deployments of each component of its system, ranked per pair. Both sides are lowered by the
+     * database, which is what the index of the component holds. The pairs are bound as two arrays of the same
+     * length, as in clearForDay, and unnested side by side; the caller passes each pair once.
      */
     @Query(value = "select d.* from deploymentlog_deployment d where d.external_id in ("
-                   + "select ranked.external_id from (select external_id, row_number() over ("
-                   + "partition by lower(component) order by started_at desc, external_id desc) as position "
-                   + "from deploymentlog_deployment "
-                   + "where lower(component) = any(select lower(name) from unnest(:components) as name)) ranked "
+                   + "select ranked.external_id from (select deployment.external_id, row_number() over ("
+                   + "partition by lower(deployment.system_name), lower(deployment.component) "
+                   + "order by deployment.started_at desc, deployment.external_id desc) as position "
+                   + "from deploymentlog_deployment deployment "
+                   + "join unnest(:systems, :components) as wanted(system_name, component) "
+                   + "on lower(deployment.component) = lower(wanted.component) "
+                   + "and lower(deployment.system_name) = lower(wanted.system_name)) ranked "
                    + "where ranked.position <= :perComponent) "
                    + "order by d.started_at desc, d.external_id desc", nativeQuery = true)
-    List<DeploymentLogDeploymentEntity> findLatestOfComponents(@Param("components") String[] components,
+    List<DeploymentLogDeploymentEntity> findLatestOfComponents(@Param("systems") String[] systems,
+                                                               @Param("components") String[] components,
                                                                @Param("perComponent") int perComponent);
 
     /** The environment is matched ignoring case, as in findLatestOfSystem, and its index holds it lowered. */

@@ -842,8 +842,9 @@ its own entry, so all pages of a system share one entity tag and one cache entry
 `GET /ui-api/excerpts/deployments?component={component}&component={component}` is what a system's and a
 component's architecture page show of the components' deployments. Each `component` is a component's name in
 the architecture model, matched against the deployment log's names exactly and, failing that, ignoring case. A
-system page names all of its components in one request, at most 100. The system is never matched: the
-Deployment Log Service may file a component under a system named otherwise than in the architecture model. It
+system page names its components in one request, at most 100, and in one request per 100 where it has more. The
+system is never matched: the Deployment Log Service may file a component under a system named otherwise than in
+the architecture model. It
 is answered from what the [deployment-log import](deployment-log-import.md) stored, **never from the Deployment
 Log Service**.
 
@@ -873,14 +874,16 @@ Log Service**.
 - `system` is the system the deployment log files the component under.
 - `current` is the version on each environment the component runs on, in staging order, with the deployment
   that put it there: its start as `deployedAt`, its state and its details page. `environment` is the deployment
-  log's name for it; a page matches it to its own environments ignoring case.
+  log's name for it; a page matches it to its own environments ignoring case. Where that deployment is not
+  stored here, `state` and `details` are `null`: its details would not open.
 - `lastDeployments` are the component's five latest deployments and undeployments by start time, in every
-  state, the newest first, whatever their age.
+  state, the newest first, whatever their age - of the component in its `system`: two systems may each have a
+  component of the same name.
 - Times carry the offset of this service's time zone, as for the governance excerpt.
 - Links are paths including the context path, into the site with `content: deployment-log` - the one
-  `jeap.doc.deploymentlog.excerpts.site` names where there are several. They lead to the pages of the site's
-  **newest publication**, as the links of the details do, and are `null` where that publication has no such
-  page. Before the site is first published, every link is `null`, the details pages included.
+  `jeap.doc.deploymentlog.excerpts.site` names where there are several. They lead to the pages of **that
+  site's newest publication**, and are `null` where that publication has no such page. Before that site is first
+  published, every link is `null`, the details pages included - also where another site was published.
 - A weak `ETag` over the body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match`, as above.
 - `204` without a body where no site shows the deployment log, nothing has been imported yet, or the
   deployment log knows none of the components - for the same reason as the governance excerpt's `204`.
