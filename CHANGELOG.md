@@ -17,7 +17,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a component or with too many.
 - `jeap.doc.deploymentlog.excerpts.site` names the deployment site the excerpts link into. It is only needed,
   and then required, where an instance configures more than one site with `content: deployment-log`.
-- An index of the deployments by component (migration `V1_16_0`).
+- An index of the deployments by system and component (migration `V1_16_0`).
 
 ## [6.7.0] - 2026-12-13
 

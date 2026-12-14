@@ -1,4 +1,4 @@
 -- The latest deployments of each component of an architecture page, on every stage: the deployment excerpt. The
--- component is matched ignoring case, as the excerpt matches it, so it is indexed lowered.
+-- system and component are matched ignoring case, as the excerpt matches them, so they are indexed lowered.
 create index deploymentlog_deployment_component
-    on deploymentlog_deployment (lower(component), started_at);
+    on deploymentlog_deployment (lower(system_name), lower(component), started_at);

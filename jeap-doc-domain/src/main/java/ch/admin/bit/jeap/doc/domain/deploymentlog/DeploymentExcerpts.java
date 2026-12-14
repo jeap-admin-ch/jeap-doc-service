@@ -244,8 +244,7 @@ public class DeploymentExcerpts {
         try {
             return links.ofSite(site.id()).map(lookup -> new Links(site.routePrefix(), lookup)).orElse(Links.NONE);
         } catch (RuntimeException e) {
-            log.warn("The links of the deployment excerpt could not be read; it is answered without them: {}",
-                    e.getMessage());
+            log.warn("The links of the deployment excerpt could not be read; it is answered without them.", e);
             return Links.NONE;
         }
     }

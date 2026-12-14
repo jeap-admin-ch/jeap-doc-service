@@ -44,7 +44,7 @@ interface DeploymentLogDeploymentJpaRepository extends JpaRepository<DeploymentL
 
     /**
      * The latest deployments of each component of its system, ranked per pair. Both sides are lowered by the
-     * database, which is what the index of the component holds. The pairs are bound as two arrays of the same
+     * database, which is what the index of the system and component holds. The pairs are bound as two arrays of the same
      * length, as in clearForDay, and unnested side by side; the caller passes each pair once.
      */
     @Query(value = "select d.* from deploymentlog_deployment d where d.external_id in ("
