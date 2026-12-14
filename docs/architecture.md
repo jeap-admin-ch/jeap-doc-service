@@ -213,7 +213,8 @@ noticing. What each side does is [Generating the documentation](generation.md).
 ## Verifying the contracts the service is a provider of
 
 Other services hold [Pact](https://docs.pact.io/) contracts with the doc service as their provider - today the
-Governance Service's call to [the governance webhook](governance-import.md#the-webhook-and-the-schedule-behind-it).
+Governance Service's call to [the governance webhook](governance-import.md#the-webhook-and-the-schedule-behind-it)
+and the Deployment Log Service's call to [the deployment-log webhook](deployment-log-import.md#the-webhook).
 An instance verifies them with `jeap-doc-test`: it adds that module as a test dependency, one empty class that
 extends `PactProviderTestBase` and names its own Pact participant through `Pacticipants`, and a
 `pact-verify.yml` that runs the class.
@@ -221,8 +222,19 @@ extends `PactProviderTestBase` and names its own Pact participant through `Pacti
 The verification starts the real application with the profile `pact-provider-test` against a PostgreSQL and an
 S3-compatible object storage in containers, so **it needs a Docker daemon**. The calls are authenticated for real:
 the application serves a test JWKS, and a fresh token carrying the role the call needs replaces whatever token
-the consumer recorded - a recorded token would be expired by the time a provider verifies it. The search and
-every build are switched off, so nothing generates a site behind a verification's back.
+the consumer recorded - a recorded token would be expired by the time a provider verifies it. Which role that is
+follows from the webhook the interaction calls: `governance-notifications` for the governance webhook,
+`deployment-log-notifications` for the deployment-log webhook, and none for any other path. A request without a
+token is left without one. The search and every build are switched off, so nothing generates a site behind a
+verification's back.
+
+A consumer names the provider state of the webhook it calls. Neither needs anything prepared: the call is
+answered before anything is read.
+
+| Webhook        | Provider state                                     |
+|----------------|----------------------------------------------------|
+| Governance     | `The governance webhook accepts notifications`     |
+| Deployment log | `The deployment-log webhook accepts notifications` |
 
 The images default to the public ones and can be pointed at a mirror with the system properties
 `doc.test.postgres-image` and `doc.test.object-storage-image`. The site generator's startup check still runs

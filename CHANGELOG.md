@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.9.0] - 2026-12-14
+
+### Added
+- `PactProviderTestBase` (jeap-doc-test) verifies the Deployment Log Service's contract with the deployment-log
+  webhook too, with the provider state `The deployment-log webhook accepts notifications`. The token it signs
+  carries the role of the webhook the interaction calls: `deployment-log-notifications` or
+  `governance-notifications`, and none for any other path.
+
 ## [6.8.0] - 2026-12-14
 
 ### Added

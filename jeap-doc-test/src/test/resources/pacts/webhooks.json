@@ -1,0 +1,107 @@
+{
+  "consumer": {
+    "name": "webhook-test-consumer"
+  },
+  "provider": {
+    "name": "orders-doc-service"
+  },
+  "interactions": [
+    {
+      "description": "A notification of a completed scoring run",
+      "providerStates": [
+        {
+          "name": "The governance webhook accepts notifications"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/api/governance/webhook",
+        "headers": {
+          "Authorization": "Bearer placeholder-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "eventId": "6f1c2a8e-3b4d-4c5e-9f60-7a8b9c0d1e2f",
+          "scoredAt": "2026-10-29T10:47:12+01:00"
+        }
+      },
+      "response": {
+        "status": 202
+      }
+    },
+    {
+      "description": "A notification of a finished deployment",
+      "providerStates": [
+        {
+          "name": "The deployment-log webhook accepts notifications"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/api/deployment-log/webhook",
+        "headers": {
+          "Authorization": "Bearer placeholder-token",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "eventId": "0b7e9d34-2c1a-4f8e-b5d6-91a2c3e4f5a6",
+          "type": "deployment-finished",
+          "occurredAt": "2026-10-20T14:03:11+02:00",
+          "deployment": {
+            "externalId": "orders-api-PROD-41",
+            "etag": "sha256:9b1f",
+            "day": "2026-10-20"
+          },
+          "system": "orders",
+          "component": "orders-api",
+          "environment": "PROD",
+          "jiraIssueKeys": [
+            "ORD-12"
+          ],
+          "currentStateChanged": true
+        }
+      },
+      "response": {
+        "status": 202
+      }
+    },
+    {
+      "description": "A notification of a deployment without a token",
+      "providerStates": [
+        {
+          "name": "The deployment-log webhook accepts notifications"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/api/deployment-log/webhook",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "eventId": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+          "type": "deployment-started",
+          "occurredAt": "2026-10-20T13:58:02+02:00",
+          "deployment": {
+            "externalId": "orders-api-PROD-41",
+            "etag": "sha256:51aa",
+            "day": "2026-10-20"
+          },
+          "system": "orders",
+          "component": "orders-api",
+          "environment": "PROD",
+          "jiraIssueKeys": [],
+          "currentStateChanged": false
+        }
+      },
+      "response": {
+        "status": 401
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  }
+}

@@ -9,9 +9,11 @@ import au.com.dius.pact.provider.junitsupport.Provider;
 import au.com.dius.pact.provider.junitsupport.State;
 import au.com.dius.pact.provider.junitsupport.loader.PactBroker;
 import ch.admin.bit.jeap.doc.web.DocServiceApplication;
+import ch.admin.bit.jeap.doc.web.api.Roles;
 import ch.admin.bit.jeap.security.resource.properties.ResourceServerProperties;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.SemanticApplicationRole;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationContext;
+import ch.admin.bit.jeap.security.test.jws.JwsBuilder;
 import ch.admin.bit.jeap.security.test.jws.JwsBuilderFactory;
 import ch.admin.bit.jeap.security.test.resource.configuration.JeapOAuth2IntegrationTestResourceConfiguration;
 import org.apache.hc.core5.http.Header;
@@ -48,11 +50,14 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
 
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.DEFINED_PORT;
 
 /**
- * Verifies the contracts other services hold with the doc service as their provider.
+ * Verifies the contracts other services hold with the doc service as their provider: the Governance Service's call
+ * to the governance webhook and the Deployment Log Service's call to the deployment-log webhook.
  * <p>
  * An instance extends this with an empty class, sets its Pact name with {@link
  * Pacticipants#setDocServicePacticipant} before the class runs, and names the class in its {@code
@@ -131,8 +136,19 @@ public class PactProviderTestBase {
         registry.add("jeap.doc.build.workspace-directory", () -> installedTemplate().resolve("workspaces"));
     }
 
-    /** The role the doc service's webhook call needs. It carries no tenant: it reports a whole scoring run. */
-    private static final String GOVERNANCE_NOTIFICATIONS = "governance-notifications";
+    /**
+     * The services that call the doc service, each with the path it calls, relative to the context path, and the
+     * role the call needs. Neither role carries a tenant: one reports a whole scoring run, the other a deployment
+     * to the whole instance.
+     */
+    private static final List<Caller> CALLERS = List.of(
+            new Caller("/api/governance/webhook", "governance-service",
+                    Roles.RESOURCE_GOVERNANCE_NOTIFICATIONS),
+            new Caller("/api/deployment-log/webhook", "deploymentlog-service",
+                    Roles.RESOURCE_DEPLOYMENT_LOG_NOTIFICATIONS));
+
+    private record Caller(String path, String subject, String resource) {
+    }
 
     private static final String BEARER = "Bearer ";
 
@@ -194,9 +210,10 @@ public class PactProviderTestBase {
      * token in its place, and <b>no interaction may assert anything about the {@code Authorization}
      * header</b>.
      * <p>
-     * The token is addressed to this application and carries the semantic role of the webhook, so <b>audience
-     * validation and authorization are exercised rather than mocked</b>: a call without the role is refused by
-     * this application just as it is in production.
+     * The token is addressed to this application and carries the semantic role of the webhook the request calls,
+     * so <b>audience validation and authorization are exercised rather than mocked</b>: a call without the role is
+     * refused by this application just as it is in production. A request to a path no caller calls gets a token
+     * without any role, which only an interaction about being refused can expect to pass.
      * <p>
      * <b>Only a bearer header is replaced.</b> A request carrying none belongs to an interaction about being
      * unauthenticated, and substituting a token into it would verify something the consumer never sends.
@@ -205,17 +222,32 @@ public class PactProviderTestBase {
         if (jwsBuilderFactory == null || !isBearer(request)) {
             return;
         }
-        String token = jwsBuilderFactory
-                .createValidFromNowBuilder("governance-service", JeapAuthenticationContext.SYS, 5, ChronoUnit.MINUTES)
-                .withAudiences(resourceServerProperties.getResourceId())
-                .withUserRoles(SemanticApplicationRole.builder()
-                        .system(securitySystemName)
-                        .resource(GOVERNANCE_NOTIFICATIONS)
-                        .operation("write")
-                        .build())
-                .build()
-                .serialize();
-        request.setHeader(HttpHeaders.AUTHORIZATION, BEARER + token);
+        Optional<Caller> caller = callerOf(request);
+        JwsBuilder builder = jwsBuilderFactory
+                .createValidFromNowBuilder(caller.map(Caller::subject).orElse("unknown-caller"),
+                        JeapAuthenticationContext.SYS, 5, ChronoUnit.MINUTES)
+                .withAudiences(resourceServerProperties.getResourceId());
+        if (caller.isPresent()) {
+            builder = builder.withUserRoles(SemanticApplicationRole.builder()
+                    .system(securitySystemName)
+                    .resource(caller.get().resource())
+                    .operation(Roles.OPERATION_WRITE)
+                    .build());
+        }
+        request.setHeader(HttpHeaders.AUTHORIZATION, BEARER + builder.build().serialize());
+    }
+
+    /**
+     * The caller of the path the request names. Matched at the end of the path, because the path an interaction
+     * records carries the context path of the consumer's instance, which this module does not know.
+     */
+    private static Optional<Caller> callerOf(HttpRequest request) {
+        String path = request.getPath();
+        int query = path.indexOf('?');
+        String withoutQuery = query < 0 ? path : path.substring(0, query);
+        return CALLERS.stream()
+                .filter(c -> withoutQuery.endsWith(c.path()))
+                .findFirst();
     }
 
     private static boolean isBearer(HttpRequest request) {
@@ -231,6 +263,16 @@ public class PactProviderTestBase {
      */
     @State("The governance webhook accepts notifications")
     void theGovernanceWebhookAcceptsNotifications() {
+        // nothing to set up
+    }
+
+    /**
+     * The Deployment Log Service reports a deployment that started or finished. Nothing has to be prepared, for
+     * the same reason: the call is answered before anything is read, and this application has no Deployment Log
+     * Service configured, so it reads nothing.
+     */
+    @State("The deployment-log webhook accepts notifications")
+    void theDeploymentLogWebhookAcceptsNotifications() {
         // nothing to set up
     }
 
