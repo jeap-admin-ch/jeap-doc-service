@@ -1,6 +1,7 @@
 import React, {useLayoutEffect, useRef} from 'react';
 import styles from './styles.module.css';
 import {pinPath} from './appearance.mjs';
+import {menuModel} from './menu.mjs';
 
 const iconPaths = {
     documentation: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6 M8 13h8 M8 17h5',
@@ -52,40 +53,20 @@ export default function NodeMenu({allowPaths = false, menu, destinations, canSho
             buttons[index]?.focus();
         }
     };
+    const select = item => {
+        if (item.change !== undefined) onChange(item.change);
+        else if (item.action) onAction(item.action);
+        else if (item.explore) onExplore(item.explore);
+    };
     return <div ref={ref} role="menu" tabIndex={-1} aria-label={menu.label} className={styles.groupMenu}
         onKeyDown={onKeyDown} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) onClose(false); }}>
         <div className={styles.menuTitle}>{menu.label}</div>
-        {(destinations.length > 0 || !menu.group) && <MenuSection label="Documentation">
-            {destinations.length ? destinations.map(link => <a role="menuitem" key={link.href} href={link.href}>
-                <MenuIcon name="documentation"/>{link.label}</a>)
-                : <button type="button" role="menuitem" disabled><MenuIcon name="documentation"/>Documentation unavailable</button>}
-        </MenuSection>}
-        <MenuSection label="Visibility">
-            {menu.group && <button type="button" role="menuitem" disabled={!canCollapse && !canExpand}
-                onClick={() => onChange(!canCollapse)}>
-                <MenuIcon name={canCollapse ? 'collapse' : 'expand'}/>{canCollapse ? 'Collapse group' : 'Expand group'}
-            </button>}
-            <button type="button" role="menuitem" onClick={() => onAction('pin')}>
-                <MenuIcon name={pinned ? 'unpin' : 'pin'}/>{pinned ? 'Unpin' : 'Pin'}</button>
-            <button type="button" role="menuitem" onClick={() => onAction('hide')}>
-                <MenuIcon name="hide"/>{menu.kind === 'group' ? groupPinned ? 'Unpin members and hide group' : 'Hide group'
-                    : pinned ? 'Unpin and hide' : 'Hide'}</button>
-            <button type="button" role="menuitem" onClick={() => onAction('outgoing')}>
-                <MenuIcon name="outgoingHide"/>Hide outgoing paths</button>
-            <button type="button" role="menuitem" onClick={() => onAction('connected')}>
-                <MenuIcon name="connectedHide"/>Hide connected subgraph</button>
-        </MenuSection>
-        <MenuSection label="Exploration">
-            {menu.kind === 'group' && <button type="button" role="menuitem" disabled={!canShowActions}
-                onClick={() => onAction('show-actions')}><MenuIcon name="outgoing"/>Show outgoing actions</button>}
-            <button type="button" role="menuitem" onClick={() => onAction('focus')}><MenuIcon name="focus"/>Focus</button>
-            <button type="button" role="menuitem" onClick={() => onExplore('incoming')}>
-                <MenuIcon name="incoming"/>Expand incoming paths…</button>
-            <button type="button" role="menuitem" onClick={() => onExplore('outgoing')}>
-                <MenuIcon name="outgoing"/>Expand outgoing paths…</button>
-
-            {allowPaths && ['message', 'http', 'interface'].includes(menu.kind) && <button type="button" role="menuitem" onClick={() => onExplore('paths')}>
-                <MenuIcon name="paths"/>Find paths from here</button>}
-        </MenuSection>
+        {menuModel({kind: menu.kind, group: menu.group, pinned, groupPinned, canExpand, canCollapse, canShowActions,
+            allowPaths, destinations}).map(section => <MenuSection key={section.label} label={section.label}>
+            {section.items.map(item => item.href
+                ? <a role="menuitem" key={item.href} href={item.href}><MenuIcon name={item.icon}/>{item.label}</a>
+                : <button type="button" role="menuitem" key={item.label} disabled={item.disabled}
+                    onClick={() => select(item)}><MenuIcon name={item.icon}/>{item.label}</button>)}
+        </MenuSection>)}
     </div>;
 }
