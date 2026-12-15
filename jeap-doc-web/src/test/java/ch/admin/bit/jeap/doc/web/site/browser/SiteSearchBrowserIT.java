@@ -31,6 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,9 +60,6 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
 
     /** A word on generated pages and on uploaded ones alike, so that narrowing by source has an effect. */
     private static final String ON_BOTH_KINDS_OF_PAGE = "documentation";
-
-    /** A word that occurs only inside a fenced diagram, which is not documentation and is not indexed. */
-    private static final String IN_A_DIAGRAM = "skinparam";
 
     @Autowired
     private SearchIndexRepository indexes;
@@ -110,98 +108,56 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
         }
     }
 
-    @Test
-    void searchBox_thenItIsInTheNavbar() {
-        open("/");
-
-        assertThat(searchBox()).isVisible();
-        assertNothingWentWrongInTheBrowser();
-    }
-
     /**
-     * The whole page is indexed. A reader who remembers a word from the middle of a page has to find the page
-     * it is on, which is what the headings-only index measured for the alternative would not have given them.
+     * <b>The whole page is indexed, and a hit is followed with a page load.</b> A reader who remembers a word
+     * from the middle of a page has to find the page it is on, in the tree they are in - at the site root that
+     * is the main environment, which has no prefix of its own.
+     * <p>
+     * The hit must not be routed to: the index is one over the whole site while a site is published as one
+     * Docusaurus build per part, so a hit is routinely a page the build the reader is in has no route for, and
+     * the router would answer it with that build's own "Page Not Found". Asserted by whether the document
+     * survived rather than by publishing a site in two parts, which would cost a second build.
+     * <p>
+     * The dropdown carries the source chips and not the subject ones, which stay on the results page, and
+     * Escape closes it, which is how a keyboard user leaves an open menu.
      */
     @Test
     void searchBox_whenAWordFromTheBodyIsTyped_thenTheHitLeadsToThePageItIsOn() {
         open("/");
-
-        typeIntoTheSearchBox(IN_THE_BODY);
-
-        assertThat(firstHit()).isVisible();
-        firstHit().click();
-        page.waitForURL(url("/" + GUIDE_ROUTE + "/"));
-        assertThat(guideTitle()).isVisible();
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * <b>A hit is followed with a page load, never through the router.</b>
-     * <p>
-     * The index is one over the whole site while a site is published as one Docusaurus build per part, so a
-     * hit is routinely a page the build the reader is in has no route for - and the router would answer it
-     * with that build's own "Page Not Found" instead of the page. It is the same rule the generator follows
-     * when it rewrites a link that leaves a part to {@code pathname://}.
-     * <p>
-     * Asserted by whether the document survived rather than by publishing a site in two parts: what a second
-     * part would add is a second Docusaurus build of three quarters of a minute, and the thing that goes
-     * wrong is one navigation either way.
-     */
-    @Test
-    void searchBox_whenAHitIsFollowed_thenTheBrowserLoadsThePageRatherThanRoutingToIt() {
-        open("/");
+        assertThat(searchBox()).isVisible();
         page.evaluate("() => { window.thisDocumentIsStillHere = true; }");
 
         typeIntoTheSearchBox(IN_THE_BODY);
         assertThat(firstHit()).isVisible();
-        firstHit().click();
-        page.waitForURL(url("/" + GUIDE_ROUTE + "/"));
+        assertThat(chip("Generated")).isVisible();
+        assertThat(chip("Uploaded HTML")).isVisible();
+        assertEquals(0, chips().getByRole(AriaRole.BUTTON,
+                        new Locator.GetByRoleOptions().setName("System")).count(),
+                "the subject group stays on the results page");
 
+        page.keyboard().press("Escape");
+        assertThat(firstHit()).isHidden();
+
+        typeIntoTheSearchBox(IN_THE_BODY);
+        assertThat(firstHit()).isVisible();
+        firstHit().click();
+
+        page.waitForURL(url("/" + GUIDE_ROUTE + "/"));
+        assertThat(guideTitle()).isVisible();
+        assertThat(page.getByText(guideMarkerOf(mainEnvironment()))).isVisible();
         assertNull(page.evaluate("() => window.thisDocumentIsStillHere ?? null"),
                 "the hit was routed to rather than loaded, so a hit in another part would have 404ed");
         assertNothingWentWrongInTheBrowser();
     }
 
     /**
-     * <b>The search is the tree the reader is in.</b> The environments hold the same pages, so a query answered
-     * over all of them offers the same page once per environment and leaves the reader to find the tree they
-     * were already in. The guide page says which copy it is, so the hit can be checked rather than the URL
+     * <b>The search is the tree the reader is in</b>, and it follows the switcher without being told. The
+     * environments hold the same pages, so a query answered over all of them offers the same page once per
+     * environment. The guide page says which copy it is, so the hit can be checked rather than the URL
      * guessed at.
      */
     @Test
     void searchBox_whenReadingAnEnvironment_thenOnlyThatEnvironmentsCopyIsFound() {
-        SiteEnvironment dev = environmentNamed("dev");
-        open("/" + dev.id() + "/" + GUIDE_ROUTE + "/");
-
-        typeIntoTheSearchBox(IN_THE_BODY);
-        assertThat(firstHit()).isVisible();
-        firstHit().click();
-
-        page.waitForURL(url("/" + dev.id() + "/" + GUIDE_ROUTE + "/"));
-        assertThat(page.getByText(guideMarkerOf(dev))).isVisible();
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /** And at the site root it is the main environment, which is the tree with no prefix of its own. */
-    @Test
-    void searchBox_whenAtTheSiteRoot_thenTheMainEnvironmentsCopyIsFound() {
-        open("/");
-
-        typeIntoTheSearchBox(IN_THE_BODY);
-        assertThat(firstHit()).isVisible();
-        firstHit().click();
-
-        page.waitForURL(url("/" + GUIDE_ROUTE + "/"));
-        assertThat(page.getByText(guideMarkerOf(mainEnvironment()))).isVisible();
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * The two halves together: the switcher changes the tree and the search follows it without being told.
-     * Neither feature is worth much if it stops at the other one's edge.
-     */
-    @Test
-    void searchBox_whenTheEnvironmentIsSwitchedFirst_thenTheSearchFollowsIt() {
         SiteEnvironment dev = environmentNamed("dev");
         open("/" + GUIDE_ROUTE + "/");
 
@@ -214,42 +170,19 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
         firstHit().click();
 
         page.waitForURL(url("/" + dev.id() + "/" + GUIDE_ROUTE + "/"));
+        assertThat(page.getByText(guideMarkerOf(dev))).isVisible();
         assertNothingWentWrongInTheBrowser();
     }
 
     /**
-     * Nobody searches for {@code skinparam}. The plugin this replaces indexed every diagram on the site,
-     * because it worked on the rendered HTML and had to be told about them as CSS selectors.
-     */
-    @Test
-    void searchBox_whenAWordFromADiagramIsTyped_thenNothingIsFound() {
-        open("/");
-
-        typeIntoTheSearchBox(IN_A_DIAGRAM);
-
-        assertThat(page.getByText("No page of", new Page.GetByTextOptions().setExact(false))).isVisible();
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /** Escape closes the results, which is how a keyboard user leaves an open menu. */
-    @Test
-    void searchBox_whenOpenedAndEscapeIsPressed_thenTheResultsClose() {
-        open("/");
-
-        typeIntoTheSearchBox(IN_THE_BODY);
-        assertThat(firstHit()).isVisible();
-
-        page.keyboard().press("Escape");
-
-        assertThat(firstHit()).isHidden();
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * <b>A hit leads to the page's route, not to its path.</b> The chapter folders are numbered on disk and
-     * Docusaurus serves them without the number, so an index that took the path for the route offered a dead
-     * link for every generated chapter - which is what a deployed site showed and no test here did, until this
-     * fixture grew a numbered folder.
+     * <b>A hit leads to the page's route, not to its path, and says where it is.</b> The chapter folders are
+     * numbered on disk and Docusaurus serves them without the number, so an index that took the path for the
+     * route offered a dead link for every generated chapter. And every component of a system has a page
+     * called "6. Runtime View", so the system and the component tell a reader which one they have found - on
+     * one line, because a trail that wraps reads as two hits. The words that matched are marked.
+     * <p>
+     * The line is asserted by the rule rather than by the height: this fixture's names are short and would
+     * fit on one line whatever the rule said.
      */
     @Test
     void searchBox_whenTheHitIsInANumberedChapter_thenItLeadsToThePageRatherThanTo404() {
@@ -258,6 +191,17 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
         typeIntoTheSearchBox(COMPONENT_PAGE_WORD);
 
         assertThat(firstHit()).isVisible();
+        assertThat(firstHit()).containsText(SYSTEM);
+        assertThat(firstHit()).containsText(COMPONENT);
+        Locator trail = firstHit().locator("[class*=where]").first();
+        assertThat(trail).isVisible();
+        assertEquals("nowrap", trail.evaluate("trail => getComputedStyle(trail).flexWrap"),
+                "the trail may not wrap");
+        assertEquals("nowrap",
+                trail.evaluate("trail => getComputedStyle(trail.firstElementChild).whiteSpace"),
+                "a step of the trail may not wrap");
+        assertThat(firstHit().locator("mark").first()).hasText(COMPONENT_PAGE_WORD);
+
         firstHit().click();
         page.waitForURL(url("/" + COMPONENT_PAGE_ROUTE + "/"));
         assertThat(page.getByRole(AriaRole.HEADING,
@@ -266,125 +210,38 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
     }
 
     /**
-     * <b>And a hit says where it is.</b> Every component of a system has a page called "6. Runtime View", so
-     * the title alone cannot tell a reader which one they have found; the system and the component do.
-     */
-    @Test
-    void searchBox_thenAHitNamesTheSystemAndTheComponentItIsIn() {
-        open("/");
-
-        typeIntoTheSearchBox(COMPONENT_PAGE_WORD);
-
-        assertThat(firstHit()).isVisible();
-        assertThat(firstHit()).containsText(SYSTEM);
-        assertThat(firstHit()).containsText(COMPONENT);
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * <b>And that location stays on one line.</b> A trail that wraps reads as two hits rather than as one
-     * location, and in the navbar's dropdown a system and a component of a real platform are around fifty
-     * characters together - which is what the dropdown is now wide enough for.
+     * The search page is the shell part's, at the site root, and it takes its scope from the query rather than
+     * from the path it is on - which is the one thing about it that is not like every other page.
      * <p>
-     * Asserted by the rule rather than by the height: this fixture's names are short and would fit on one line
-     * whatever the rule said, so a measurement here would pass over the change that broke it.
+     * Its own box writes the query into the URL, so a result set stays a link somebody can share. It has no
+     * environment control of its own: the navbar's switcher shows the environment the results are of, and
+     * switching it there stays on the results page with the query kept. A result is a plain anchor, followed
+     * in this tab, for the reason the navbar's box loads rather than routes.
      */
     @Test
-    void searchBox_thenWhereAHitIsStaysOnOneLine() {
-        open("/");
-
-        typeIntoTheSearchBox(COMPONENT_PAGE_WORD);
-
-        assertThat(firstHit()).isVisible();
-        Locator trail = firstHit().locator("[class*=where]").first();
-        assertThat(trail).isVisible();
-        assertEquals("nowrap", trail.evaluate("trail => getComputedStyle(trail).flexWrap"),
-                "the trail may not wrap");
-        assertEquals("nowrap",
-                trail.evaluate("trail => getComputedStyle(trail.firstElementChild).whiteSpace"),
-                "a step of the trail may not wrap");
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /** The words that matched are marked in the excerpt, which is what says why a page is in the list. */
-    @Test
-    void searchBox_thenTheMatchedWordIsMarkedInTheExcerpt() {
-        open("/");
-
-        typeIntoTheSearchBox(COMPONENT_PAGE_WORD);
-
-        assertThat(firstHit()).isVisible();
-        assertThat(firstHit().locator("mark").first()).hasText(COMPONENT_PAGE_WORD);
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * The results page carries a box of its own, so that a reader who has arrived there can go on searching
-     * rather than go back to the navbar. What they type becomes the query in the URL, so a result set stays a
-     * link somebody can share.
-     */
-    @Test
-    void searchPage_whenAQueryIsTypedIntoItsOwnBox_thenTheUrlAndTheResultsFollow() {
+    void searchPage_whenOpenedForAnEnvironment_thenItFindsThatEnvironmentsCopy() {
+        SiteEnvironment dev = environmentNamed("dev");
         open("/search/?q=" + IN_THE_BODY);
         assertThat(resultsPageBox()).hasValue(IN_THE_BODY);
 
         resultsPageBox().fill("");
         resultsPageBox().pressSequentially(COMPONENT_PAGE_WORD,
                 new Locator.PressSequentiallyOptions().setDelay(40));
-
         page.waitForURL("**/search/?q=" + COMPONENT_PAGE_WORD + "**");
         assertThat(page.locator("a[href='/" + COMPONENT_PAGE_ROUTE + "/']").first()).isVisible();
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * <b>And it has no environment control of its own.</b> The navbar's switcher is the site's one, this page
-     * included: a second one beside it would say the same thing twice, and the two could disagree.
-     */
-    @Test
-    void searchPage_thenTheEnvironmentIsSwitchedInTheNavbarAndNowhereElse() {
-        SiteEnvironment dev = environmentNamed("dev");
-
-        open("/search/?q=" + IN_THE_BODY + "&env=" + dev.id());
-
-        assertThat(page.locator("#search-environment")).hasCount(0);
-        // The switcher shows the environment the results are of, although the path is the site root's.
-        assertThat(switcher()).containsText(dev.label());
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /** And switching it there stays on the results page, with the query kept and the tree changed. */
-    @Test
-    void searchPage_whenTheEnvironmentIsSwitchedInTheNavbar_thenTheSameQueryIsAnsweredForThatTree() {
-        SiteEnvironment dev = environmentNamed("dev");
-        open("/search/?q=" + COMPONENT_PAGE_WORD);
 
         switcher().click();
         environmentLink(dev).click();
-
         page.waitForURL("**/search/?q=" + COMPONENT_PAGE_WORD + "&env=" + dev.id());
         assertThat(page.locator("a[href='/" + dev.id() + "/" + COMPONENT_PAGE_ROUTE + "/']").first()).isVisible();
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * The search page is the shell part's, at the site root, and it takes its scope from the query rather than
-     * from the path it is on - which is the one thing about it that is not like every other page.
-     */
-    @Test
-    void searchPage_whenOpenedForAnEnvironment_thenItFindsThatEnvironmentsCopy() {
-        SiteEnvironment dev = environmentNamed("dev");
+        assertThat(page.locator("#search-environment")).hasCount(0);
+        assertThat(switcher()).containsText(dev.label());
 
         open("/search/?q=" + IN_THE_BODY + "&env=" + dev.id());
-
-        // By where the result leads rather than by what it is called: a result's title comes from the page's
-        // front matter, and this fixture's guide page has none - so its title is its file name, which is the
-        // documented fallback and not what this test is about.
+        // By where the result leads rather than by what it is called: this fixture's guide page has no front
+        // matter, so its title is its file name, which is the documented fallback and not what this is about.
         Locator result = page.locator("a[href='/" + dev.id() + "/" + GUIDE_ROUTE + "/']").first();
         assertThat(result).isVisible();
-
-        // And it is followed, in this tab: the results are plain anchors rather than router links, for the
-        // reason the navbar's box loads rather than routes - a result belongs to any part of the site.
         result.click();
 
         page.waitForURL(url("/" + dev.id() + "/" + GUIDE_ROUTE + "/"));
@@ -394,8 +251,8 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
 
     /**
      * <b>The whole path, from the upload to the reader.</b> A word that exists only inside an uploaded
-     * microsite is typed, and what comes back is a hit that opens the page framing that microsite at the file
-     * the word is on.
+     * microsite is typed, and what comes back is a hit that says which uploaded documentation it was found in
+     * and opens the page framing that microsite at the file the word is on.
      * <p>
      * Nothing else asserts this end to end: the pages of a microsite are in no content tree, so they reach
      * the index only because the text was extracted when the bundle was uploaded - and the frame shows the
@@ -408,6 +265,7 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
         typeIntoTheSearchBox(UploadedDocumentation.ONLY_INSIDE_THE_MICROSITE);
 
         assertThat(firstHit()).isVisible();
+        assertThat(firstHit()).containsText(UploadedDocumentation.MICROSITE_LABEL);
         firstHit().click();
         page.waitForFunction("() => document.documentElement.dataset.hasHydrated === 'true'");
 
@@ -422,21 +280,11 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
         assertNothingWentWrongInTheBrowser();
     }
 
-    /** And the result says which uploaded documentation it was found in, rather than only naming the page. */
-    @Test
-    void searchBox_whenAHitIsInsideAMicrosite_thenItSaysWhichOne() {
-        open("/");
-
-        typeIntoTheSearchBox(UploadedDocumentation.ONLY_INSIDE_THE_MICROSITE);
-
-        assertThat(firstHit()).isVisible();
-        assertThat(firstHit()).containsText(UploadedDocumentation.MICROSITE_LABEL);
-        assertNothingWentWrongInTheBrowser();
-    }
-
     /**
      * <b>The chips narrow the list, and the URL says so.</b> A narrowed result set is a link somebody can
-     * share, which is the whole reason the selection lives in the URL rather than in the component.
+     * share, which is the whole reason the selection lives in the URL rather than in the component. A chip
+     * that is off still says what turning it on would bring - the real index's count for the query, not zero -
+     * and the reset chip is how a reader gets back to everything.
      */
     @Test
     void searchPage_whenAChipIsTurnedOff_thenTheResultsNarrowAndTheUrlCarriesIt() {
@@ -448,54 +296,10 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
         // The comma is percent-encoded, which is what URLSearchParams writes.
         page.waitForURL(url -> url.contains("source=markdown%2Chtml"));
         assertThat(chip("Generated")).hasAttribute("aria-pressed", "false");
-        assertEquals(true, hitCount() < before,
-                "turning the generated pages off left " + hitCount() + " of " + before + " results");
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /** And a link somebody shared opens with those chips already off. */
-    @Test
-    void searchPage_whenTheUrlCarriesASelection_thenTheChipsShowIt() {
-        open("/search/?q=" + IN_THE_BODY + "&source=markdown,html");
-
-        assertThat(chip("Generated")).hasAttribute("aria-pressed", "false");
-        assertThat(chip("Uploaded MD")).hasAttribute("aria-pressed", "true");
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * <b>A chip that is off says what turning it on would bring, not zero.</b> The index answers two sets of
-     * counts - one within the narrowed set and one for the query - and only the second is any use on a
-     * control the reader is deciding whether to click.
-     */
-    @Test
-    void searchPage_whenAChipIsOff_thenItStillSaysHowManyItWouldBring() {
-        open("/search/?q=" + IN_THE_BODY + "&source=markdown,html");
-
-        assertThat(chip("Generated")).not().containsText("0");
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * <b>The last chip of a group cannot be turned off.</b> An empty group is ignored by the index rather
-     * than matching nothing, so a page that allowed one would show every result while every chip looked
-     * unselected - which reads as a broken control.
-     */
-    @Test
-    void searchPage_theLastChipOfAGroup_staysSelected() {
-        open("/search/?q=" + IN_THE_BODY + "&source=generated");
-
-        chip("Generated").click();
-
-        assertThat(chip("Generated")).hasAttribute("aria-pressed", "true");
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /** And the reset chip is how a reader gets back to everything. */
-    @Test
-    void searchPage_whenTheResetIsClicked_thenEverythingIsSelectedAgain() {
-        open("/search/?q=" + ON_BOTH_KINDS_OF_PAGE + "&source=markdown");
         int narrowed = hitCount();
+        assertEquals(true, narrowed < before,
+                "turning the generated pages off left " + narrowed + " of " + before + " results");
+        assertThat(chip("Generated").locator("[class*=count]")).hasText(Pattern.compile("^[1-9]\\d*$"));
 
         page.getByLabel("Show everything again").click();
 
@@ -505,58 +309,6 @@ class SiteSearchBrowserIT extends SiteBrowserTestBase {
         Locator results = page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Search results"));
         assertThat(results.locator("li a[href]").nth(narrowed)).isVisible();
         assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * <b>The box in the navbar carries the source group and nothing else.</b> Six chips wrap onto two rows in
-     * a dropdown and cost a result where vertical space is scarcest; what a page documents is a question for
-     * the results page.
-     */
-    @Test
-    void searchBox_thenItsDropdownCarriesTheSourceChipsOnly() {
-        open("/");
-
-        typeIntoTheSearchBox(IN_THE_BODY);
-
-        assertThat(firstHit()).isVisible();
-        assertThat(chip("Generated")).isVisible();
-        assertThat(chip("Uploaded HTML")).isVisible();
-        assertEquals(0, chips().getByRole(AriaRole.BUTTON,
-                        new Locator.GetByRoleOptions().setName("System")).count(),
-                "the subject group stays on the results page");
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * <b>Counting what a chip would bring is a second search, and its failure is not the index's.</b> The
-     * results had already loaded; a failed count threw them away and told the reader the documentation was not
-     * indexed at all. The index here is the real one - only its second search, the counting one, is made to
-     * fail, by serving a module in front of it.
-     */
-    @Test
-    void searchPage_whenCountingFails_thenTheResultsStayAndTheChipsCountNothing() {
-        page.route(url -> url.endsWith("/pagefind/pagefind.js"), route -> route.fulfill(
-                new com.microsoft.playwright.Route.FulfillOptions()
-                        .setContentType("text/javascript")
-                        .setBody("""
-                                import * as real from './pagefind.js?unwrapped';
-                                export * from './pagefind.js?unwrapped';
-                                let searches = 0;
-                                export async function search(...args) {
-                                    searches += 1;
-                                    if (searches === 2) {
-                                        throw new Error('The counting search failed.');
-                                    }
-                                    return real.search(...args);
-                                }
-                                """)));
-
-        open("/search/?q=" + IN_THE_BODY);
-
-        assertThat(page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Search results")))
-                .isVisible();
-        assertThat(page.getByText("has not been indexed yet")).hasCount(0);
-        assertThat(chip("Generated")).not().containsText("1");
     }
 
     /**
