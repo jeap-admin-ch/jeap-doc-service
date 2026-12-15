@@ -170,7 +170,7 @@ class ChapterContentsBrowserIT extends SiteBrowserTestBase {
     private static final Pattern HREF = Pattern.compile("href=\"?([^\"\\s>]+)");
     private static final Pattern TAG = Pattern.compile("<(/?)(ul|li|a)\\b[^>]*>");
 
-    /** The entries of the "In this chapter" list, or none where the page has no such list. */
+    /** The entries of the "In this chapter" list, which the page has to carry. */
     private static List<Link> chapterContents(String html) {
         Matcher list = Pattern.compile("<h2[^>]*>In this chapter</h2>\\s*<ul[^>]*>(.*?)</ul>", Pattern.DOTALL)
                 .matcher(html);
