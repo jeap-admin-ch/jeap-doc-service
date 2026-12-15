@@ -53,9 +53,11 @@ import ch.admin.bit.jeap.doc.domain.port.MessageSchemaRepository;
 import ch.admin.bit.jeap.doc.domain.port.PartPublication;
 import ch.admin.bit.jeap.doc.domain.port.PublishedPart;
 import ch.admin.bit.jeap.doc.domain.port.SitePublicationStorage;
+import ch.admin.bit.jeap.doc.domain.template.DocumentationPaths;
 import ch.admin.bit.jeap.doc.domain.template.DiagramLimits;
 import ch.admin.bit.jeap.doc.domain.template.GenerationContext;
 import ch.admin.bit.jeap.doc.domain.template.ReactionViews;
+import ch.admin.bit.jeap.doc.domain.template.StructureTemplate;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplates;
 import ch.admin.bit.jeap.doc.domain.template.SystemDocumentation;
 import ch.admin.bit.jeap.doc.domain.upload.UploadProperties;
@@ -81,6 +83,9 @@ import com.microsoft.playwright.Page;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -89,6 +94,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -208,6 +214,22 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
 
     protected static final Instant GENERATED_AT = Instant.parse("2026-08-26T10:15:30Z");
 
+    /**
+     * A system of its own for the tests that change what the imports stored, so that what they change is on no
+     * page a test only reads. Its landing page is all it has.
+     */
+    protected static final String CHANGING_SYSTEM = "returns";
+    protected static final String CHANGING_COMPONENT = "returns-intake";
+
+    /**
+     * The site the deployment excerpts link into. Generated once per JVM, by {@link ImportedData},
+     * and only for the classes that open it.
+     */
+    protected static final String DEPLOYMENT_SITE = "deployments";
+
+    /** The site the governance excerpts link into: configured so that they are answered, and never generated. */
+    protected static final String GOVERNANCE_SITE = "scores";
+
     /** What the {@code instance} column of these builds says, so that a row is recognisable in the database. */
     private static final String INSTANCE = "browser-test";
 
@@ -243,6 +265,16 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
     @Autowired
     private SiteUrls urls;
 
+    /** The schedules the service runs, which the page describing the documentation prints and fills in. */
+    @Autowired
+    private BuildProperties buildProperties;
+
+    @Autowired
+    private UploadProperties uploadProperties;
+
+    @Autowired
+    private CustomProperties customProperties;
+
     @Autowired
     private DocumentationSites sites;
 
@@ -259,6 +291,42 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
      */
     @Autowired
     private SitePartition partition;
+
+    /**
+     * A site that shows the deployment log and one that shows the governance data, both read from services
+     * nothing here calls: the imports are switched off, and what they store is stored by the classes that need
+     * it. Without such sites the excerpts on the architecture pages answer nothing at all, because nothing may
+     * be read below {@code /ui-api} that no open site shows.
+     * <p>
+     * Declared here, for every class on this fixture, so that they share one context.
+     */
+    @DynamicPropertySource
+    static void sitesTheExcerptsLinkInto(DynamicPropertyRegistry registry) {
+        registry.add("jeap.doc.sites." + DEPLOYMENT_SITE + ".title", () -> "Deployments");
+        registry.add("jeap.doc.sites." + DEPLOYMENT_SITE + ".per-environment", () -> "false");
+        registry.add("jeap.doc.sites." + DEPLOYMENT_SITE + ".content", () -> "deployment-log");
+        registry.add("jeap.doc.sites." + DEPLOYMENT_SITE + ".publish-on-upload", () -> "false");
+        registry.add("jeap.doc.deploymentlog.url", () -> "http://localhost:9/deploymentlog");
+        registry.add("jeap.doc.deploymentlog.client-registration", () -> "upstream");
+        registry.add("jeap.doc.deploymentlog.import.cron", () -> "-");
+        registry.add("jeap.doc.deploymentlog.import.full-cron", () -> "-");
+
+        registry.add("jeap.doc.sites." + GOVERNANCE_SITE + ".title", () -> "Governance");
+        registry.add("jeap.doc.sites." + GOVERNANCE_SITE + ".per-environment", () -> "false");
+        registry.add("jeap.doc.sites." + GOVERNANCE_SITE + ".content", () -> "governance");
+        registry.add("jeap.doc.sites." + GOVERNANCE_SITE + ".publish-on-upload", () -> "false");
+        registry.add("jeap.doc.governance.url", () -> "http://localhost:9/governance");
+        registry.add("jeap.doc.governance.client-registration", () -> "upstream");
+        registry.add("jeap.doc.governance.import.cron", () -> "-");
+
+        registry.add("spring.security.oauth2.client.registration.upstream.client-id", () -> "jme-doc-service");
+        registry.add("spring.security.oauth2.client.registration.upstream.client-secret", () -> "secret");
+        registry.add("spring.security.oauth2.client.registration.upstream.authorization-grant-type",
+                () -> "client_credentials");
+        registry.add("spring.security.oauth2.client.registration.upstream.provider", () -> "upstream");
+        registry.add("spring.security.oauth2.client.provider.upstream.token-uri",
+                () -> "http://localhost/auth/realms/test/protocol/openid-connect/token");
+    }
 
     /**
      * The environments of the default site, as the service is configured for these tests.
@@ -469,6 +537,8 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
                     writeComponentPage(content.resolve(environment.id()));
                     writeReactingSystem(content.resolve(environment.id()), environment);
                     writeDocumentedSystem(content.resolve(environment.id()), environment);
+                    writeLandingPages(environment, content.resolve(environment.id()), changingModel(),
+                            List.of());
                 }
                 return sources;
             }
@@ -502,13 +572,22 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
      * change that made it ask should fail here rather than look like a landscape without artifacts.
      */
     private static Artifacts withoutArtifacts() {
-        return new Artifacts();
+        return new Artifacts(false);
     }
 
-    /** Both halves of the artifact reading, neither of which this suite reaches. */
+    /**
+     * Both halves of the artifact reading. The site's own system pages never reach them; the landing pages ask
+     * for a component's artifacts, and are told there are none.
+     */
     private static final class Artifacts
             implements ArchitectureArtifactRepository,
             ArchitectureArtifactContent {
+
+        private final boolean answersNone;
+
+        private Artifacts(boolean answersNone) {
+            this.answersNone = answersNone;
+        }
 
         @Override
         public List<ArchitectureArtifactRef>
@@ -522,6 +601,9 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
                 String environment,
                 ArchitectureImportKind kind, String system,
                 String component) {
+            if (answersNone) {
+                return Optional.empty();
+            }
             throw new UnsupportedOperationException();
         }
 
@@ -634,16 +716,19 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
      * The publishable facts, for a suite that builds one real site per JVM. The imports have never run here,
      * which is what a fresh instance looks like, and the page describing the documentation is written all the
      * same - these tests are what prove it renders.
+     * <p>
+     * The schedules are the running service's own: the page prints them, and the service answers when each
+     * fires next by the same expressions, which is how the page's client module finds the cell to fill.
      */
-    private static DocumentationProvenance provenance() {
+    private DocumentationProvenance provenance() {
         NeverImported imports = new NeverImported();
         return new DocumentationProvenance(
                 new DocumentationSites(new SiteProperties()), imports, importStatesOf(imports),
                 withoutArchitectureModel(),
                 new StructureTemplates(List.of()),
-                new BuildProperties(), new ArchitectureImportProperties(),
-                new UploadProperties(),
-                new CustomProperties(),
+                buildProperties, new ArchitectureImportProperties(),
+                uploadProperties,
+                customProperties,
                 Clock.systemDefaultZone());
     }
 
@@ -1067,14 +1152,13 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
         GenerationContext context = new GenerationContext(model, environment.id(), "https://archrepo.example",
                 GENERATED_AT, GENERATED_AT, new DiagramLimits(100, 4, 40, 100, 200, 40, 20, 1000), linkPrefix)
                 .withReactions(reactions);
-        writeSystemPage(environmentTree, REACTING_SYSTEM, "Ships what was ordered");
+        writeLandingPages(environment, environmentTree, model, List.of(new Arc42Template()));
         new Arc42Template().writeSystem(withoutUploads(shipping), context,
                 environmentTree.resolve("systems").resolve(REACTING_SYSTEM));
 
         // The other system's tree, with its own reactions - which is what makes crossing from one system's
         // graph into the other's, and back, something a test can walk.
         ReactionViews billingReactions = reactionPages.ofSystem(billing);
-        writeSystemPage(environmentTree, OTHER_SYSTEM, "Settles what was shipped");
         new Arc42Template().writeSystem(withoutUploads(billing),
                 new GenerationContext(model, environment.id(), "https://archrepo.example", GENERATED_AT,
                         GENERATED_AT, new DiagramLimits(100, 4, 40, 100, 200, 40, 20, 1000), linkPrefix, null,
@@ -1094,6 +1178,109 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
         writeSystemPage(environmentTree, DOCUMENTED_SYSTEM, "Documented by hand");
         new Arc42Template().writeSystem(UploadedDocumentation.of(DOCUMENTED_SYSTEM, DOCUMENTED_LIBRARY),
                 context, environmentTree.resolve("systems").resolve(DOCUMENTED_SYSTEM));
+    }
+
+    /**
+     * The landing pages of the systems a model holds, as the generator writes them: with the components, the
+     * structures written for them, and the placeholder the excerpts are read into. A page written by hand would
+     * only imitate that placeholder.
+     * <p>
+     * Written by the real {@link SystemPages} into a scratch tree, and only the landing pages copied over: the
+     * trees below them are this suite's own, written with the reaction graphs it draws. So the templates named
+     * here have to be the ones that write those trees, or a landing page links to a structure nothing wrote.
+     */
+    private void writeLandingPages(SiteEnvironment environment, Path environmentTree, ArchitectureModel model,
+                                   List<StructureTemplate> templates) throws IOException {
+        Site site = defaultSite();
+        Path scratch = Files.createTempDirectory("jeap-doc-landing-pages");
+        try {
+            landingPagesOf(model, templates).write(site, environment, SitePart.wholeSiteOf(site), scratch,
+                    GENERATED_AT, Optional.empty());
+            for (DocumentedSystem system : model.systems()) {
+                Path page = Path.of(DocumentationPaths.SYSTEMS_SEGMENT, system.slug(), "index.md");
+                Files.createDirectories(environmentTree.resolve(page).getParent());
+                Files.copy(scratch.resolve(page), environmentTree.resolve(page), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            FileSystemUtils.deleteRecursively(scratch);
+        }
+    }
+
+    /** The generator's system pages over a landscape that holds the model, and nothing replicated beside it. */
+    private SystemPages landingPagesOf(ArchitectureModel model, List<StructureTemplate> templates) {
+        return new SystemPages(landscapeOf(model), nothingReplicated(), new Artifacts(true), new Artifacts(true),
+                new NoCustomDocumentation(), new NoCustomStorage(), new CustomProperties(),
+                new StructureTemplates(templates), new GeneratorProperties(), new ArchitectureImportProperties(),
+                BuildMetrics.NONE, urls);
+    }
+
+    private static ArchitectureModelSource landscapeOf(ArchitectureModel model) {
+        return new ArchitectureModelSource() {
+
+            @Override
+            public boolean isConfiguredFor(String environment) {
+                return true;
+            }
+
+            @Override
+            public Optional<String> sourceUrlOf(String environment) {
+                return Optional.of("https://archrepo.example");
+            }
+
+            @Override
+            public Optional<Instant> lastSuccessfulImportAt(String environment) {
+                return Optional.empty();
+            }
+
+            @Override
+            public ArchitectureSnapshot read(String environment) {
+                return new ArchitectureSnapshot(model, GENERATED_AT);
+            }
+
+            @Override
+            public List<String> systemSlugsOf(String environment) {
+                return model.systems().stream().map(DocumentedSystem::slug).toList();
+            }
+        };
+    }
+
+    /** The schemas of a landscape whose messages have none replicated. Only the read is ever asked for. */
+    private static MessageSchemaRepository nothingReplicated() {
+        return new MessageSchemaRepository() {
+
+            @Override
+            public List<MessageVersionRef> findRefs(String environment) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public List<MessageVersionSchemas> findAll(String environment, String system) {
+                return List.of();
+            }
+
+            @Override
+            public void store(MessageVersionSchemas schemas) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void confirm(String environment, String system, String message, String version,
+                                Instant checkedAt) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void remove(Collection<MessageVersionRef> versions) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    /** The system the changing tests are given: one component, documented by nothing but its landing page. */
+    private static ArchitectureModel changingModel() {
+        return ArchitectureModel.of(List.of(new DocumentedSystem(CHANGING_SYSTEM, CHANGING_SYSTEM,
+                "Takes back what was sent", List.of(), null,
+                List.of(component(CHANGING_COMPONENT, "Receives what comes back")), List.of(), List.of())));
     }
 
     /**
