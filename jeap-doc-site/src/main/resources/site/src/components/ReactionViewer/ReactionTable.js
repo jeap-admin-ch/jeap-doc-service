@@ -1,26 +1,13 @@
 import React, {useMemo, useState} from 'react';
+import {columns, nextSort, shownRows} from './reactionTable.mjs';
 import styles from './styles.module.css';
-
-const columns = ['Trigger', 'Component', 'Action', 'Median per day'];
-const collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
-const values = row => [row.trigger ?? '-', row.component, row.answers.join(', ') || '-', row.median];
 
 /** React owns these rows; the general page-table enhancer must leave them untouched. */
 export default function ReactionTable({rows}) {
     const [query, setQuery] = useState('');
     const [sort, setSort] = useState({column: -1, direction: 'none'});
-    const shown = useMemo(() => {
-        const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-        const filtered = rows.filter(row => words.every(word => row.searchText.toLowerCase().includes(word)));
-        if (sort.direction === 'none') return filtered;
-        return filtered.sort((left, right) => {
-            const compared = sort.column === 3 ? left.median - right.median
-                : collator.compare(String(values(left)[sort.column]), String(values(right)[sort.column]));
-            return sort.direction === 'descending' ? -compared : compared;
-        });
-    }, [rows, query, sort]);
-    const sortBy = column => setSort(previous => ({column, direction: previous.column !== column
-        || previous.direction === 'none' ? 'ascending' : previous.direction === 'ascending' ? 'descending' : 'none'}));
+    const shown = useMemo(() => shownRows(rows, query, sort), [rows, query, sort]);
+    const sortBy = column => setSort(previous => nextSort(previous, column));
 
     return <div className={styles.reactionTable} data-reaction-table="live">
         <div className="jeapTableFilter">
