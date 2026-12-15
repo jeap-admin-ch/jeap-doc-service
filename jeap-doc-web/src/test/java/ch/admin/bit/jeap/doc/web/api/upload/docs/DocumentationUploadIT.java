@@ -1,56 +1,68 @@
 package ch.admin.bit.jeap.doc.web.api.upload.docs;
 
+import ch.admin.bit.jeap.doc.domain.custom.CustomPage;
+import ch.admin.bit.jeap.doc.domain.custom.CustomSet;
+import ch.admin.bit.jeap.doc.domain.custom.CustomSetKey;
+import ch.admin.bit.jeap.doc.domain.port.CustomDocumentationRepository;
+import ch.admin.bit.jeap.doc.domain.port.DocumentationUploadRepository;
 import ch.admin.bit.jeap.doc.domain.upload.DocumentationUpload;
+import ch.admin.bit.jeap.doc.domain.upload.SourceFormat;
 import ch.admin.bit.jeap.doc.domain.upload.SubjectKind;
 import ch.admin.bit.jeap.doc.domain.upload.UploadState;
-import ch.admin.bit.jeap.doc.domain.port.DocumentationUploadRepository;
 import ch.admin.bit.jeap.doc.web.DocServiceIntegrationTestBase;
+import ch.admin.bit.jeap.doc.web.api.upload.UploadPaths;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.servlet.MockMvc;
-import software.amazon.awssdk.core.ResponseBytes;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.security.MessageDigest;
 import java.util.HexFormat;
-import java.util.Map;
 import java.util.UUID;
 
 import static ch.admin.bit.jeap.doc.web.api.upload.docs.DocumentationUploads.COMPONENT;
 import static ch.admin.bit.jeap.doc.web.api.upload.docs.DocumentationUploads.SYSTEM;
 import static ch.admin.bit.jeap.doc.web.api.upload.docs.DocumentationUploads.bundle;
 import static ch.admin.bit.jeap.doc.web.api.upload.docs.DocumentationUploads.componentDocs;
-import static ch.admin.bit.jeap.doc.web.api.upload.docs.DocumentationUploads.systemDocs;
 import static ch.admin.bit.jeap.doc.web.api.upload.docs.DocumentationUploads.uploadOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 /**
- * What an upload leaves behind: a row in the database, an object in the storage, and an answer naming both.
+ * What an upload leaves behind: a row in the database, an object in the storage, the set it made current, and
+ * an answer naming them.
+ * <p>
+ * An integration test, because what is asserted is what the controller, the service, PostgreSQL and the
+ * object storage make of one upload together: the bytes and their digest in the bucket, the promotion to
+ * the current set, and the status read back. Each piece on its own is covered below this level.
  */
 class DocumentationUploadIT extends DocServiceIntegrationTestBase {
 
     @Autowired
-    private MockMvc mockMvc;
+    private MockMvcTester mvc;
 
     @Autowired
     private DocumentationUploadRepository uploads;
 
+    @Autowired
+    private CustomDocumentationRepository documentation;
+
     @Test
-    void upload_thenRecordedAsPendingAndStoredUnderItsId() throws Exception {
+    void upload_thenRecordedAsPendingStoredUnderItsIdAndCurrent() throws Exception {
         UUID uploadId = UUID.randomUUID();
         byte[] bundle = bundle("# why we built this");
 
-        mockMvc.perform(uploadOf(uploadId, componentDocs(), bundle).with(writeRole()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.uploadId").value(uploadId.toString()))
-                .andExpect(jsonPath("$.state").value("PENDING"))
-                .andExpect(jsonPath("$.sizeInBytes").value(bundle.length))
-                .andExpect(jsonPath("$.id").isNumber());
+        MvcTestResult answer = mvc.perform(uploadOf(uploadId, componentDocs(), bundle).with(writeRole()));
+
+        assertThat(answer).hasStatus(201);
+        assertThat(answer).bodyJson().extractingPath("$.uploadId").isEqualTo(uploadId.toString());
+        assertThat(answer).bodyJson().extractingPath("$.state").isEqualTo("PENDING");
+        assertThat(answer).bodyJson().extractingPath("$.sizeInBytes").isEqualTo(bundle.length);
+        assertThat(answer).bodyJson().extractingPath("$.id").isInstanceOf(Number.class);
 
         DocumentationUpload recorded = uploads.findByUploadId(uploadId).orElseThrow();
         assertThat(recorded.state()).isEqualTo(UploadState.PENDING);
@@ -63,42 +75,26 @@ class DocumentationUploadIT extends DocServiceIntegrationTestBase {
         assertThat(storedBundle(recorded.objectKey())).isEqualTo(bundle);
         // Recorded from the bytes that were stored, so it can be held against what the pipeline sent.
         assertThat(recorded.bundleSha256()).isEqualTo(sha256Of(bundle));
+
+        CustomSet set = documentation.find(new CustomSetKey("default", SubjectKind.COMPONENT, SYSTEM, COMPONENT,
+                SourceFormat.MARKDOWN, "arc42", null, null)).orElseThrow();
+        assertThat(set.objectKey()).startsWith("current/docs/default/component/orders/foo-bar-scs/");
+        assertThat(set.pages()).extracting(CustomPage::path).containsExactly("1-intro/why-we-built-this.md");
+        assertThat(set.provenance().sourceRef()).isEqualTo("main");
+        assertThat(set.provenance().uploadedAt()).isNotNull();
+
+        MvcTestResult status = mvc.perform(get(UploadPaths.DOCS + "/{uploadId}", uploadId)
+                .param("system", SYSTEM).with(writeRole()));
+
+        assertThat(status).hasStatus(200);
+        assertThat(status).bodyJson().extractingPath("$.state").isEqualTo("PENDING");
+        assertThat(status).bodyJson().extractingPath("$.type").isEqualTo("component-docs");
+        assertThat(status).bodyJson().extractingPath("$.component").isEqualTo(COMPONENT);
+        assertThat(status).bodyJson().extractingPath("$.attempt").isEqualTo(1);
+        assertThat(status).bodyJson().extractingPath("$.completedAt").isNotNull();
     }
 
-    /**
-     * A system, component or library the doc service does not know is created by the upload that names it - and
-     * a second upload of the same component does not create it a second time.
-     */
-    @Test
-    void upload_whenTheComponentIsUploadedTwice_thenOneSubjectAndTwoUploads() throws Exception {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
-        Map<String, String> parameters = componentDocs();
-        parameters.put("component", "a-fresh-component");
-
-        mockMvc.perform(uploadOf(first, parameters, bundle("first")).with(writeRole())).andExpect(status().isCreated());
-        mockMvc.perform(uploadOf(second, parameters, bundle("second")).with(writeRole())).andExpect(status().isCreated());
-
-        DocumentationUpload one = uploads.findByUploadId(first).orElseThrow();
-        DocumentationUpload other = uploads.findByUploadId(second).orElseThrow();
-        assertThat(other.id()).isNotEqualTo(one.id());
-        assertThat(other.subject().id()).isEqualTo(one.subject().id());
-        assertThat(storedBundle(other.objectKey())).isEqualTo(bundle("second"));
-    }
-
-    @Test
-    void upload_whenTheSystemIsDocumented_thenTheSubjectHasNoName() throws Exception {
-        UUID uploadId = UUID.randomUUID();
-
-        mockMvc.perform(uploadOf(uploadId, systemDocs(), bundle("# the system")).with(writeRole()))
-                .andExpect(status().isCreated());
-
-        DocumentationUpload recorded = uploads.findByUploadId(uploadId).orElseThrow();
-        assertThat(recorded.subject().kind()).isEqualTo(SubjectKind.SYSTEM);
-        assertThat(recorded.subject().name()).isNull();
-    }
-
-    private static org.springframework.test.web.servlet.request.RequestPostProcessor writeRole() {
+    private static RequestPostProcessor writeRole() {
         return authentication(tokenWithRoles(uploadsRole(SYSTEM, "write")));
     }
 
@@ -107,9 +103,7 @@ class DocumentationUploadIT extends DocServiceIntegrationTestBase {
     }
 
     private static byte[] storedBundle(String objectKey) {
-        ResponseBytes<GetObjectResponse> object = S3_CLIENT.getObject(
-                GetObjectRequest.builder().bucket(TEST_BUCKET_NAME).key(objectKey).build(),
-                ResponseTransformer.toBytes());
-        return object.asByteArray();
+        return S3_CLIENT.getObject(GetObjectRequest.builder().bucket(TEST_BUCKET_NAME).key(objectKey).build(),
+                ResponseTransformer.toBytes()).asByteArray();
     }
 }

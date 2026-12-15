@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.doc.web.api.upload.docs;
 import ch.admin.bit.jeap.doc.domain.custom.CustomSet;
 import ch.admin.bit.jeap.doc.domain.custom.CustomSetKey;
 import ch.admin.bit.jeap.doc.domain.custom.MicrositePageText;
+import ch.admin.bit.jeap.doc.domain.custom.OrderHint;
 import ch.admin.bit.jeap.doc.domain.port.CustomDocumentationRepository;
 import ch.admin.bit.jeap.doc.domain.port.CustomDocumentationStorage;
 import ch.admin.bit.jeap.doc.domain.upload.SourceFormat;
@@ -11,7 +12,7 @@ import ch.admin.bit.jeap.doc.domain.upload.validation.MicrositeRules;
 import ch.admin.bit.jeap.doc.web.DocServiceIntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
@@ -29,7 +30,6 @@ import java.util.zip.ZipOutputStream;
 import static ch.admin.bit.jeap.doc.web.api.upload.docs.DocumentationUploads.uploadOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * What an upload of an HTML microsite leaves behind, from the request to the objects in the bucket.
@@ -37,6 +37,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * A microsite is the one kind of set that is <b>unpacked</b>: it is served file by file to a browser, so its
  * row names the prefix its files lie under rather than one archive, and it records no pages at all - what
  * names it in the navigation is the label its upload carried.
+ * <p>
+ * An integration test, because only here does the prefix the row in PostgreSQL names meet the files the
+ * object storage unpacked under it, and the removal of a whole prefix when the set is replaced.
  */
 class MicrositeUploadIT extends DocServiceIntegrationTestBase {
 
@@ -46,7 +49,7 @@ class MicrositeUploadIT extends DocServiceIntegrationTestBase {
     private static final String LABEL = "Configuration Reference";
 
     @Autowired
-    private MockMvc mockMvc;
+    private MockMvcTester mvc;
 
     @Autowired
     private CustomDocumentationRepository documentation;
@@ -61,6 +64,8 @@ class MicrositeUploadIT extends DocServiceIntegrationTestBase {
         parameters.put("location", LOCATION);
         parameters.put("topic", TOPIC);
         parameters.put("label", LABEL);
+        parameters.put("sidebar-position", "2.5");
+        parameters.put("sidebar-after", "database-schema");
         return parameters;
     }
 
@@ -90,11 +95,10 @@ class MicrositeUploadIT extends DocServiceIntegrationTestBase {
         zip.closeEntry();
     }
 
-    private void upload(byte[] bundle) throws Exception {
-        mockMvc.perform(uploadOf(UUID.randomUUID(), micrositeUpload(), bundle)
-                        .with(authentication(tokenWithRoles(
-                                uploadsRole(DocumentationUploads.SYSTEM, "write")))))
-                .andExpect(status().isCreated());
+    private void upload(byte[] bundle) {
+        assertThat(mvc.perform(uploadOf(UUID.randomUUID(), micrositeUpload(), bundle)
+                .with(authentication(tokenWithRoles(uploadsRole(DocumentationUploads.SYSTEM, "write"))))))
+                .hasStatus(201);
     }
 
     private static List<String> filesUnder(String prefix) {
@@ -103,8 +107,16 @@ class MicrositeUploadIT extends DocServiceIntegrationTestBase {
                 .contents().stream().map(S3Object::key).toList();
     }
 
+    /**
+     * One upload and its replacement. The first leaves the files and the text of its pages under one prefix,
+     * with the label and the placement it carried; the second makes a new prefix current and empties the old
+     * one, because the row names the new prefix and nothing could read the old files again.
+     * <p>
+     * <b>The text is read once, here.</b> A microsite is served file by file and no build writes its pages
+     * into a content tree, so this is the only moment at which its content can reach the search index.
+     */
     @Test
-    void upload_ofAMicrosite_thenItsFilesAreCurrentUnderOnePrefix() throws Exception {
+    void upload_ofAMicrositeAndItsReplacement_thenItsFilesAreCurrentUnderOnePrefix() throws Exception {
         upload(micrositeBundle("Configuration"));
 
         CustomSet set = documentation.find(key()).orElseThrow();
@@ -116,47 +128,20 @@ class MicrositeUploadIT extends DocServiceIntegrationTestBase {
                              + "removing the set removes it too")
                 .containsExactlyInAnyOrder(set.objectKey() + "index.html", set.objectKey() + "assets/app.js",
                         set.objectKey() + MicrositeRules.SEARCH_TEXT);
-    }
-
-    /**
-     * <b>The text is read once, here.</b> A microsite is served file by file and no build writes its pages
-     * into a content tree, so this is the only moment at which its content can reach the search index - and
-     * doing it here means it is read once per upload rather than once per publication and environment.
-     */
-    @Test
-    void upload_ofAMicrosite_thenTheTextOfItsPagesIsStoredBesideThem() throws Exception {
-        upload(micrositeBundle("Configuration"));
-
-        CustomSet set = documentation.find(key()).orElseThrow();
         assertThat(storage.readSearchText(set.objectKey()))
                 .describedAs("the pages a reader reads; a script beside them is not one")
                 .containsExactly(new MicrositePageText("index.html", "Configuration", ""));
-    }
-
-    @Test
-    void upload_ofAMicrosite_thenTheSetCarriesItsLabelAndNoPages() throws Exception {
-        upload(micrositeBundle("Configuration"));
-
-        CustomSet set = documentation.find(key()).orElseThrow();
         assertThat(set.label()).describedAs("the only thing that can name it in the navigation")
                 .isEqualTo(LABEL);
+        assertThat(set.hint()).describedAs("a microsite has no front matter, so its placement travels as parameters")
+                .isEqualTo(new OrderHint(2.5, OrderHint.Direction.AFTER, "database-schema"));
         assertThat(set.pages()).describedAs("nothing writes a page per file of a microsite").isEmpty();
-    }
-
-    /**
-     * A team publishes its microsite again, and the revision it replaced is not left in the bucket: the row
-     * names the new prefix, so nothing could ever read the old files again.
-     */
-    @Test
-    void upload_ofAMicrositeThatReplacesOne_thenTheFilesOfTheOldRevisionAreGone() throws Exception {
-        upload(micrositeBundle("First"));
-        String replaced = documentation.find(key()).orElseThrow().objectKey();
 
         upload(micrositeBundle("Second"));
 
         String current = documentation.find(key()).orElseThrow().objectKey();
-        assertThat(current).isNotEqualTo(replaced);
+        assertThat(current).isNotEqualTo(set.objectKey());
         assertThat(filesUnder(current)).isNotEmpty();
-        assertThat(filesUnder(replaced)).describedAs("every file of it, not only its entry point").isEmpty();
+        assertThat(filesUnder(set.objectKey())).describedAs("every file of it, not only its entry point").isEmpty();
     }
 }
