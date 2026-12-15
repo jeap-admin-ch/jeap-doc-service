@@ -1,6 +1,5 @@
 package ch.admin.bit.jeap.doc.web;
 
-import ch.admin.bit.jeap.doc.domain.BuildProperties;
 import ch.admin.bit.jeap.doc.domain.DepartedParts;
 import ch.admin.bit.jeap.doc.domain.DocumentationBuildTrigger;
 import ch.admin.bit.jeap.doc.domain.DocumentationParts;
@@ -21,22 +20,13 @@ import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
 import ch.admin.bit.jeap.doc.domain.port.DisplayReads;
 import ch.admin.bit.jeap.doc.domain.upload.DocumentationUploadService;
 import ch.admin.bit.jeap.doc.domain.upload.SiteUploadRules;
-import ch.admin.bit.jeap.doc.domain.upload.UploadProperties;
 import ch.admin.bit.jeap.doc.domain.upload.validation.StructureValidation;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.SemanticApplicationRole;
 import ch.admin.bit.jeap.security.test.resource.JeapAuthenticationTestTokenBuilder;
 import ch.admin.bit.jeap.security.test.resource.configuration.PermitAllWebSecurityConfiguration;
-import ch.admin.bit.jeap.security.test.resource.configuration.ServletJeapAuthorizationConfig;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
@@ -46,7 +36,6 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 
@@ -65,7 +54,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
         // package-private, so it cannot be named as a class here
         pattern = "ch\\.admin\\.bit\\.jeap\\.doc\\.web\\.api\\.upload\\.docs\\.PathTreeReader"))
 @ImportAutoConfiguration(PermitAllWebSecurityConfiguration.class)
-@Import(WebSliceTestBase.SliceConfiguration.class)
+@Import(WebSliceConfiguration.class)
 public abstract class WebSliceTestBase {
 
     protected static final String SYSTEM_NAME = "jeapdoc";
@@ -146,30 +135,5 @@ public abstract class WebSliceTestBase {
                 .resource(resource)
                 .operation(operation)
                 .build();
-    }
-
-    /**
-     * What the slice needs beyond the web layer: the semantic {@code hasRole(...)} expressions of the jEAP
-     * security starter, for the system the service is configured as, and the beans the web components take from
-     * other auto-configurations.
-     */
-    @TestConfiguration(proxyBeanMethods = false)
-    @EnableConfigurationProperties({UploadProperties.class, BuildProperties.class})
-    static class SliceConfiguration extends ServletJeapAuthorizationConfig {
-
-        SliceConfiguration(@Value("${jeap.security.oauth2.resourceserver.system-name}") String systemName,
-                           ApplicationContext applicationContext) {
-            super(systemName, applicationContext);
-        }
-
-        @Bean
-        MeterRegistry meterRegistry() {
-            return new SimpleMeterRegistry();
-        }
-
-        @Bean
-        Clock clock() {
-            return Clock.fixed(NOW, ZoneOffset.UTC);
-        }
     }
 }
