@@ -10,15 +10,20 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /** Stands in for the governance import's storage, keyed the way the real repository is. */
 final class FakeGovernanceResources implements GovernanceResourceRepository {
 
     private final Map<String, GovernanceResource> byKey = new LinkedHashMap<>();
+
+    /** The rules whose own resource is stored, which is what the governance excerpt asks for by reference. */
+    private final Set<String> storedRules = new LinkedHashSet<>();
 
     void index(GovernanceSystemsIndex index) {
         // The content is never parsed here - FakeGovernanceContent answers from its own map - so any marker that
@@ -34,9 +39,16 @@ final class FakeGovernanceResources implements GovernanceResourceRepository {
                         "rules-index".getBytes(StandardCharsets.UTF_8), 11, Instant.EPOCH));
     }
 
+    void rule(String ruleId) {
+        storedRules.add(ruleId);
+    }
+
     @Override
     public List<GovernanceResourceRef> findRefs(GovernanceResourceKind kind) {
-        throw new UnsupportedOperationException("the writer does not ask for a list of references");
+        if (kind != GovernanceResourceKind.RULE) {
+            throw new UnsupportedOperationException("neither the writer nor the excerpt asks for these");
+        }
+        return storedRules.stream().map(ruleId -> new GovernanceResourceRef(kind, ruleId, "\"etag\"")).toList();
     }
 
     @Override
