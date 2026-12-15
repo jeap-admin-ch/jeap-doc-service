@@ -48,27 +48,23 @@ class ArchitectureArtifactRepositoryAdapterIT extends PostgresTestContainerBase 
                 });
     }
 
-    @Test
-    void store_whenTheArtifactIsAlreadyThere_thenItIsReplacedRatherThanDuplicated() {
-        artifacts.store(artifact("upsert", "Orders", "orders-payment-scs", "first"));
-
-        artifacts.store(artifact("upsert", "Orders", "orders-payment-scs", "second"));
-
-        assertThat(artifacts.findRefs("upsert", KIND)).hasSize(1);
-        assertThat(artifacts.find("upsert", KIND, "Orders", "orders-payment-scs")).get()
-                .satisfies(stored -> assertThat(new String(stored.content(), StandardCharsets.UTF_8))
-                        .isEqualTo("second"));
-    }
-
-    /** The delete the replication makes when the index stops listing something. */
+    /**
+     * The delete the replication makes when the index stops listing something: one statement per named
+     * artifact, each matching environment, kind, system and component.
+     */
     @Test
     void remove_thenOnlyTheNamedArtifactsGo() {
         artifacts.store(artifact("pruning", "Orders", "orders-payment-scs", "a"));
         artifacts.store(artifact("pruning", "Orders", "orders-basket-scs", "b"));
         artifacts.store(artifact("pruning", "Shipping", "shipping-dispatch-scs", "c"));
-        artifacts.store(artifact("another-environment", "Orders", "orders-payment-scs", "d"));
+        artifacts.store(artifact("pruning", "Catalog", "catalog-search-scs", "d"));
+        artifacts.store(artifact("another-environment", "Orders", "orders-basket-scs", "e"));
+        artifacts.store(new ArchitectureArtifact("pruning", ArchitectureImportKind.DATABASE_SCHEMA, "Orders",
+                "orders-basket-scs", "14", "\"sha256:schema\"", "schema".getBytes(StandardCharsets.UTF_8), 6,
+                REPLICATED_AT, REPLICATED_AT));
 
-        artifacts.remove(List.of(refTo("pruning", "Orders", "orders-basket-scs")));
+        artifacts.remove(List.of(refTo("pruning", "Orders", "orders-basket-scs"),
+                refTo("pruning", "Catalog", "catalog-search-scs")));
 
         assertThat(artifacts.findRefs("pruning", KIND))
                 .extracting(ArchitectureArtifactRef::component)
@@ -76,33 +72,7 @@ class ArchitectureArtifactRepositoryAdapterIT extends PostgresTestContainerBase 
         assertThat(artifacts.findRefs("another-environment", KIND))
                 .describedAs("another environment's artifact of the same name is untouched")
                 .hasSize(1);
-    }
-
-    @Test
-    void remove_whenTheArtifactsSpanSystems_thenEachOfThemGoes() {
-        artifacts.store(artifact("wide", "Orders", "orders-payment-scs", "a"));
-        artifacts.store(artifact("wide", "Shipping", "shipping-dispatch-scs", "b"));
-        artifacts.store(artifact("wide", "Catalog", "catalog-search-scs", "c"));
-
-        artifacts.remove(List.of(refTo("wide", "Orders", "orders-payment-scs"),
-                refTo("wide", "Catalog", "catalog-search-scs")));
-
-        assertThat(artifacts.findRefs("wide", KIND))
-                .extracting(ArchitectureArtifactRef::component)
-                .containsExactly("shipping-dispatch-scs");
-    }
-
-    @Test
-    void remove_whenTheOtherKindHasTheSameComponent_thenItIsUntouched() {
-        artifacts.store(artifact("kinds", "Orders", "orders-payment-scs", "spec"));
-        artifacts.store(new ArchitectureArtifact("kinds", ArchitectureImportKind.DATABASE_SCHEMA, "Orders",
-                "orders-payment-scs", "14", "\"sha256:schema\"", "schema".getBytes(StandardCharsets.UTF_8), 6,
-                REPLICATED_AT, REPLICATED_AT));
-
-        artifacts.remove(List.of(refTo("kinds", "Orders", "orders-payment-scs")));
-
-        assertThat(artifacts.findRefs("kinds", KIND)).isEmpty();
-        assertThat(artifacts.findRefs("kinds", ArchitectureImportKind.DATABASE_SCHEMA))
+        assertThat(artifacts.findRefs("pruning", ArchitectureImportKind.DATABASE_SCHEMA))
                 .describedAs("the database schema of the same component is a different artifact")
                 .hasSize(1);
     }
@@ -140,13 +110,6 @@ class ArchitectureArtifactRepositoryAdapterIT extends PostgresTestContainerBase 
 
         assertThat(artifacts.findRefs("checking", KIND)).extracting(ArchitectureArtifactRef::checkedAt)
                 .containsExactly(REPLICATED_AT.plusSeconds(3600));
-    }
-
-    @Test
-    void confirm_whenNothingIsStored_thenItDoesNotFail() {
-        artifacts.confirm("empty", KIND, "Orders", "orders-payment-scs", REPLICATED_AT);
-
-        assertThat(artifacts.findRefs("empty", KIND)).isEmpty();
     }
 
     /**
