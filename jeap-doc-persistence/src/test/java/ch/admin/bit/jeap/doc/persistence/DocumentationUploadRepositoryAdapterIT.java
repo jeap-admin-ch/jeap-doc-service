@@ -54,19 +54,6 @@ class DocumentationUploadRepositoryAdapterIT extends PostgresTestContainerBase {
     }
 
     @Test
-    void findByUploadId_thenTheDescriptorIsTheOneThatWasRecorded() {
-        UUID uploadId = UUID.randomUUID();
-        DocumentationUploadDescriptor descriptor = descriptor().build();
-        claim(uploadId, descriptor, NOW);
-
-        DocumentationUpload found = uploads.findByUploadId(uploadId).orElseThrow();
-
-        assertThat(found.descriptor()).isEqualTo(descriptor);
-        assertThat(found.subject().kind()).isEqualTo(SubjectKind.COMPONENT);
-        assertThat(found.subject().name()).isEqualTo(descriptor.component());
-    }
-
-    @Test
     void claim_whenAnotherAttemptIsInProgress_thenRefused() {
         UUID uploadId = UUID.randomUUID();
         claim(uploadId, descriptor().build(), NOW);

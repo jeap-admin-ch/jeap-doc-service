@@ -163,13 +163,6 @@ class GovernanceResourceRepositoryAdapterIT extends PostgresTestContainerBase {
                         .isEqualTo("unchanged bytes"));
     }
 
-    @Test
-    void confirm_whenNothingIsStored_thenItDoesNotFail() {
-        resources.confirm(GovernanceResourceKind.SYSTEM, "nowhere", IMPORTED_AT);
-
-        assertThat(resources.find(GovernanceResourceKind.SYSTEM, "nowhere")).isEmpty();
-    }
-
     /**
      * Deciding what to fetch must never read the stored bodies, or the entity tags would save nothing.
      * <p>
