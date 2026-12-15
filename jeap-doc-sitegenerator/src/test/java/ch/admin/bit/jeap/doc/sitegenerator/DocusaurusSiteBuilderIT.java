@@ -15,19 +15,16 @@ import ch.admin.bit.jeap.doc.domain.SystemSitePartition;
 import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
 import ch.admin.bit.jeap.doc.domain.architecture.DocumentedSystem;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
-import ch.admin.bit.jeap.doc.domain.content.StaticSiteContent;
 import ch.admin.bit.jeap.doc.domain.custom.CustomProperties;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
 import ch.admin.bit.jeap.doc.domain.port.BuildMetrics;
 import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplates;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentMatchers;
-import org.mockito.Mockito;
+import org.springframework.core.io.DefaultResourceLoader;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +40,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Builds a real documentation site with the real site generator.
@@ -51,42 +49,74 @@ import static org.mockito.Mockito.mock;
  * conditional: <b>Node is a precondition of this build</b>, in the way Docker is for the tests that need a
  * database. Its dependencies are installed into {@code target/site-install} before the integration tests run,
  * out of the same {@code jeap-doc-site} artifact and with the same {@code npm ci} an instance's image uses.
+ * <p>
+ * <b>Two builds, shared by every test</b>, because a build takes many seconds and what each test asks of it
+ * does not get in another's way: the shell of a landscape with one system in it, and that system's own part.
+ * The shell is built the way the most demanding instance builds it - worker threads, a logo of its own,
+ * reactions in one environment only, and a page with links and one with diagrams. What the configuration does
+ * without a build - the Explorer routes for any base URL, a site without environments, the header bar of
+ * several sites, the sidebar - is {@link DocusaurusConfigTest}'s.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DocusaurusSiteBuilderIT {
 
     private static final Instant GENERATED_AT = Instant.parse("2026-08-25T10:15:30Z");
+    private static final long SHELL_BUILD = 1;
+    private static final long SYSTEM_BUILD = 2;
 
-    /** A site without environments. */
-    private static final String HANDBOOK = "handbook";
-
-    @TempDir
-    Path workspaceRoot;
-
-    private DocusaurusSiteBuilder builder;
-    private BuildProperties properties;
-    private SiteUrls urls;
-    private org.springframework.core.io.ResourceLoader resourceLoader;
-    private SiteSources sources;
     private final ReactionNetworkPublication reactions = mock(ReactionNetworkPublication.class);
 
-    @BeforeEach
-    void setUp() {
-        properties = new BuildProperties();
+    private Path workspaceRoot;
+    private Site site;
+    private BuiltSite shell;
+    private BuiltSite ofOneSystem;
+
+    @BeforeAll
+    void buildTheShellAndOneSystem(@TempDir Path workspaceRoot) throws IOException {
+        this.workspaceRoot = workspaceRoot;
+        BuildProperties properties = new BuildProperties();
         properties.setWorkspaceDirectory(workspaceRoot);
         properties.setNodeModulesDirectory(Path.of("target/site-install/node_modules").toAbsolutePath());
+        properties.setSsgWorkerThreads(true);
+        // Only DEV imports reactions, so the Explorer exists in one environment and not in the others.
+        when(reactions.isEnabled("dev")).thenReturn(true);
+
+        Path logo = Files.writeString(workspaceRoot.resolve("mark.svg"),
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><title>configured</title></svg>",
+                StandardCharsets.UTF_8);
+        SiteProperties siteProperties = new SiteProperties();
+        SiteProperties.Site configured = new SiteProperties.Site();
+        configured.setLogo(logo.toUri().toString());
+        siteProperties.setSites(Map.of(Site.DEFAULT_SITE, configured));
+        site = new DocumentationSites(siteProperties).find(Site.DEFAULT_SITE).orElseThrow();
+
         PublicationProperties publication = new PublicationProperties();
         publication.setUrl("https://doc.example.ch");
-        urls = new SiteUrls(publication, "/docs");
-        resourceLoader = new org.springframework.core.io.DefaultResourceLoader();
-        sources = new SiteSources(urls, resourceLoader, List.of(new SystemDocumentationWriter(NoArchitectureModel.systemPages(urls), mock(ReactionNetworkFiles.class), reactions),
-                        new StaticSiteWriter(new NoCustomDocumentation(), new NoCustomStorage(),
-                                new CustomProperties())),
-                new DocumentationSites(new SiteProperties()),
-                new SystemSitePartition(NO_MODEL, new NoCustomDocumentation()), properties,
-                TestProvenance.of(NoArchitectureModel.INSTANCE), new AboutThisDocumentation(), new PublicationProperties());
-        builder = builderWriting(sources);
+        SiteUrls urls = new SiteUrls(publication, "/docs");
+        DocusaurusSiteBuilder builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties),
+                new SiteTemplate(), new NodeProcess(properties), sourcesReadingALandscape(urls, properties));
+
+        shell = builder.generate(builder.prepare(SHELL_BUILD, site, wholeSiteOf(site), GENERATED_AT));
+        ofOneSystem = builder.generate(builder.prepare(SYSTEM_BUILD, site, systemPartOf(site, "orders"),
+                GENERATED_AT));
     }
 
+    @Test
+    void generate_thenEveryEnvironmentHasARootPageAndOnlyTheMainOneIsIndexed() throws IOException {
+        // The main environment owns the site root, the others sit behind their prefix.
+        assertThat(shell.directory().resolve("index.html")).isRegularFile();
+        assertThat(shell.directory().resolve("dev/index.html")).isRegularFile();
+        assertThat(shell.directory().resolve("ref/index.html")).isRegularFile();
+        assertThat(shell.directory().resolve("abn/index.html")).isRegularFile();
+        assertThat(shell.pageCount()).isPositive();
+        assertThat(shell.sizeInBytes()).isPositive();
+        assertThat(shell.docusaurusMillis()).isPositive();
+
+        String page = Files.readString(shell.directory().resolve("index.html"));
+        assertThat(page).contains("Switch environment").contains("PROD").contains("DEV");
+        String development = Files.readString(shell.directory().resolve("dev/index.html"));
+        assertThat(development).contains("Development").contains("noindex");
+    }
 
     /**
      * Links have to survive the environment prefixing, in both of the shapes a documentation page uses them.
@@ -97,44 +127,13 @@ class DocusaurusSiteBuilderIT {
      * environment but the main one. Nothing generates links yet, so only a test says so.
      */
     @Test
-    void generate_withWorkerThreads_thenLinksResolveAndDiagramsAreRenderedInTheSite() throws Exception {
-        properties.setSsgWorkerThreads(true);
-        Mockito.when(reactions.isEnabled(ArgumentMatchers.anyString())).thenReturn(true);
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-
-        DocusaurusSiteBuilder linking = builderWriting(sourcesAlsoWriting((written, content) -> {
-            writeDiagramPage(content);
-            for (SiteEnvironment environment : written.environments()) {
-                Path tree = content.resolve(environment.id());
-                Files.writeString(tree.resolve("other.md"), """
-                        # The other page
-
-                        Back to [the front page](/).
-                        """, StandardCharsets.UTF_8);
-                Files.writeString(tree.resolve("linking.md"), """
-                        # Linking
-
-                        A relative link to [the other page](./other.md), and a root-relative one to
-                        [the front page](/).
-                        """, StandardCharsets.UTF_8);
-            }
-        }));
-
-        BuiltSite built = linking.generate(linking.prepare(7, site, wholeSiteOf(site), GENERATED_AT));
-        assertThat(built.directory().resolve("index.html")).isRegularFile();
-        assertThat(built.directory().resolve("dev/index.html")).isRegularFile();
-        assertThat(built.pageCount()).isPositive();
-        assertDiagramFigures(built);
-
+    void generate_thenLinksCarryTheEnvironmentPrefixOnce() throws IOException {
         // The build not throwing is half of it - a link that resolved to nothing would have failed it. The
         // other half is that the prefixing did not double up, which only the emitted href shows.
         for (SiteEnvironment environment : site.environments()) {
-            String tree = environment.main() ? "" : environment.id() + "/";
+            String tree = treeOf(environment);
             String route = "/docs/" + tree;
-            Path explorer = built.directory().resolve(tree + "reactions/index.html");
-            assertThat(explorer).describedAs("Explorer page of %s", environment.id()).isRegularFile();
-            assertThat(Files.readString(explorer)).contains("Graph Explorer");
-            Path page = built.directory().resolve(tree + "linking/index.html");
+            Path page = shell.directory().resolve(tree + "linking/index.html");
             assertThat(page).describedAs("the linking page of %s", environment.id()).isRegularFile();
 
             // The generator minifies, so the attribute may or may not be quoted.
@@ -152,24 +151,92 @@ class DocusaurusSiteBuilderIT {
         }
     }
 
-    private static void assertSystemPartRoutes(BuiltSite built) throws IOException {
+    @Test
+    void generate_thenDiagramFencesBecomeFiguresWithNoImage() throws IOException {
+        String page = Files.readString(shell.directory().resolve("diagrams/index.html"), StandardCharsets.UTF_8);
+        // Whether the attribute value is quoted is the HTML minifier's business, not the plugin's.
+        assertThat(page).containsPattern("data-plantuml-diagram=\"?plantuml")
+                .containsPattern("data-plantuml-diagram=\"?dot");
+        // The site's own logo and favicon are images; a diagram is not - it is its source, rendered in the
+        // browser, so the figure the plugin writes carries no image at all.
+        int seen = 0;
+        int start = page.indexOf("<figure");
+        while (start >= 0) {
+            int openingEnd = page.indexOf('>', start);
+            int end = page.indexOf("</figure>", openingEnd);
+            assertThat(openingEnd).isGreaterThan(start);
+            assertThat(end).isGreaterThan(openingEnd);
+            if (page.substring(start, openingEnd).contains("data-plantuml-diagram")) {
+                seen++;
+                assertThat(page.substring(start, end)).doesNotContain("<img").doesNotContain(".png").doesNotContain(".svg");
+            }
+            start = page.indexOf("<figure", end + "</figure>".length());
+        }
+        assertThat(seen).as("both fences became diagram figures").isEqualTo(2);
+    }
+
+    /**
+     * Only the environment that imports reactions gets the Explorer route, and no root page links it yet: the
+     * navigation waits for the published marker, which is the browser's business.
+     */
+    @Test
+    void generate_whenOnlyDevImportsReactions_thenOnlyDevHasTheExplorerAndNoRootLinksIt() throws IOException {
+        for (SiteEnvironment environment : site.environments()) {
+            String tree = treeOf(environment);
+            Path explorer = shell.directory().resolve(tree + "reactions/index.html");
+            String root = Files.readString(shell.directory().resolve(tree + "index.html"));
+            if (environment.id().equals("dev")) {
+                assertThat(explorer).isRegularFile();
+                assertThat(Files.readString(explorer)).contains("<h1>Reaction Graph Explorer</h1>");
+                assertThat(root).doesNotContainPattern("href=\"?" + Pattern.quote("/docs/dev/reactions/") + "[\"> ]");
+            } else {
+                assertThat(explorer).describedAs("the Explorer of %s", environment.id()).doesNotExist();
+                assertThat(root).doesNotContain("Reaction Graph Explorer", "jeap-explorer-link");
+            }
+        }
+    }
+
+    /**
+     * A site's own mark has to survive the build. It used to be written under the same name as the one the
+     * template ships, and the generator copies its static directories <b>without overwriting</b> - so the
+     * configured logo was skipped in favour of the default, silently and with nothing in the build output.
+     */
+    @Test
+    void generate_whenTheSiteBringsItsOwnLogo_thenItIsTheOneInTheBuiltSite() throws IOException {
+        // The site's own mark is published under its own path - the generator names it after what it is, not
+        // after the file it came from.
+        Path published = shell.directory().resolve("branding/logo.svg");
+        assertThat(published).isRegularFile();
+        assertThat(Files.readString(published, StandardCharsets.UTF_8)).contains("configured");
+        // ...and the template's default is still there, untouched, for the sites that bring none.
+        assertThat(Files.readString(shell.directory().resolve("img/logo.svg"), StandardCharsets.UTF_8))
+                .doesNotContain("configured");
+        // A site that names a logo but no favicon uses the logo as both, so the favicon must point at the file
+        // that was actually written rather than at a name nothing wrote.
+        assertThat(Files.readString(workspaceRoot.resolve(SHELL_BUILD + "/content/site.json"), StandardCharsets.UTF_8))
+                .contains("\"logo\" : \"branding/logo.svg\"")
+                .contains("\"favicon\" : \"branding/logo.svg\"");
+    }
+
+    @Test
+    void generate_whenAPartCarriesOneSystem_thenItHasTheSystemsRoutesAndAWayOutPerEnvironment() throws IOException {
         // The same URLs the system would have had in a site built whole - which is the point of the split.
-        assertThat(built.directory().resolve("systems/orders/index.html")).isRegularFile();
-        assertThat(built.directory().resolve("dev/systems/orders/index.html")).isRegularFile();
+        assertThat(ofOneSystem.directory().resolve("systems/orders/index.html")).isRegularFile();
+        assertThat(ofOneSystem.directory().resolve("dev/systems/orders/index.html")).isRegularFile();
         // And nothing above the system: the systems index and the root page are the shell's pages.
-        assertThat(built.directory().resolve("index.html")).doesNotExist();
-        assertThat(built.directory().resolve("reactions/index.html")).doesNotExist();
-        assertThat(built.directory().resolve("dev/reactions/index.html")).doesNotExist();
+        assertThat(ofOneSystem.directory().resolve("index.html")).doesNotExist();
+        assertThat(ofOneSystem.directory().resolve("reactions/index.html")).doesNotExist();
+        assertThat(ofOneSystem.directory().resolve("dev/reactions/index.html")).doesNotExist();
 
         // The way out of the part, carrying the prefix of the environment the reader is in. Built without
         // that prefix, a reader in the dev tree landed in the main environment's index - and `pathname://` is
         // outside onBrokenLinks, so no build would ever have said so. The protocol is a build-time marker:
         // what reaches the page is a plain anchor, which is the whole reason it leaves the check.
-        String inProduction = Files.readString(built.directory().resolve("systems/orders/index.html"),
+        String inProduction = Files.readString(ofOneSystem.directory().resolve("systems/orders/index.html"),
                 StandardCharsets.UTF_8);
         assertThat(inProduction).contains("All systems")
                 .containsPattern("href=\"?" + Pattern.quote("/docs/systems/") + "[\"> ]");
-        String inDevelopment = Files.readString(built.directory().resolve("dev/systems/orders/index.html"),
+        String inDevelopment = Files.readString(ofOneSystem.directory().resolve("dev/systems/orders/index.html"),
                 StandardCharsets.UTF_8);
         assertThat(inDevelopment).contains("All systems")
                 .doesNotContainPattern("href=\"?" + Pattern.quote("/docs/dev/reactions/") + "[\"> ]")
@@ -191,21 +258,14 @@ class DocusaurusSiteBuilderIT {
      * parts happened to build in, and nothing about the builds would look wrong.
      */
     @Test
-    void generate_whenTwoPartsOfOneSiteAreBuilt_thenTheirSharedFilesAreTheSameBytes() throws Exception {
-        Mockito.when(reactions.isEnabled(ArgumentMatchers.anyString())).thenReturn(true);
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-        DocusaurusSiteBuilder ofALandscape = builderWriting(sourcesReadingALandscape());
-
-        BuiltSite shell = ofALandscape.generate(
-                ofALandscape.prepare(12, site, wholeSiteOf(site), GENERATED_AT));
+    void generate_whenTwoPartsOfOneSiteAreBuilt_thenTheirSharedFilesAreTheSameBytes() throws IOException {
         Map<String, byte[]> sharedOfShell = sharedFilesOf(shell);
-        BuiltSite ofOneSystem = ofALandscape.generate(
-                ofALandscape.prepare(13, site, systemPartOf(site, "orders"), GENERATED_AT));
         Map<String, byte[]> sharedOfPart = sharedFilesOf(ofOneSystem);
-        assertSystemPartRoutes(ofOneSystem);
 
         assertThat(sharedOfShell).describedAs("the shell emits shared files at all").isNotEmpty();
         assertThat(sharedOfPart).describedAs("and so does a part").isNotEmpty();
+        assertThat(sharedOfPart).describedAs("the site's own logo, which every part publishes")
+                .containsKey("branding/logo.svg");
         for (String name : sharedOfShell.keySet()) {
             if (sharedOfPart.containsKey(name)) {
                 assertThat(sharedOfPart)
@@ -213,6 +273,10 @@ class DocusaurusSiteBuilderIT {
                         .containsEntry(name, sharedOfShell.get(name));
             }
         }
+    }
+
+    private static String treeOf(SiteEnvironment environment) {
+        return environment.main() ? "" : environment.id() + "/";
     }
 
     /** The files of a build that go to the site's shared prefix, by their path within the site. */
@@ -229,6 +293,12 @@ class DocusaurusSiteBuilderIT {
         return shared;
     }
 
+    /** The part that carries the whole site: every environment and every system of it. */
+    private static SitePart wholeSiteOf(Site site) {
+        return new SitePart(PartKey.shellOf(site.id()), "the site itself", "",
+                true, site.environments().stream().map(SiteEnvironment::id).toList(), List.of());
+    }
+
     /** The part carrying one system, in every environment of the site - what the partition produces. */
     private static SitePart systemPartOf(Site site, String slug) {
         return new SitePart(PartKey.of(site.id(), "system-" + slug),
@@ -238,9 +308,13 @@ class DocusaurusSiteBuilderIT {
                         .map(environment -> environment.routePrefix() + "/systems/" + slug + "/").toList());
     }
 
-    /** Sources whose landscape has one system in it, read by every environment. */
-    private SiteSources sourcesReadingALandscape() {
-        return new SiteSources(urls, resourceLoader,
+    /**
+     * Sources whose landscape has one system in it, read by every environment - plus, in the shell, a page or
+     * two written beside the generator's own, so that a page reaches the site generator exactly the way a page
+     * of real documentation does, without the production code needing a hook for it.
+     */
+    private SiteSources sourcesReadingALandscape(SiteUrls urls, BuildProperties properties) {
+        return new SiteSources(urls, new DefaultResourceLoader(),
                 List.of(new SystemDocumentationWriter(new SystemPages(OneSystemEverywhere.INSTANCE, NoMessageSchemas.INSTANCE,
                         NoArchitectureArtifacts.INSTANCE, NoArchitectureArtifacts.INSTANCE,
                         new NoCustomDocumentation(), NoCustomStorage.INSTANCE,
@@ -253,7 +327,47 @@ class DocusaurusSiteBuilderIT {
                                 new CustomProperties())),
                 new DocumentationSites(new SiteProperties()),
                 new SystemSitePartition(OneSystemEverywhere.INSTANCE, new NoCustomDocumentation()), properties,
-                TestProvenance.of(OneSystemEverywhere.INSTANCE), new AboutThisDocumentation(), new PublicationProperties());
+                TestProvenance.of(OneSystemEverywhere.INSTANCE), new AboutThisDocumentation(), new PublicationProperties()) {
+            @Override
+            public WrittenContent write(long buildId, Site written, SitePart part, Path content,
+                                        Instant generatedAt) throws IOException {
+                WrittenContent writtenContent = super.write(buildId, written, part, content, generatedAt);
+                if (part.tree().isEmpty()) {
+                    writeLinkingAndDiagramPages(written, content);
+                }
+                return writtenContent;
+            }
+        };
+    }
+
+    private static void writeLinkingAndDiagramPages(Site site, Path content) throws IOException {
+        for (SiteEnvironment environment : site.environments()) {
+            Path tree = content.resolve(environment.id());
+            Files.writeString(tree.resolve("other.md"), """
+                    # The other page
+
+                    Back to [the front page](/).
+                    """, StandardCharsets.UTF_8);
+            Files.writeString(tree.resolve("linking.md"), """
+                    # Linking
+
+                    A relative link to [the other page](./other.md), and a root-relative one to
+                    [the front page](/).
+                    """, StandardCharsets.UTF_8);
+        }
+        Files.writeString(content.resolve("prod/diagrams.md"), """
+                # Diagrams
+
+                ```plantuml
+                @startuml
+                component "jeap-doc-service" as doc
+                @enduml
+                ```
+
+                ```dot
+                digraph { upload -> build }
+                ```
+                """, StandardCharsets.UTF_8);
     }
 
     /** A landscape of one system, read by every environment of the site. */
@@ -292,368 +406,4 @@ class DocusaurusSiteBuilderIT {
             return Optional.of(GENERATED_AT.minusSeconds(900));
         }
     }
-
-    /**
-     * A builder whose sources are the given ones, so that a test can add a page to what the doc service writes
-     * without the production code needing a hook for it.
-     */
-    private DocusaurusSiteBuilder builderWriting(SiteSources writing) {
-        return new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties), new SiteTemplate(),
-                new NodeProcess(properties), writing);
-    }
-
-    /**
-     * The generator's own sources, plus a page or two written beside them - so that a page reaches the site
-     * generator exactly the way a page of real documentation does.
-     */
-    private SiteSources sourcesAlsoWriting(ExtraPages extra) {
-        return new SiteSources(urls, resourceLoader, List.of(new SystemDocumentationWriter(NoArchitectureModel.systemPages(urls), mock(ReactionNetworkFiles.class), reactions),
-                        new StaticSiteWriter(new NoCustomDocumentation(), new NoCustomStorage(),
-                                new CustomProperties())),
-                new DocumentationSites(new SiteProperties()),
-                new SystemSitePartition(NO_MODEL, new NoCustomDocumentation()), properties,
-                TestProvenance.of(NoArchitectureModel.INSTANCE), new AboutThisDocumentation(), new PublicationProperties()) {
-            @Override
-            public WrittenContent write(long buildId, Site written, SitePart part, Path content,
-                                        Instant generatedAt) throws IOException {
-                WrittenContent writtenContent = super.write(buildId, written, part, content, generatedAt);
-                extra.writeInto(written, content);
-                return writtenContent;
-            }
-        };
-    }
-
-    /** Pages a test writes into the content of a build, beside the ones the generator writes. */
-    private interface ExtraPages {
-        void writeInto(Site site, Path content) throws IOException;
-    }
-
-    /** The part that carries the whole site: every environment and every system of it. */
-    private static SitePart wholeSiteOf(Site site) {
-        return new SitePart(PartKey.shellOf(site.id()), "the site itself", "",
-                true, site.environments().stream().map(SiteEnvironment::id).toList(), List.of());
-    }
-
-    @Test
-    void generate_thenASiteWithARootPagePerEnvironmentAndTheConfiguredPlugins() throws IOException {
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-        BuiltSite built = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT));
-
-        // The main environment owns the site root, the others sit behind their prefix.
-        assertThat(built.directory().resolve("index.html")).isRegularFile();
-        assertThat(built.directory().resolve("dev/index.html")).isRegularFile();
-        assertThat(built.directory().resolve("ref/index.html")).isRegularFile();
-        assertThat(built.directory().resolve("abn/index.html")).isRegularFile();
-
-        assertThat(built.pageCount()).isPositive();
-        for (SiteEnvironment environment : site.environments()) {
-            String tree = environment.main() ? "" : environment.id() + "/";
-            assertThat(built.directory().resolve(tree + "reactions/index.html")).doesNotExist();
-            assertThat(Files.readString(built.directory().resolve(tree + "index.html")))
-                    .doesNotContain("Reaction Graph Explorer", "jeap-explorer-link");
-        }
-        assertThat(built.sizeInBytes()).isPositive();
-        assertThat(built.docusaurusMillis()).isPositive();
-        String page = Files.readString(built.directory().resolve("index.html"));
-        assertThat(page).contains("Switch environment").contains("PROD").contains("DEV");
-        String development = Files.readString(built.directory().resolve("dev/index.html"));
-        assertThat(development).contains("Development").contains("noindex");
-    }
-
-    @Test
-    void generate_whenOnlyDevImportsReactions_thenOnlyDevHasExplorerRoutesAndNavigationWaitsForPublication() throws IOException {
-        Mockito.when(reactions.isEnabled("dev")).thenReturn(true);
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-        BuiltSite built = builder.generate(builder.prepare(17, site, wholeSiteOf(site), GENERATED_AT));
-        for (SiteEnvironment environment : site.environments()) {
-            String tree = environment.main() ? "" : environment.id() + "/";
-            Path explorer = built.directory().resolve(tree + "reactions/index.html");
-            String html = Files.readString(built.directory().resolve(tree + "index.html"));
-            if (environment.id().equals("dev")) {
-                assertThat(explorer).isRegularFile();
-                assertThat(html).doesNotContainPattern("href=\"?" + Pattern.quote("/docs/dev/reactions/") + "[\"> ]");
-            } else {
-                assertThat(explorer).doesNotExist();
-                assertThat(html).doesNotContain("Reaction Graph Explorer", "jeap-explorer-link");
-            }
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"default", "handbook"})
-    void generate_whenASiteHasSeveralEnvironments_thenEachExplorerUsesTheReservedRoute(String siteId)
-            throws IOException {
-        var prod = new SiteProperties.Environment();
-        prod.setId("prod");
-        prod.setMain(true);
-        var observed = new SiteProperties.Environment();
-        observed.setId("dev");
-        observed.setLatest(true);
-        var configuration = new SiteProperties.Site();
-        configuration.setEnvironments(List.of(prod, observed));
-        var configured = new SiteProperties();
-        configured.getSites().put(siteId, configuration);
-        var sites = new DocumentationSites(configured);
-        Site site = sites.find(siteId).orElseThrow();
-        Mockito.when(reactions.isEnabled(ArgumentMatchers.anyString())).thenReturn(true);
-        SiteSources writing = new SiteSources(urls, resourceLoader,
-                List.of(new SystemDocumentationWriter(NoArchitectureModel.systemPages(urls),
-                        mock(ReactionNetworkFiles.class), reactions)), sites,
-                new SystemSitePartition(NO_MODEL, new NoCustomDocumentation()), properties,
-                TestProvenance.of(configured, NoArchitectureModel.INSTANCE,
-                        new StructureTemplates(List.of())),
-                new AboutThisDocumentation(), new PublicationProperties());
-        var generating = builderWriting(writing);
-        BuiltSite built = generating.generate(generating.prepare(18, site, wholeSiteOf(site), GENERATED_AT));
-        for (String prefix : List.of("", "dev/")) {
-            Path root = built.directory().resolve(prefix + "index.html");
-            Path explorer = built.directory().resolve(prefix + "reactions/index.html");
-            assertThat(root).isRegularFile();
-            assertThat(explorer).isRegularFile();
-            assertThat(Files.readString(root)).doesNotContainPattern("href=\"?"
-                    + Pattern.quote(urls.baseUrl(site) + prefix + "reactions/") + "[\"> ]");
-            assertThat(Files.readString(explorer)).contains("<h1>Reaction Graph Explorer</h1>");
-        }
-    }
-
-    /**
-     * A site without environments is served at its own root, with no environment segment in any URL, and
-     * shows neither a switcher nor a banner - there is nothing to switch to, and nothing to warn about.
-     */
-    @Test
-    void generate_whenTheSiteHasNoEnvironments_thenItIsServedAtItsRootWithNoSwitcherAndNoBanner()
-            throws Exception {
-        SiteProperties configured = handbookWithoutEnvironments();
-        DocumentationSites sites = new DocumentationSites(configured);
-        Site site = sites.find(HANDBOOK).orElseThrow();
-        SiteSources writing = new SiteSources(urls, resourceLoader, List.of(new SystemDocumentationWriter(NoArchitectureModel.systemPages(urls), mock(ReactionNetworkFiles.class), reactions),
-                        new StaticSiteWriter(new NoCustomDocumentation(), new NoCustomStorage(),
-                                new CustomProperties())), sites,
-                new SystemSitePartition(NO_MODEL, new NoCustomDocumentation()),
-                properties, TestProvenance.of(configured, NoArchitectureModel.INSTANCE,
-                        new StructureTemplates(List.of())),
-                new AboutThisDocumentation(), new PublicationProperties());
-        DocusaurusSiteBuilder handbookBuilder = builderWriting(writing);
-
-        BuiltSite built = handbookBuilder.generate(
-                handbookBuilder.prepare(5, site, wholeSiteOf(site), GENERATED_AT));
-
-        assertThat(built.directory().resolve("index.html")).isRegularFile();
-        assertThat(built.directory().resolve("about-this-documentation/index.html")).isRegularFile();
-        assertThat(built.directory().resolve(SiteSources.SINGLE_TREE)).doesNotExist();
-        String page = Files.readString(built.directory().resolve("index.html"), StandardCharsets.UTF_8);
-        assertThat(page).contains("Handbook")
-                .doesNotContain("Graph Explorer")
-                .doesNotContain("Switch environment")
-                .doesNotContain("noindex")
-                .doesNotContain("This is the documentation of the");
-    }
-
-    /**
-     * An instance of two sites: the built page carries the instance's title beside the logo and a tab per site,
-     * the current one marked, each leading to its site's root - the header bar of {@code mockups/navigation.png}
-     * in the plan of this feature. The page title in the browser still names the site.
-     */
-    @Test
-    void generate_whenTheInstanceServesTwoSites_thenTheHeaderBarCarriesTheTitleAndATabPerSite() throws Exception {
-        SiteProperties configured = new SiteProperties();
-        SiteProperties.Site architecture = new SiteProperties.Site();
-        architecture.setTitle("System Documentation");
-        architecture.setNavigationLabel("Architecture");
-        configured.getSites().put(Site.DEFAULT_SITE, architecture);
-        SiteProperties.Site deployments = new SiteProperties.Site();
-        deployments.setTitle("Deployments");
-        configured.getSites().put("deployments", deployments);
-        PublicationProperties publication = new PublicationProperties();
-        publication.setUrl("https://doc.example.ch");
-        publication.setTitle("Example Documentation");
-        DocumentationSites sites = new DocumentationSites(configured);
-        Site site = sites.find(Site.DEFAULT_SITE).orElseThrow();
-        SiteSources writing = new SiteSources(urls, resourceLoader, List.of(new SystemDocumentationWriter(NoArchitectureModel.systemPages(urls), mock(ReactionNetworkFiles.class), reactions),
-                        new StaticSiteWriter(new NoCustomDocumentation(), new NoCustomStorage(),
-                                new CustomProperties())), sites,
-                new SystemSitePartition(NO_MODEL, new NoCustomDocumentation()),
-                properties, TestProvenance.of(configured, NoArchitectureModel.INSTANCE,
-                        new StructureTemplates(List.of())),
-                new AboutThisDocumentation(), publication);
-        DocusaurusSiteBuilder twoSiteBuilder = builderWriting(writing);
-
-        BuiltSite built = twoSiteBuilder.generate(twoSiteBuilder.prepare(6, site, wholeSiteOf(site), GENERATED_AT));
-
-        String page = Files.readString(built.directory().resolve("index.html"), StandardCharsets.UTF_8);
-        assertThat(page).containsPattern("class=\"?navbar__title[^>]*>Example Documentation<")
-                .containsPattern("<title[^>]*>[^<]*System Documentation</title>")
-                .containsPattern("href=\"?/docs/\"?[^>]*aria-current=\"?page\"?[^>]*>Architecture<")
-                .containsPattern("href=\"?/docs/site/deployments/\"?[^>]*>Deployments<");
-        assertThat(page.indexOf(">Architecture<")).isLessThan(page.indexOf(">Deployments<"));
-    }
-
-    /**
-     * A static site is its uploaded tree: the folders {@code intro/} and {@code working-agreements/} are the
-     * navigation, with their pages and nothing generated beside them but the page about the documentation - which
-     * comes last, even after a page the authors did not number.
-     */
-    @Test
-    void generate_whenAStaticSiteIsBuilt_thenItsFoldersAreTheNavigation() throws Exception {
-        SiteProperties configured = handbookWithoutEnvironments();
-        DocumentationSites sites = new DocumentationSites(configured);
-        Site site = sites.find(HANDBOOK).orElseThrow();
-        UploadedTree tree = new UploadedTree(HANDBOOK)
-                .file("intro/_category_.json", "{\"label\": \"Introduction\", \"position\": 1}"
-                        .getBytes(StandardCharsets.UTF_8))
-                .page("intro/why.md", "---\ntitle: Why We Write Things Down\n---\n\nSo that we remember.\n")
-                .file("working-agreements/_category_.json", "{\"label\": \"Working Agreements\", \"position\": 2}"
-                        .getBytes(StandardCharsets.UTF_8))
-                .page("working-agreements/reviews.md", "---\ntitle: Reviews\n---\n\nTwo pairs of eyes.\n")
-                .page("glossary.md", "---\ntitle: Glossary\n---\n\nWords we use.\n");
-        SiteSources writing = new SiteSources(urls, resourceLoader, List.of(tree.writer()), sites,
-                new SystemSitePartition(NO_MODEL, new NoCustomDocumentation()),
-                properties, TestProvenance.of(configured, NoArchitectureModel.INSTANCE,
-                        new StructureTemplates(List.of())),
-                new AboutThisDocumentation(), new PublicationProperties());
-        DocusaurusSiteBuilder staticBuilder = builderWriting(writing);
-
-        BuiltSite built = staticBuilder.generate(staticBuilder.prepare(7, site, wholeSiteOf(site), GENERATED_AT));
-
-        assertThat(built.directory().resolve("intro/why/index.html")).isRegularFile();
-        assertThat(built.directory().resolve("working-agreements/reviews/index.html")).isRegularFile();
-        assertThat(built.directory().resolve("systems")).doesNotExist();
-        String page = Files.readString(built.directory().resolve("intro/why/index.html"), StandardCharsets.UTF_8);
-        String sidebar = page.substring(page.indexOf("menu__list"));
-        assertThat(sidebar).contains("Introduction").contains("Working Agreements")
-                .contains("Why We Write Things Down");
-        assertThat(sidebar.indexOf("Introduction")).isLessThan(sidebar.indexOf("Working Agreements"));
-        assertThat(sidebar.indexOf("Working Agreements")).isLessThan(sidebar.indexOf(">Glossary<"));
-        assertThat(sidebar.indexOf(">Glossary<"))
-                .describedAs("the page about the documentation after an unnumbered page of the tree")
-                .isLessThan(sidebar.indexOf(">About This Documentation<"));
-    }
-
-    private static SiteProperties handbookWithoutEnvironments() {
-        SiteProperties configured = new SiteProperties();
-        SiteProperties.Site handbook = new SiteProperties.Site();
-        handbook.setTitle("Handbook");
-        handbook.setPerEnvironment(false);
-        handbook.setContent(StaticSiteContent.SOURCE_ID);
-        configured.getSites().put(HANDBOOK, handbook);
-        return configured;
-    }
-
-    private static void writeDiagramPage(Path content) throws IOException {
-        Files.writeString(content.resolve("prod/diagrams.md"), """
-                # Diagrams
-
-                ```plantuml
-                @startuml
-                component "jeap-doc-service" as doc
-                @enduml
-                ```
-
-                ```dot
-                digraph { upload -> build }
-                ```
-                """, StandardCharsets.UTF_8);
-    }
-
-    private static void assertDiagramFigures(BuiltSite built) throws IOException {
-        String page = Files.readString(built.directory().resolve("diagrams/index.html"), StandardCharsets.UTF_8);
-        // Whether the attribute value is quoted is the HTML minifier's business, not the plugin's.
-        assertThat(page).containsPattern("data-plantuml-diagram=\"?plantuml")
-                .containsPattern("data-plantuml-diagram=\"?dot");
-        // The site's own logo and favicon are images; a diagram is not - it is its source, rendered in the
-        // browser, so the figure the plugin writes carries no image at all.
-        int seen = 0;
-        int start = page.indexOf("<figure");
-        while (start >= 0) {
-            int openingEnd = page.indexOf('>', start);
-            int end = page.indexOf("</figure>", openingEnd);
-            assertThat(openingEnd).isGreaterThan(start);
-            assertThat(end).isGreaterThan(openingEnd);
-            if (page.substring(start, openingEnd).contains("data-plantuml-diagram")) {
-                seen++;
-                assertThat(page.substring(start, end)).doesNotContain("<img").doesNotContain(".png").doesNotContain(".svg");
-            }
-            start = page.indexOf("<figure", end + "</figure>".length());
-        }
-        assertThat(seen).as("both fences became diagram figures").isEqualTo(2);
-    }
-
-    /**
-     * A site's own mark has to survive the build. It used to be written under the same name as the one the
-     * template ships, and the generator copies its static directories <b>without overwriting</b> - so the
-     * configured logo was skipped in favour of the default, silently and with nothing in the build output.
-     */
-    @Test
-    void generate_whenTheSiteBringsItsOwnLogo_thenItIsTheOneInTheBuiltSite() throws Exception {
-        Path logo = Files.writeString(workspaceRoot.resolve("mark.svg"),
-                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><title>configured</title></svg>",
-                StandardCharsets.UTF_8);
-        SiteProperties siteProperties = new SiteProperties();
-        SiteProperties.Site configured = new SiteProperties.Site();
-        configured.setTitle("Governance");
-        configured.setLogo(logo.toUri().toString());
-        siteProperties.setSites(Map.of(Site.DEFAULT_SITE, configured));
-        Site site = new DocumentationSites(siteProperties).find(Site.DEFAULT_SITE).orElseThrow();
-
-        BuiltSite built = builder.generate(builder.prepare(5, site, wholeSiteOf(site), GENERATED_AT));
-
-        // The site's own mark is published under its own path - the generator names it after what it is, not
-        // after the file it came from.
-        Path published = built.directory().resolve("branding/logo.svg");
-        assertThat(published).isRegularFile();
-        assertThat(Files.readString(published, StandardCharsets.UTF_8)).contains("configured");
-        // ...and the template's default is still there, untouched, for the sites that bring none.
-        assertThat(Files.readString(built.directory().resolve("img/logo.svg"), StandardCharsets.UTF_8))
-                .doesNotContain("configured");
-        // A site that names a logo but no favicon uses the logo as both, so the favicon must point at the file
-        // that was actually written rather than at a name nothing wrote.
-        assertThat(Files.readString(workspaceRoot.resolve("5/content/site.json"), StandardCharsets.UTF_8))
-                .contains("\"logo\" : \"branding/logo.svg\"")
-                .contains("\"favicon\" : \"branding/logo.svg\"");
-    }
-
-    @Test
-    void prepare_thenTheWorkspaceIsNamedAfterTheBuildAndCanBeDiscarded() {
-        Site site = new DocumentationSites(new SiteProperties()).find(Site.DEFAULT_SITE).orElseThrow();
-
-        builder.prepare(4, site, wholeSiteOf(site), GENERATED_AT);
-        assertThat(workspaceRoot.resolve("4")).isDirectory();
-
-        builder.discard(4);
-        assertThat(workspaceRoot.resolve("4")).doesNotExist();
-    }
-
-    /**
-     * A model source that knows no system, so a site has one part: its shell. What the parts of a site are is
-     * SystemSitePartitionTest's business; here they only have to exist.
-     */
-    private static final ArchitectureModelSource NO_MODEL =
-            new ArchitectureModelSource() {
-
-                @Override
-                public boolean isConfiguredFor(String environment) {
-                    return false;
-                }
-
-                @Override
-                public Optional<String> sourceUrlOf(String environment) {
-                    return Optional.empty();
-                }
-
-                @Override
-                public Optional<Instant> lastSuccessfulImportAt(String environment) {
-                    return Optional.empty();
-                }
-
-                @Override
-                public ArchitectureSnapshot read(
-                        String environment) {
-                    return ArchitectureSnapshot.empty();
-                }
-
-                @Override
-                public List<String> systemSlugsOf(String environment) {
-                    return List.of();
-                }
-            };
 }

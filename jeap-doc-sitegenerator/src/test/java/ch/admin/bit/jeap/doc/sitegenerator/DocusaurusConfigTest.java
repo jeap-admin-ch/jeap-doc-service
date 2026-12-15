@@ -4,11 +4,15 @@ import ch.admin.bit.jeap.doc.domain.BuildProperties;
 import ch.admin.bit.jeap.doc.domain.port.SiteBuildException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -197,6 +201,84 @@ class DocusaurusConfigTest {
 
         assertThat(node.runAndCapture(workspace, "header.js")).contains("""
                 {"navbarTitle":"Documentation","types":["search","custom-environmentSwitcher"]}""".strip());
+    }
+
+    /**
+     * The Explorer is a route the configuration adds, at the reserved path of every environment that imports
+     * reactions and under the site's own base URL - also for a site that is not the instance's first.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            /docs/               | prod,dev | /docs/reactions/,/docs/dev/reactions/
+            /docs/site/handbook/ | prod,dev | /docs/site/handbook/reactions/,/docs/site/handbook/dev/reactions/
+            /docs/               | dev      | /docs/dev/reactions/
+            """)
+    void config_whenEnvironmentsImportReactions_thenEachOfThemHasTheExplorerRoute(
+            String baseUrl, String reactionEnvironments, String expectedRoutes) throws IOException {
+        installTemplate();
+        writeSite("""
+                {"id": "default", "title": "Documentation", "baseUrl": "%s", "reactionEnvironments": %s,
+                 "part": {"id": "shell", "shell": true, "carriesWholeEnvironments": true, "tree": "",
+                          "environments": ["prod", "dev"]}}
+                """.formatted(baseUrl, jsonArray(reactionEnvironments)));
+        writeEnvironments("""
+                {"environments": [{"id": "prod", "label": "Production", "main": true, "hasSystems": false},
+                                  {"id": "dev", "label": "Development", "hasSystems": false}]}
+                """);
+        Files.createDirectories(workspace.resolve("content/dev"));
+        Files.writeString(workspace.resolve("explorer.js"), """
+                const config = require('./docusaurus.config.js');
+                const routes = [];
+                config.plugins
+                    .filter((plugin) => typeof plugin === 'function')
+                    .map((plugin) => plugin())
+                    .filter((plugin) => plugin.name === 'reaction-explorer-pages')
+                    .forEach((plugin) => plugin.contentLoaded({actions: {addRoute: (route) => routes.push(route.path)}}));
+                console.log(JSON.stringify(routes));
+                """, StandardCharsets.UTF_8);
+
+        assertThat(node.runAndCapture(workspace, "explorer.js").strip())
+                .isEqualTo(jsonArray(expectedRoutes));
+    }
+
+    /**
+     * The page about the documentation goes after the uploaded tree of a site without environments - after an
+     * entry its authors did not number too, which no position given to the page could have put it behind.
+     */
+    @Test
+    void config_whenTheSiteHasNoEnvironments_thenThePageAboutTheDocumentationIsLastInTheSidebar() throws IOException {
+        installTemplate();
+        writeSite("""
+                {"id": "handbook", "title": "Handbook", "baseUrl": "/site/handbook/", "perEnvironment": false,
+                 "part": {"id": "shell", "shell": true, "carriesWholeEnvironments": true, "tree": "",
+                          "environments": []}}
+                """);
+        writeContent("environments.json", """
+                {"environments": []}
+                """);
+        Files.createDirectories(workspace.resolve("content/" + SiteSources.SINGLE_TREE));
+        Files.writeString(workspace.resolve("sidebar.js"), """
+                const config = require('./docusaurus.config.js');
+                const [options] = config.plugins
+                    .filter((plugin) => Array.isArray(plugin))
+                    .filter((plugin) => plugin[0] === '@docusaurus/plugin-content-docs')
+                    .map((plugin) => plugin[1]);
+                options.sidebarItemsGenerator({defaultSidebarItemsGenerator: async () => [
+                    {type: 'doc', id: 'about-this-documentation'},
+                    {type: 'category', label: 'Introduction', items: []},
+                    {type: 'doc', id: 'glossary'},
+                ]}).then((items) => console.log(JSON.stringify(items.map((item) => item.id || item.label))));
+                """, StandardCharsets.UTF_8);
+
+        assertThat(node.runAndCapture(workspace, "sidebar.js").strip())
+                .isEqualTo("[\"Introduction\",\"glossary\",\"about-this-documentation\"]");
+    }
+
+    /** {@code a,b} as the JSON array {@code ["a","b"]}. */
+    private static String jsonArray(String commaSeparated) {
+        return Arrays.stream(commaSeparated.split(","))
+                .map(each -> "\"" + each.strip() + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
     }
 
     /**
