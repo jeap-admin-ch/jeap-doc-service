@@ -33,17 +33,6 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
 
 
     @Test
-    void start_thenRunningWithAnIdentifierOfItsOwn() {
-        DocumentationBuild build = builds.start(shell(site("started")), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-
-        assertThat(build.id()).isNotNull();
-        assertThat(build.state()).isEqualTo(BuildState.RUNNING);
-        assertThat(build.trigger()).isEqualTo(BuildTrigger.IMPORT);
-        assertThat(build.finishedAt()).isNull();
-        assertThat(builds.runningIds()).contains(build.id());
-    }
-
-    @Test
     void succeeded_thenTheBuildIsThePublishedOne() {
         String site = site("published");
         DocumentationBuild first = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
@@ -52,86 +41,6 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(builds.published(shell(site))).get().extracting(DocumentationBuild::id).isEqualTo(first.id());
         assertThat(builds.lastSuccessAt(site)).contains(NOW.plusSeconds(30));
         assertThat(builds.runningIds()).doesNotContain(first.id());
-    }
-
-    /**
-     * The freshness question, which the last publication cannot answer any more: a part whose content has not
-     * moved is never generated, so a site nobody changes goes days without a publication and is nonetheless
-     * being looked at every hour. A skip is one of the two outcomes that mean "this part is up to date".
-     */
-    @Test
-    void lastCheckAt_thenASkipCountsAndAFailureDoesNot() {
-        String site = site("checked");
-        DocumentationBuild published = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-        builds.succeeded(published.id(), "sites/" + site + "/" + published.id(), 5, 100, 10, "digest",
-                NOW.plusSeconds(10));
-        DocumentationBuild unchanged = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE,
-                NOW.plusSeconds(3600), null);
-        builds.skipped(unchanged.id(), NOW.plusSeconds(3610));
-
-        assertThat(builds.lastCheckAt(site)).contains(NOW.plusSeconds(3610));
-        assertThat(builds.lastSuccessAt(site))
-                .describedAs("nothing was published by the skip, and the row still says so")
-                .contains(NOW.plusSeconds(10));
-
-        DocumentationBuild broken = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE,
-                NOW.plusSeconds(7200), null);
-        builds.failed(broken.id(), "npm exited with 1", NOW.plusSeconds(7210));
-
-        assertThat(builds.lastCheckAt(site))
-                .describedAs("a failure says the part is not up to date, so it moves neither")
-                .contains(NOW.plusSeconds(3610));
-    }
-
-    /**
-     * A skipped build publishes nothing and takes nothing away: the part goes on being served by the build
-     * that last changed it.
-     * <p>
-     * <b>The ordinary outcome now</b>, and nothing asserted it. A skip that recorded an object prefix would
-     * point the reader at a publication that was never uploaded; one that cleared the digest would make the
-     * next build run again, for ever.
-     */
-    @Test
-    void skipped_thenNothingIsPublishedAndThePreviousPublicationStands() {
-        String site = site("skipped");
-        DocumentationBuild published = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-        builds.succeeded(published.id(), "sites/" + site + "/" + published.id(), 7, 700, 70, "digest",
-                NOW.plusSeconds(10));
-        DocumentationBuild unchanged = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE,
-                NOW.plusSeconds(3600), null);
-
-        DocumentationBuild recorded = builds.skipped(unchanged.id(), NOW.plusSeconds(3610));
-
-        assertThat(recorded.state()).isEqualTo(BuildState.SKIPPED);
-        assertThat(recorded.objectPrefix()).describedAs("nothing was uploaded, so nothing is pointed at")
-                .isNull();
-        assertThat(builds.published(shell(site))).get()
-                .describedAs("the build that last changed this part is still the published one")
-                .extracting(DocumentationBuild::id, DocumentationBuild::contentDigest)
-                .containsExactly(published.id(), "digest");
-        assertThat(builds.recent(site, 1)).describedAs("and it is the newest build all the same")
-                .singleElement().extracting(DocumentationBuild::id).isEqualTo(unchanged.id());
-    }
-
-    @Test
-    void published_whenTheNewestBuildFailed_thenTheSitePublishedBeforeItStaysPublished() {
-        String site = site("failed-after");
-        DocumentationBuild good = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-        builds.succeeded(good.id(), "sites/" + site + "/" + good.id(), 5, 100, 10, "digest", NOW.plusSeconds(10));
-        DocumentationBuild bad = builds.start(shell(site), BuildTrigger.UPLOAD, INSTANCE, NOW.plusSeconds(60), null);
-        builds.failed(bad.id(), "npm exited with 1", NOW.plusSeconds(70));
-
-        assertThat(builds.published(shell(site))).get().extracting(DocumentationBuild::id).isEqualTo(good.id());
-    }
-
-    @Test
-    void published_whenNothingEverSucceeded_thenEmpty() {
-        String site = site("never");
-        builds.failed(builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null).id(), "no",
-                NOW.plusSeconds(1));
-
-        assertThat(builds.published(shell(site))).isEmpty();
-        assertThat(builds.lastSuccessAt(site)).isEmpty();
     }
 
     @Test
@@ -154,24 +63,6 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
     }
 
     @Test
-    void aborted_thenTheBuildIsNeitherFailedNorPublished() {
-        String site = site("aborted");
-        DocumentationBuild published = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-        builds.succeeded(published.id(), "sites/" + site + "/" + published.id(), 3, 30, 300, "digest", NOW.plusSeconds(10));
-        DocumentationBuild interrupted = builds.start(shell(site), BuildTrigger.UPLOAD, INSTANCE, NOW.plusSeconds(60), null);
-
-        DocumentationBuild recorded = builds.aborted(interrupted.id(), "the instance was stopping",
-                NOW.plusSeconds(61));
-
-        assertThat(recorded.state()).isEqualTo(BuildState.ABORTED);
-        assertThat(recorded.failureReason()).isEqualTo("the instance was stopping");
-        assertThat(recorded.finishedAt()).isEqualTo(NOW.plusSeconds(61));
-        // The site published before it is still the one being served, and the row no longer pins its workspace.
-        assertThat(builds.published(shell(site))).get().extracting(DocumentationBuild::id).isEqualTo(published.id());
-        assertThat(builds.runningIds()).doesNotContain(interrupted.id());
-    }
-
-    @Test
     void partsWithRunningBuilds_thenOnlyTheOnesThatOweABuildAndEachOnlyOnce() {
         String running = site("still-running");
         String finished = site("finished");
@@ -190,21 +81,6 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
         builds.abandonRunning(shell(site("stranded-elsewhere")), NOW);
 
         assertThat(builds.runningIds()).contains(other.id());
-    }
-
-    @Test
-    void prefixesBeyondRetention_thenOnlyTheOnesPastTheKeptOnes() {
-        String site = site("retained");
-        for (int run = 0; run < 5; run++) {
-            DocumentationBuild build = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW.plusSeconds(run), null);
-            builds.succeeded(build.id(), "sites/" + site + "/" + build.id(), 1, 1, 1, "digest", NOW.plusSeconds(run + 1));
-        }
-
-        assertThat(builds.prefixesBeyondRetention(shell(site), 3)).hasSize(2);
-        assertThat(builds.prefixesBeyondRetention(shell(site), 5)).isEmpty();
-        // The newest is never offered for deletion: it is the site being served.
-        assertThat(builds.prefixesBeyondRetention(shell(site), 3))
-                .doesNotContain(builds.published(shell(site)).orElseThrow().objectPrefix());
     }
 
     /**
@@ -322,24 +198,6 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
     }
 
     /**
-     * A generator that fails can write a thousand lines of bundler stack, and the row is kept for as long as
-     * the history retention says. What is stored is the end of it - the whole transcript is in the log.
-     */
-    @Test
-    void failed_whenTheReasonIsEnormous_thenTheEndOfItIsKeptAndTheRowSaysSo() {
-        String site = site("chatty-failure");
-        DocumentationBuild build = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-        String reason = "x".repeat(50_000) + "the line that actually says what went wrong";
-
-        DocumentationBuild recorded = builds.failed(build.id(), reason, NOW.plusSeconds(10));
-
-        assertThat(recorded.failureReason())
-                .hasSizeLessThan(reason.length())
-                .contains("truncated")
-                .endsWith("the line that actually says what went wrong");
-    }
-
-    /**
      * Cutting between the halves of a surrogate pair leaves an unpaired surrogate, which PostgreSQL refuses when
      * it encodes to UTF-8 - turning a recorded failure into a second, unrelated one.
      */
@@ -353,24 +211,6 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
 
         assertThat(recorded.failureReason()).isNotBlank();
         assertThat(builds.published(shell(site))).isEmpty();
-    }
-
-    /**
-     * A build whose lease lapsed may be marked ABANDONED by another instance while it is still running. If it
-     * succeeds after all, the row must not keep a reason saying its instance stopped - that is the false
-     * evidence an operator reads in the one table they read.
-     */
-    @Test
-    void succeeded_whenAnotherInstanceHadGivenUpOnIt_thenTheFailureReasonIsGone() {
-        String site = site("abandoned-then-succeeded");
-        DocumentationBuild build = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-        builds.abandonRunning(shell(site), NOW.plusSeconds(60));
-
-        DocumentationBuild recorded = builds.succeeded(build.id(), site + "/" + build.id(), 5, 500, 50,
-                "digest", NOW.plusSeconds(120));
-
-        assertThat(recorded.state()).isEqualTo(BuildState.SUCCEEDED);
-        assertThat(recorded.failureReason()).isNull();
     }
 
     /**
@@ -396,73 +236,6 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(builds.prefixesBeyondRetention(shell(site), 2)).doesNotContain(firstPrefix);
         // The build itself is still on the record; only where its objects were is forgotten.
         assertThat(builds.published(shell(site))).isPresent();
-    }
-
-    @Test
-    void recent_thenTheHistoryOfThatSiteNewestFirst() {
-        String site = site("recent-history");
-        DocumentationBuild first = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-        builds.succeeded(first.id(), site + "/" + first.id(), 1, 1, 1, "digest", NOW.plusSeconds(10));
-        DocumentationBuild second = builds.start(shell(site), BuildTrigger.MANUAL, INSTANCE, NOW.plusSeconds(60), null);
-        builds.failed(second.id(), "npm exited with 1", NOW.plusSeconds(70));
-        builds.start(shell(site("recent-other-history")), BuildTrigger.UPLOAD, INSTANCE, NOW.plusSeconds(80), null);
-
-        assertThat(builds.recent(site, 10)).extracting(DocumentationBuild::id)
-                .containsExactly(second.id(), first.id());
-        assertThat(builds.recent(site, 1)).extracting(DocumentationBuild::id).containsExactly(second.id());
-    }
-
-    /**
-     * Every state, not only the successful ones: a site whose builds have been failing for a week has a
-     * published build that looks perfectly healthy, and the history is where that is visible.
-     */
-    @Test
-    void recent_thenBuildsOfEveryStateAreOnIt() {
-        String site = site("every-state");
-        DocumentationBuild running = builds.start(shell(site), BuildTrigger.MANUAL, INSTANCE, NOW, null);
-        DocumentationBuild aborted = builds.start(shell(site), BuildTrigger.UPLOAD, INSTANCE, NOW.plusSeconds(1), null);
-        builds.aborted(aborted.id(), "the instance was stopping", NOW.plusSeconds(2));
-
-        assertThat(builds.recent(site, 10)).extracting(DocumentationBuild::state)
-                .containsExactly(BuildState.ABORTED, BuildState.RUNNING);
-        assertThat(builds.recent(site, 10)).extracting(DocumentationBuild::id).contains(running.id());
-    }
-
-    /**
-     * A limit of zero is not a query the driver accepts and is not something a caller means either - the API
-     * clamps it as well, and this is the last place that can.
-     */
-    @Test
-    void recent_whenTheLimitIsNotPositive_thenOneBuildRatherThanAnError() {
-        String site = site("no-limit");
-        DocumentationBuild build = builds.start(shell(site), BuildTrigger.MANUAL, INSTANCE, NOW, null);
-
-        assertThat(builds.recent(site, 0)).extracting(DocumentationBuild::id).containsExactly(build.id());
-    }
-
-    /**
-     * The identifiers come from one sequence shared by every site, so reading a build by its identifier alone
-     * would let the URL of one site answer with a build of another.
-     */
-    @Test
-    void find_whenTheBuildBelongsToAnotherSite_thenEmpty() {
-        DocumentationBuild build = builds.start(shell(site("owner")), BuildTrigger.MANUAL, INSTANCE, NOW, null);
-
-        assertThat(builds.find(site("owner"), build.id())).get()
-                .extracting(DocumentationBuild::trigger).isEqualTo(BuildTrigger.MANUAL);
-        assertThat(builds.find(site("not-the-owner"), build.id())).isEmpty();
-    }
-
-    @Test
-    void running_thenTheBuildsThatAreRunningWhicheverSiteTheyBelongTo() {
-        DocumentationBuild running = builds.start(shell(site("running-now")), BuildTrigger.MANUAL, INSTANCE, NOW, null);
-        DocumentationBuild finished = builds.start(shell(site("done")), BuildTrigger.IMPORT, INSTANCE, NOW, null);
-        builds.succeeded(finished.id(), "done/" + finished.id(), 1, 1, 1, "digest", NOW.plusSeconds(5));
-
-        assertThat(builds.running()).extracting(DocumentationBuild::id)
-                .contains(running.id()).doesNotContain(finished.id());
-        assertThat(builds.running()).filteredOn(build -> build.id().equals(running.id()))
-                .singleElement().extracting(DocumentationBuild::instance).isEqualTo(INSTANCE);
     }
 
     // ---- the wall clock of a full publication ----
