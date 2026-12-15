@@ -18,6 +18,9 @@
              jeap-error-handling-service does. It has to agree with the browser in the build image: the
              Jenkinsfile builds on bit/eclipse-temurin-node-extras:25-node-24-browsers. -->
         <playwright.version>1.65.2</playwright.version>
+        <!-- Fixed rather than per core: every fork runs its own PostgreSQL, object storage, Chrome and site
+             generations, and the agent may be running other modules' tests next to it. -->
+        <web.it.forkCount>2</web.it.forkCount>
     </properties>
 
     <dependencies>
@@ -160,6 +163,20 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <!-- Parallel by JVM, not by thread: the classes share static state (browser, fixtures, the data
+                     every class clears after itself), and each fork has its own containers and contexts. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <forkCount>${web.it.forkCount}</forkCount>
+                    <reuseForks>true</reuseForks>
+                    <!-- A fork takes the next class when it is free. In this order the long browser classes
+                         under site.browser come first and the short API classes last, so the forks finish
+                         together; the default, the file system's order, differs from machine to machine. -->
+                    <runOrder>reversealphabetical</runOrder>
+                </configuration>
             </plugin>
         </plugins>
     </build>

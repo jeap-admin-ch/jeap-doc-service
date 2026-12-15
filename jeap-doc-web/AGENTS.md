@@ -44,6 +44,12 @@ before changing endpoint contracts or authorization.
 - `MockMvc` does not exercise servlet-container transport behavior. Check the container
   configuration for transport limits, and state what the mock request does not verify.
 - Changes to ports must keep `DocServiceWiringIT` and the persistence shutdown contexts working.
+- Failsafe runs the classes in several JVMs (`web.it.forkCount` in the pom), each with its own
+  containers, contexts and fixture builds; inside a JVM they run one after another. Do not enable
+  JUnit's in-JVM parallel execution: the browser, the fixtures and the `@AfterAll` clean-up are static.
+- Keep a class to about a minute. One fork runs a class from start to end, so a longer class becomes
+  the suite's long pole; split it by topic, as `ReactionViewer*BrowserIT` do. Keep the parts direct
+  subclasses of the fixture base: an extra superclass level changes the context cache key.
 
 ## Browser tests
 
