@@ -199,6 +199,8 @@ class CustomDocumentationRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(read.documentedComponents()).extracting(CustomSubject::name).containsExactly("orders-intake");
         assertThat(read.libraries()).extracting(CustomSubject::name).containsExactly("orders-client");
         assertThat(read.chapterFoldersOf(componentKey("orders-intake").subject())).containsExactly("1-intro");
+        assertThat(documentation.of(site, "shipping").isEmpty())
+                .describedAs("another system of the site has nothing documented").isTrue();
     }
 
     @Test

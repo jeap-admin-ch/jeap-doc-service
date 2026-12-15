@@ -61,14 +61,21 @@ class SearchIndexRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(abandonedOfThisSite(NOW, NOW)).isEmpty();
     }
 
-    /** An instance killed between writing the files and recording that it had leaves the row on RUNNING. */
+    /**
+     * An instance killed between writing the files and recording that it had leaves the row on RUNNING. Once
+     * its files are removed the run is forgotten, and not offered again.
+     */
     @Test
-    void abandoned_thenARunStillRunningLongEnoughAgoIsOffered() {
+    void abandoned_thenARunStillRunningLongEnoughAgoIsOfferedUntilItIsForgotten() {
         long killed = indexes.start(site, INSTANCE, NOW.minusSeconds(7200));
 
         assertThat(abandonedOfThisSite(NOW.minusSeconds(3600), NOW.minusSeconds(3600)))
                 .extracting(ch.admin.bit.jeap.doc.domain.port.AbandonedSearchIndex::id)
                 .containsExactly(killed);
+
+        indexes.forget(killed);
+
+        assertThat(abandonedOfThisSite(NOW.minusSeconds(3600), NOW.minusSeconds(3600))).isEmpty();
     }
 
     /** And a run that started a moment ago is one that is very probably still writing. */
