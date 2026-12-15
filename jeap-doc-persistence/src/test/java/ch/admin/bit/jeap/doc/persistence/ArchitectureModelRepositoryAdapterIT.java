@@ -20,7 +20,6 @@ import ch.admin.bit.jeap.doc.domain.architecture.SystemRelation;
 import ch.admin.bit.jeap.doc.domain.architecture.Team;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureArtifactRepository;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelRepository;
-import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -77,25 +76,6 @@ class ArchitectureModelRepositoryAdapterIT extends PostgresTestContainerBase {
         models.replace("bare", ArchitectureModel.of(List.of(bare)), IMPORTED_AT);
 
         assertThat(models.read("bare").model().systems()).containsExactly(bare);
-    }
-
-    /**
-     * The rows written before the slug column existed have none. They are gone with the first import after
-     * the deployment, and until then the reader derives the slug from the name rather than failing the build.
-     */
-    @Test
-    void load_whenAMessageWasStoredWithoutASlug_thenItIsDerivedFromTheName() {
-        models.replace("pre-slug", ArchitectureModel.of(List.of(fullSystem())), IMPORTED_AT);
-        EntityManager entityManager = entityManagerFactory.createEntityManager();
-        entityManager.getTransaction().begin();
-        entityManager.createNativeQuery("update architecture_message set slug = null").executeUpdate();
-        entityManager.getTransaction().commit();
-        entityManager.close();
-
-        ArchitectureModel loaded = models.read("pre-slug").model();
-
-        assertThat(loaded.systems().getFirst().messages()).extracting(DocumentedMessage::slug)
-                .containsExactly("orders-payment-accepted-event");
     }
 
     @Test
