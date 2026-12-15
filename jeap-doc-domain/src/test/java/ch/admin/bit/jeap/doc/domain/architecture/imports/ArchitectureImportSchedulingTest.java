@@ -2,16 +2,21 @@ package ch.admin.bit.jeap.doc.domain.architecture.imports;
 
 import ch.admin.bit.jeap.doc.domain.ArchitectureImportProperties;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.springframework.scheduling.support.CronExpression;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The two lease rules, which are only ever exercised while a service starts.
@@ -50,6 +55,24 @@ class ArchitectureImportSchedulingTest {
     void configureTasks_whenTheDefaultsAreLeftAlone_thenItStarts() {
         assertThatCode(() -> schedulingWith(new ArchitectureImportProperties())
                 .configureTasks(new ScheduledTaskRegistrar())).doesNotThrowAnyException();
+    }
+
+    /** An empty cron means never, even with an architecture repository configured. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void configureTasks_whenTheCronIsEmpty_thenNothingIsScheduled(String cron) {
+        ArchitectureImportProperties properties = new ArchitectureImportProperties();
+        properties.setCron(cron);
+        ArchitectureImportJob job = mock(ArchitectureImportJob.class);
+        when(job.environments()).thenReturn(List.of("staging"));
+        ScheduledTaskRegistrar registrar = new ScheduledTaskRegistrar();
+
+        new ArchitectureImportScheduling(job, properties, mock(ArchitectureImportQueue.class))
+                .configureTasks(registrar);
+
+        assertThat(registrar.getCronTaskList()).isEmpty();
+        assertThat(registrar.hasTasks()).isFalse();
     }
 
     /**
