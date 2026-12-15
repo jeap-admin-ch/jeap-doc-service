@@ -339,6 +339,32 @@ class CustomDocumentationRepositoryAdapterIT extends PostgresTestContainerBase {
                 .isPresent();
     }
 
+    @Test
+    void removeSystem_takesEverySetOfTheSystemOnThatSiteAndItsDeployments() {
+        String otherSite = "another-" + site;
+        CustomSetKey shipping = new CustomSetKey(site, SubjectKind.SYSTEM, "shipping", null,
+                SourceFormat.MARKDOWN, "arc42", null, null);
+        CustomSetKey ordersElsewhere = new CustomSetKey(otherSite, SubjectKind.SYSTEM, "orders", null,
+                SourceFormat.MARKDOWN, "arc42", null, null);
+        documentation.replace(setOf(systemKey(), 61, page("1-intro", "goals.md", "Goals", 1)));
+        documentation.replace(setOf(componentKey("orders-intake"), 62, page("1-intro", "why.md", "Why", 1)));
+        documentation.replace(micrositeOf(micrositeKey(), 63, "Configuration Reference"));
+        documentation.replace(setOf(shipping, 64, page("1-intro", "goals.md", "Goals", 1)));
+        documentation.replace(setOf(ordersElsewhere, 65, page("1-intro", "goals.md", "Goals", 1)));
+
+        List<String> removed = documentation.removeSystem(site, "orders");
+
+        assertThat(removed).containsExactlyInAnyOrder("current/docs/61/bundle.zip", "current/docs/62/bundle.zip",
+                "current/docs/63/bundle.zip");
+        assertThat(documentation.of(site, "orders").isEmpty()).isTrue();
+        assertThat(documentation.find(shipping)).describedAs("another system of the site").isPresent();
+        assertThat(documentation.find(ordersElsewhere)).describedAs("the same system on another site").isPresent();
+        assertThat(documentation.deploymentsOf(site)).containsExactly(
+                new SubjectDeployment(site, "shipping", null, AWAITING_DEPLOYMENT));
+        assertThat(documentation.deploymentsOf(otherSite)).containsExactly(
+                new SubjectDeployment(otherSite, "orders", null, AWAITING_DEPLOYMENT));
+    }
+
     /**
      * A static site's tree names no system and follows no template, and is still one set: a second upload
      * replaces it rather than adding another, it is none of the site's subjects, and it records no deployment.

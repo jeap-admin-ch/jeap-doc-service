@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -130,6 +131,8 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(builds.publishedTotalsOf(site))
                 .extracting(PublicationTotals::parts, PublicationTotals::pages, PublicationTotals::bytes)
                 .containsExactly(2, 42, 12288L);
+        assertThat(builds.publishedTotalsOf(site("nothing-published-" + UUID.randomUUID())))
+                .isEqualTo(PublicationTotals.none());
     }
 
     /**
@@ -236,6 +239,32 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(builds.prefixesBeyondRetention(shell(site), 2)).doesNotContain(firstPrefix);
         // The build itself is still on the record; only where its objects were is forgotten.
         assertThat(builds.published(shell(site))).isPresent();
+    }
+
+    @Test
+    void forgetPart_thenTheBuildsOfThatPartGoAndNoOthers() {
+        String site = site("forget-part-" + UUID.randomUUID());
+        String otherSite = site("forget-part-elsewhere-" + UUID.randomUUID());
+        PartKey orders = PartKey.of(site, "system-orders");
+        PartKey shipping = PartKey.of(site, "system-shipping");
+        PartKey ordersElsewhere = PartKey.of(otherSite, "system-orders");
+        DocumentationBuild published = builds.start(orders, BuildTrigger.IMPORT, INSTANCE, NOW, null);
+        builds.succeeded(published.id(), site + "/" + published.id(), 1, 1, 1, "digest", NOW.plusSeconds(1));
+        builds.failed(builds.start(orders, BuildTrigger.UPLOAD, INSTANCE, NOW.plusSeconds(2), null).id(), "no",
+                NOW.plusSeconds(3));
+        DocumentationBuild ofShipping = builds.failed(
+                builds.start(shipping, BuildTrigger.IMPORT, INSTANCE, NOW, null).id(), "no", NOW.plusSeconds(1));
+        DocumentationBuild elsewhere = builds.failed(
+                builds.start(ordersElsewhere, BuildTrigger.IMPORT, INSTANCE, NOW, null).id(), "no", NOW.plusSeconds(1));
+
+        assertThat(builds.forgetPart(orders)).isEqualTo(2);
+
+        assertThat(builds.recentOf(orders, 10)).isEmpty();
+        assertThat(builds.published(orders)).isEmpty();
+        assertThat(builds.recentOf(shipping, 10)).extracting(DocumentationBuild::id)
+                .containsExactly(ofShipping.id());
+        assertThat(builds.recentOf(ordersElsewhere, 10)).extracting(DocumentationBuild::id)
+                .containsExactly(elsewhere.id());
     }
 
     // ---- the wall clock of a full publication ----
