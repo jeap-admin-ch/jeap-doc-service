@@ -71,7 +71,7 @@ test('invalid, unsupported and truncated compressed data are rejected', async ()
     for (const invalid of ['', 'd1.', 'd2.abc', 'd1.%', 'd1.a', token.slice(0, -6), 'a'.repeat(MAX_LINK_LENGTH + 1)]) {
         await assert.rejects(() => decodeLinkText(invalid));
     }
-    // Node's native decoder accepts trailing bytes; Chrome's rejection is covered by ReactionViewerBrowserIT.
+    // Node's native decoder accepts trailing bytes; Chrome's rejection is covered by ReactionViewerPagesBrowserIT.
     await assert.rejects(() => decodeLinkText(Buffer.from([255]).toString('base64url')));
 });
 
