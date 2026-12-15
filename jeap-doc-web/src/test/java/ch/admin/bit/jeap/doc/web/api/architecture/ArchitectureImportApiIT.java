@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>
  * <b>Asking is not importing</b>, so these cases assert what the API answers and not what an import did: the
  * ask goes onto the one import thread and the request is back within a millisecond. What an import does is
- * {@code ArchitectureImportJobTest}'s and {@code DocumentationGenerationIT}'s business.
+ * {@code ArchitectureImportJobTest}'s and {@code LandscapeChainIT}'s business.
  * <p>
  * The environment is <b>{@code abn}</b>, which no other test class of this module configures. The import lock
  * is per environment and kind and every context here shares one database, so two classes importing the same

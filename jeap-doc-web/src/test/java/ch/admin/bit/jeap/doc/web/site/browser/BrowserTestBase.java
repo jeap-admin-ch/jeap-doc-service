@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Two suites need this and need different sites: one drives the site template over a fixture built once
  * ({@link SiteBrowserTestBase}), the other watches a landscape change and rebuild
- * ({@link LandscapeChangeBrowserIT}). What they share is the browser.
+ * ({@link LandscapeChainIT}). What they share is the browser.
  * <p>
  * <b>Chrome is a precondition of this build</b>, in the way Node and Docker are: the browser comes from the
  * machine, as it does in {@code jeap-error-handling-service}, and the CI image is the one with the browsers in

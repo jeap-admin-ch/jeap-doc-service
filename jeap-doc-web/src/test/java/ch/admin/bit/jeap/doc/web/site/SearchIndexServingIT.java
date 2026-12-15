@@ -88,7 +88,7 @@ class SearchIndexServingIT extends DocServiceIntegrationTestBase {
      * published a site, so any test in this module that runs a pass gives the site it built an index - and
      * this module's tests share a database and nothing rolls back. Assuming a site had never been indexed is
      * therefore an assumption about which tests ran first, and it was one: this failed on CI as soon as
-     * {@code DocumentationGenerationIT} happened to build the same site before it.
+     * another class happened to build the same site before it.
      */
     @Test
     void get_whenTheSiteHasNoIndex_thenItIsNotFoundAndThePagesStillAre(@TempDir Path site) throws Exception {
