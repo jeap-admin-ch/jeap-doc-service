@@ -30,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The architecture pages carry only a placeholder; the excerpts are fetched by the page, once it has hydrated, from
  * the running service's {@code /ui-api} - under the site's Content-Security-Policy and without a token - and
  * rendered in every environment tree. What the service answers, and how the answer is turned into rows, are
- * tested below this: {@code DeploymentExcerptIT}, {@code GovernanceExcerptIT} and {@code excerpts.test.mjs}.
+ * tested below this: {@code DeploymentExcerptsTest}, {@code DeploymentExcerptControllerTest}, their governance
+ * twins and {@code excerpts.test.mjs}.
  * <p>
  * The pages are the fixture's, the data is what the imports store, and the deployment links lead into the
  * deployment site generated beside it - see {@link ImportedData}.

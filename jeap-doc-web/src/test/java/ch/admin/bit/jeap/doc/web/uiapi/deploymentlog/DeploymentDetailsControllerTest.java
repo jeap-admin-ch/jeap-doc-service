@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * What the details of a deployment answer where a site shows the deployment log. Which deployment is answered,
- * and when, is {@code DeploymentLogDetailsTest}'s business, and that it is open is {@code DeploymentDetailsIT}'s.
+ * and when, is {@code DeploymentLogDetailsTest}'s business, and that it is open is {@code SecurityChainIT}'s.
  */
 class DeploymentDetailsControllerTest {
 
@@ -155,6 +155,14 @@ class DeploymentDetailsControllerTest {
                 .andExpect(jsonPath("$.title").value("Not Found"))
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.instance").value(UiApiPaths.DEPLOYMENT_DETAILS));
+    }
+
+    /** The identifier is optional, so a request without one is answered like an unknown one rather than a 400. */
+    @Test
+    void get_withoutAnIdentifier_thenNotFound() throws Exception {
+        mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
     }
 
     private static DeploymentLogDetails.Shown shown(String startedAt, DeploymentLogLinks links) {
