@@ -21,6 +21,11 @@ jeap:
         title: Documentation
       governance:
         title: Governance
+      # The static site StaticSiteUploadIT uploads to. Declared here rather than in that class, where it would
+      # start a Spring context of its own. No other class writes to it.
+      static-upload-handbook:
+        per-environment: false
+        content: static-site
     storage:
       bucket: jeap-doc-test
     upload:
