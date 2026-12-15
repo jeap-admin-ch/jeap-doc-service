@@ -1,6 +1,9 @@
 import React from 'react';
 import clsx from 'clsx';
 import styles from './styles.module.css';
+import {excerptPieces, trailOf} from './model.mjs';
+
+export {titleOf} from './model.mjs';
 
 /**
  * The two things a search result shows besides its title, shared by the navbar box and the results page.
@@ -9,17 +12,6 @@ import styles from './styles.module.css';
  * results page is looking at the same corpus, and a location or a highlight that read differently in the two
  * places would be read as two different hits.
  */
-
-/**
- * What a result is called: its title as the reader should see it, and its URL for a page that has no title.
- *
- * The title goes through the same unescaping as the excerpt - a generated page about a message payload really
- * is called {@code List&lt;Order&gt;} in its front matter, and a result showing that is a result showing its
- * own escaping.
- */
-export function titleOf(result) {
-    return result.meta?.title ? decoded(result.meta.title) : result.url;
-}
 
 /**
  * <b>What kind of documentation a result is</b>, as a badge beside its title.
@@ -46,12 +38,9 @@ const KINDS = {generated: 'Generated', markdown: 'Uploaded', html: 'HTML'};
  * identifiable, and the index carries all three as meta.
  *
  * A page of the site itself belongs to none of them and gets nothing rather than an empty line.
- *
- * `component` is read as well as `name`, because an index published by an older version of the service is
- * served by this template until the site is next built.
  */
 export function Where({meta}) {
-    const trail = [meta?.system, meta?.name ?? meta?.component, meta?.microsite].filter(Boolean);
+    const trail = trailOf(meta);
     if (trail.length === 0) {
         return null;
     }
@@ -83,38 +72,12 @@ export function Excerpt({excerpt, className}) {
     }
     return (
         <span className={clsx(styles.excerpt, className)}>
-            {excerpt.split(/<mark>|<\/mark>/).map((piece, index) =>
-                (index % 2 === 1
+            {excerptPieces(excerpt).map((piece, index) =>
+                (piece.marked
                     // The pieces of one excerpt never move, so where a piece is is what it is.
-                    ? <mark key={index}>{decoded(piece)}</mark> // NOSONAR
-                    : <React.Fragment key={index}>{decoded(piece)}</React.Fragment> // NOSONAR
+                    ? <mark key={index}>{piece.text}</mark> // NOSONAR
+                    : <React.Fragment key={index}>{piece.text}</React.Fragment> // NOSONAR
                 ))}
         </span>
     );
-}
-
-/**
- * Character references back as themselves.
- *
- * Two things escape on the way here and both have to come off, or a reader sees the escaping instead of the
- * text. The generator writes `&lt;`, `&#123;` and their kind into a page, because a title is read as MDX
- * where a brace is code; and the index escapes what it hands back, because an excerpt is HTML to everything
- * but this component. This documentation is full of `<T>`, `&` and `{...}`, so both are common.
- *
- * The named references are the five HTML defines without a document; a numeric one is whatever it says.
- */
-const NAMED = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'"};
-
-function decoded(text) {
-    return text.replaceAll(/&(#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);/g, (reference, name) => {
-        if (!name.startsWith('#')) {
-            return NAMED[name] ?? reference;
-        }
-        const hexadecimal = name[1] === 'x' || name[1] === 'X';
-        const code = Number.parseInt(hexadecimal ? name.slice(2) : name.slice(1), hexadecimal ? 16 : 10);
-        // A reference outside the code points there are is not a character - and it would throw rather than
-        // render. Uploaded documentation is what this reads, so it may say anything.
-        return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
-            ? String.fromCodePoint(code) : reference;
-    });
 }
