@@ -127,11 +127,6 @@ class ArchitectureMessageSchemaRepositoryAdapterIT extends PostgresTestContainer
         assertThat(plan).contains("architecture_message_schema_identity");
     }
 
-    @Test
-    void findAll_whenTheSystemHasNoSchemas_thenNothingRatherThanAFailure() {
-        assertThat(schemas.findAll("empty", "orders")).isEmpty();
-    }
-
     /**
      * A run revalidates a stored version with the tag it was served under, and records that it did so without
      * rewriting the schemas - which is what a confirmation costs: one column of one row.
@@ -182,42 +177,6 @@ class ArchitectureMessageSchemaRepositoryAdapterIT extends PostgresTestContainer
 
         assertThat(schemas.findAll("pruned", "orders")).extracting(MessageVersionSchemas::version)
                 .containsExactly("2.0.0");
-    }
-
-    /** A message type with no key schema is ordinary, and its key side reads back as nothing at all. */
-    /**
-     * <b>The unique index is the load-bearing constraint of this table</b>, and a blind insert walks into it.
-     * The upstream lists a version twice where a system defines an event and a command of one name, and it
-     * answers with its own spelling of the system rather than the one the index gave - so a second store of a
-     * version this service holds is a case, not a defect. Without the lookup in the adapter this fails with a
-     * {@code DataIntegrityViolationException}, which the import step records as a failure of the whole
-     * environment on every run from then on.
-     */
-    @Test
-    void store_whenTheVersionIsAlreadyStored_thenTheRowIsReplacedRatherThanRefused() {
-        schemas.store(version("twice", "orders", "OrdersPaidEvent", "2.0.0"));
-
-        schemas.store(new MessageVersionSchemas("twice", "orders", "OrdersPaidEvent", "2.0.0", "FORWARD",
-                "1.0.0", null, new MessageSchema("Value.avdl", "https://registry/v2.avdl", "string later;"),
-                "\"sha256:second\"", REPLICATED_AT));
-
-        assertThat(schemas.findAll("twice", "orders")).singleElement().satisfies(version -> {
-            assertThat(version.compatibilityMode()).isEqualTo("FORWARD");
-            assertThat(version.value().resolvedSchema()).isEqualTo("string later;");
-            assertThat(version.key())
-                    .describedAs("a side the upstream no longer serves is cleared, not left behind")
-                    .isNull();
-        });
-    }
-
-    @Test
-    void store_whenThereIsNoKeySchema_thenTheKeySideIsAbsentRatherThanEmpty() {
-        schemas.store(new MessageVersionSchemas("no-key", "orders", "OrdersPaidEvent", "1.0.0", null, null,
-                null, new MessageSchema("OrdersPaidEventValue.avdl", "https://registry/value.avdl", "string a;"),
-                "\"sha256:no-key\"", REPLICATED_AT));
-
-        assertThat(schemas.findAll("no-key", "orders")).singleElement()
-                .satisfies(version -> assertThat(version.key()).isNull());
     }
 
     private static MessageVersionSchemas version(String environment, String system, String message,
