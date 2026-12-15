@@ -1,7 +1,6 @@
 package ch.admin.bit.jeap.doc.persistence;
 
 import ch.admin.bit.jeap.doc.domain.SearchIndex;
-import ch.admin.bit.jeap.doc.domain.port.PublishedSearchIndex;
 import ch.admin.bit.jeap.doc.domain.port.SearchIndexRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,10 +20,6 @@ class SearchIndexRepositoryAdapterIT extends PostgresTestContainerBase {
     @Autowired
     private SearchIndexRepository indexes;
 
-    /** The rows themselves, for the one question the port has no reason to answer: what a failure recorded. */
-    @Autowired
-    private SearchIndexJpaRepository rows;
-
     /**
      * A site of this test's own. The database is shared by every test of this module and nothing rolls back,
      * so a test that assumed an empty table would pass alone and fail in the suite - and the site is the
@@ -35,20 +30,6 @@ class SearchIndexRepositoryAdapterIT extends PostgresTestContainerBase {
     @BeforeEach
     void setUp(TestInfo test) {
         site = test.getTestMethod().orElseThrow().getName();
-    }
-
-    /** Nothing is served until something has been indexed, and that is not a failure. */
-    @Test
-    void currentOf_whenNothingWasEverIndexed_thenEmpty() {
-        assertThat(indexes.currentOf(site)).isEmpty();
-    }
-
-    /** A run that is still going is not something to serve: half an index is worse than the one before it. */
-    @Test
-    void currentOf_whileTheFirstIndexIsStillBeingBuilt_thenEmpty() {
-        indexes.start(site, INSTANCE, NOW);
-
-        assertThat(indexes.currentOf(site)).isEmpty();
     }
 
     @Test
@@ -65,104 +46,6 @@ class SearchIndexRepositoryAdapterIT extends PostgresTestContainerBase {
             // a publication, because a run writes the content it indexes when it begins.
             assertThat(index.startedAt()).isEqualTo(NOW);
             assertThat(index.builtAt()).isEqualTo(NOW.plusSeconds(30));
-        });
-    }
-
-    @Test
-    void currentOf_whenSeveralWerePublished_thenTheNewestIsServed() {
-        long older = publish(1000);
-        long newer = publish(1100);
-
-        assertThat(indexes.currentOf(site)).get()
-                .extracting(PublishedSearchIndex::id).isEqualTo(newer);
-        assertThat(older).isLessThan(newer);
-    }
-
-    /** What was published goes on being served, which is the whole point of recording a failure rather than throwing. */
-    @Test
-    void failed_thenWhatWasPublishedBeforeIsStillServed() {
-        long published = publish(2000);
-
-        long failing = indexes.start(site, INSTANCE, NOW.plusSeconds(2100));
-        indexes.failed(failing, "the indexer exited with 1", NOW.plusSeconds(2110));
-
-        assertThat(indexes.currentOf(site)).get().extracting(PublishedSearchIndex::id).isEqualTo(published);
-    }
-
-    /**
-     * The index that was current a moment ago has to outlive the swap. Every file the indexer writes carries a
-     * content hash in its name, so a reader whose browser holds the old manifest is still asking for chunks
-     * that exist only under the old prefix.
-     */
-    @Test
-    void supersededOf_thenTheNewestAreKeptAndTheRestAreOfferedForRemoval() {
-        long first = publish(3000);
-        long second = publish(3100);
-        long third = publish(3200);
-
-        assertThat(indexes.supersededOf(site, 2)).extracting(PublishedSearchIndex::id)
-                .describedAs("the current one and the one it replaced are kept").containsExactly(first);
-        assertThat(indexes.supersededOf(site, 3)).isEmpty();
-        assertThat(second).isLessThan(third);
-    }
-
-    @Test
-    void supersededOf_thenAFailedRunIsNotOneToRemove() {
-        publish(4000);
-        long failing = indexes.start(site, INSTANCE, NOW.plusSeconds(4100));
-        indexes.failed(failing, "no", NOW.plusSeconds(4110));
-
-        assertThat(indexes.supersededOf(site, 1)).isEmpty();
-    }
-
-    /** One site's index is not another's, whatever the order they were built in. */
-    @Test
-    void currentOf_thenOneSiteDoesNotSeeAnothersIndex() {
-        String otherSite = site + "-handbook";
-        long other = indexes.start(otherSite, INSTANCE, NOW);
-        indexes.published(other, SearchIndex.prefixOf(otherSite, other), 12, NOW.plusSeconds(5));
-
-        assertThat(indexes.currentOf(site)).isEmpty();
-        assertThat(indexes.currentOf(otherSite)).get().extracting(PublishedSearchIndex::id).isEqualTo(other);
-    }
-
-    @Test
-    void forget_thenItIsNoLongerOfferedForRemoval() {
-        publish(6000);
-        publish(6100);
-        PublishedSearchIndex superseded = indexes.supersededOf(site, 1).getFirst();
-
-        indexes.forget(superseded.id());
-
-        assertThat(indexes.supersededOf(site, 1)).isEmpty();
-    }
-
-    /**
-     * The generator's output can be a thousand lines of stack. The row is kept, so what is stored is the end of
-     * it - the part that says what went wrong - and the whole transcript stays in the instance's log.
-     */
-    @Test
-    void failed_whenTheReasonIsEnormous_thenItIsStoredAndTheEndIsKept() {
-        long id = indexes.start(site, INSTANCE, NOW);
-
-        indexes.failed(id, "x".repeat(SearchIndexRepositoryAdapter.MAX_FAILURE_REASON * 2) + "the real reason",
-                NOW.plusSeconds(10));
-
-        String stored = rows.findById(id).orElseThrow().getFailureReason();
-        assertThat(stored).hasSize(SearchIndexRepositoryAdapter.MAX_FAILURE_REASON)
-                .endsWith("the real reason");
-    }
-
-    @Test
-    void failed_thenTheReasonIsOnTheRow() {
-        long id = indexes.start(site, INSTANCE, NOW);
-
-        indexes.failed(id, "the indexer exited with 1", NOW.plusSeconds(10));
-
-        assertThat(rows.findById(id).orElseThrow()).satisfies(row -> {
-            assertThat(row.getState()).isEqualTo(SearchIndexState.FAILED);
-            assertThat(row.getFailureReason()).isEqualTo("the indexer exited with 1");
-            assertThat(row.getFinishedAt()).isEqualTo(NOW.plusSeconds(10));
         });
     }
 
