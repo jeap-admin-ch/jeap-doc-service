@@ -6,9 +6,11 @@ import {
     CloseIcon, FitIcon, MaximizeIcon, MinimapIcon, ResetZoomIcon, SourceIcon, ZoomInIcon, ZoomOutIcon,
 } from '@matfsw/docusaurus-plantuml-plugin/theme/PlantUmlDiagram/icons.js';
 import {useEnvironment, routePrefixOf} from '../../data/environments';
-import {missingGroupActions, readGraph, availableReaction, project, labelOf, focusedReactionCount, visibleReactionRows} from './model.mjs';
+import {missingGroupActions, availableReaction, project, labelOf, focusedReactionCount, visibleReactionRows} from './model.mjs';
 import styles from './styles.module.css';
 import {hiddenMarkers} from './visibility.mjs';
+import {createSnapshotLoader, MissingSnapshot} from './snapshot.mjs';
+import {claimRestoreNotice, feedbackOf, withoutViewFragment} from './feedback.mjs';
 import {AddressUpdates, SnapshotRequests, RestoreNotices} from './SnapshotProvider';
 import Legend from './Legend';
 import HiddenContent from './HiddenContent';
@@ -32,24 +34,7 @@ function ActionIcon({path}) {
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={path}/></svg>;
 }
 
-class MissingSnapshot extends Error {}
-
-// A page with many variants fetches and validates one snapshot, with independent view states.
-function load(pending, url, site, environment) {
-    if (!pending.has(url)) {
-        const request = fetch(url, {credentials: 'same-origin', cache: 'no-cache'}).then(response => {
-            if (!response.ok) throw new Error('Graph unavailable');
-            return response.json();
-        }).then(payload => {
-            if (payload.formatVersion === 1 && payload.site === site && payload.environment === environment
-                && payload.available === false) throw new MissingSnapshot();
-            return readGraph(payload, site, environment);
-        });
-        pending.set(url, request);
-        request.catch(() => pending.delete(url));
-    }
-    return pending.get(url);
-}
+const load = createSnapshotLoader((url, options) => fetch(url, options));
 
 export default function ReactionViewer({entry, explorer = false}) {
     const environment = useEnvironment();
@@ -138,12 +123,9 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
                     {site: docSite, environment: environment.id, baseUrl, path: window.location.pathname}, entry);
                 if (restored) { session = restored; reveal = true; }
             } catch (error) {
-                if (!disposed) {
-                    if (!error.unaddressed || !restoreNotices.has(sharedHash) || restoreNotices.get(sharedHash) === addressOwner) {
-                        if (error.unaddressed) restoreNotices.set(sharedHash, addressOwner);
-                        setNotice(error.message);
-                        reveal = true;
-                    }
+                if (!disposed && claimRestoreNotice(restoreNotices, sharedHash, addressOwner, error)) {
+                    setNotice(error.message);
+                    reveal = true;
                 }
             }
             if (disposed) return;
@@ -172,8 +154,8 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
             publish: link => { publishAddress(link); setSharedLink(previous => previous ? link : ''); },
             fail: error => {
                 if (window.location.pathname !== addressPath.current) return;
-                const current = new URL(window.location.href);
-                if (current.hash.startsWith(LINK_PREFIX)) { current.hash = ''; window.history.replaceState(window.history.state, '', current); }
+                const withoutView = withoutViewFragment(window.location.href);
+                if (withoutView) window.history.replaceState(window.history.state, '', withoutView);
                 setSharedLink(''); setAddressError(error.message);
             },
         });
@@ -366,8 +348,8 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const count = view.reactionCount;
     const direct = ['MESSAGE', 'INTERFACE'].includes(currentEntry.kind) && !view.state.explored;
     const summary = `${count} ${direct ? 'directly connected ' : ''}${count === 1 ? 'reaction' : 'reactions'}`;
-    const feedback = pngError || notice || addressError || copyFeedback?.message;
-    const feedbackStyle = pngError || notice ? styles.errorFeedback : addressError ? styles.warningFeedback : '';
+    const {message: feedback, tone} = feedbackOf({pngError, notice, addressError, copyFeedback});
+    const feedbackStyle = {error: styles.errorFeedback, warning: styles.warningFeedback}[tone] ?? '';
     const dismissFeedback = () => { setPngError(''); setAddressError(''); setNotice(''); setCopyFeedback(null); };
     const closeDialog = () => { setDialog(null); container.current?.focus({preventScroll: true}); };
     return <>{entrySearch}<section ref={panel} className={styles.viewer} aria-label="Reaction chains"
