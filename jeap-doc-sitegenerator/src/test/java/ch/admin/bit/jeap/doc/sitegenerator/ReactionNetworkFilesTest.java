@@ -89,11 +89,16 @@ class ReactionNetworkFilesTest {
                 "catalog", "GET", "/items");
         var graph = new ObservedReactions("observer-v2", List.of(http), List.of(reaction, predecessor), List.of(),
                 List.of(new ObservedAction(identity, http.identity())), List.of(new ObservedPredecessor(identity, prior)));
-        when(networks.read("prod")).thenReturn(Optional.of(new PublishedReactions(graph, Instant.EPOCH, List.of(), List.of(), true)));
+        when(networks.read("prod")).thenReturn(Optional.of(new PublishedReactions(graph, Instant.EPOCH,
+                List.of(new PublishedReactions.Ownership(identity, "orders", "gateway")), List.of(), true)));
         publish(SitePart.wholeSiteOf(site));
         var json = JsonMapper.builder().build();
         var published = json.readTree(Files.readAllBytes(directory.resolve("static/reaction-graph.json")));
         assertThat(published.path("identityScheme").asString()).isEqualTo("observer-v2");
+        assertThat(published.at("/ownership/0/system").asString()).isEqualTo("orders");
+        assertThat(published.at("/ownership/0/component").asString()).isEqualTo("gateway");
+        assertThat(published.at("/ownership/0/reaction/key").asString()).isEqualTo("R1");
+        assertThat(published.path("ownershipComplete").asBoolean()).isTrue();
         assertThat(published.at("/graph/nodes/0/interfaceDetails/http/path").asString()).isEqualTo("/items");
         assertThat(published.at("/graph/nodes/1/reaction/unidentifiedActionsRatio").decimalValue()).isEqualByComparingTo("0.25");
         assertThat(published.at("/graph/nodes/2/reaction/status").asString()).isEqualTo("SUPERSEDED");
