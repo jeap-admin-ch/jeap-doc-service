@@ -62,20 +62,26 @@
         </profile>
     </profiles>
 
+    <!--
+        The order is the build's schedule. .mvn/maven.config builds modules in parallel, and a thread that becomes
+        free takes the first module in this list whose dependencies are built. The site generator, the slowest
+        module before jeap-doc-web, comes right after the domain so that it does not wait behind the adapters;
+        the slower adapters come before the quick ones.
+    -->
     <modules>
         <module>jeap-doc-site</module>
         <module>jeap-doc-markdown</module>
+        <module>jeap-doc-upstream</module>
         <module>jeap-doc-domain</module>
+        <module>jeap-doc-sitegenerator</module>
         <module>jeap-doc-persistence</module>
         <module>jeap-doc-objectstorage</module>
-        <module>jeap-doc-html</module>
-        <module>jeap-doc-template-arc42</module>
-        <module>jeap-doc-upstream</module>
         <module>jeap-doc-archrepo</module>
+        <module>jeap-doc-template-arc42</module>
         <module>jeap-doc-reactionobserver</module>
         <module>jeap-doc-governance</module>
         <module>jeap-doc-deploymentlog</module>
-        <module>jeap-doc-sitegenerator</module>
+        <module>jeap-doc-html</module>
         <module>jeap-doc-metrics</module>
         <module>jeap-doc-web</module>
         <module>jeap-doc-test</module>
