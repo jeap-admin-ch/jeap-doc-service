@@ -354,11 +354,17 @@ class CustomDocumentationRepositoryAdapterIT extends PostgresTestContainerBase {
 
     @Test
     void remove_takesTheSetAndItsPages() {
+        CustomSetKey otherTemplate = new CustomSetKey(site, SubjectKind.SYSTEM, "orders", null,
+                SourceFormat.MARKDOWN, "something-else", null, null);
         documentation.replace(setOf(systemKey(), 1, page("1-intro", "goals.md", "Goals", 1)));
+        documentation.replace(setOf(otherTemplate, 2, page("1-intro", "goals.md", "Goals", 1)));
 
         assertThat(documentation.remove(systemKey())).isTrue();
         assertThat(documentation.find(systemKey())).isEmpty();
         assertThat(documentation.remove(systemKey())).describedAs("gone already").isFalse();
+        assertThat(documentation.find(otherTemplate))
+                .describedAs("the template is part of the key: this is how a template switch's leftover goes")
+                .isPresent();
     }
 
     @Test

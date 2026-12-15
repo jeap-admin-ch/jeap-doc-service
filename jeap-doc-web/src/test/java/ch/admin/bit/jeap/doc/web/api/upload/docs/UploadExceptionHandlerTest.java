@@ -108,10 +108,15 @@ class UploadExceptionHandlerTest {
             "UNKNOWN_PARAMETER, 400",
             "INVALID_PARAMETER_VALUE, 400",
             "CONTENT_LENGTH_MISMATCH, 400",
+            "UNKNOWN_SITE, 400",
+            "INVALID_BUNDLE, 400",
             "UPLOAD_IN_PROGRESS, 409",
             "UPLOAD_ID_CONFLICT, 409",
             "LENGTH_REQUIRED, 411",
             "SIZE_LIMIT_EXCEEDED, 413",
+            "TOO_MANY_PATHS, 413",
+            "UNPACKS_TO_TOO_MUCH, 413",
+            "STRUCTURE_INVALID, 422",
             "STORAGE_FAILED, 500"
     })
     void handleInvalidUpload_thenAnsweredWithTheStatusOfTheReason(InvalidUploadException.Code code, int status) {

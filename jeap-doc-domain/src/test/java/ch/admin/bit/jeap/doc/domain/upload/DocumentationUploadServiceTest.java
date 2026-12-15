@@ -514,6 +514,28 @@ class DocumentationUploadServiceTest {
     }
 
     /**
+     * The bundle could not even be read onto a file. That is the service's failure, not the caller's: the upload
+     * is recorded as failed for a retry, in the service's own words rather than the storage client's.
+     */
+    @Test
+    void receive_whenTheBundleCannotBeReceived_thenRecordedAsFailed() {
+        DocumentationUpload claimed = claimed();
+        when(uploadRepository.findByUploadId(UPLOAD_ID)).thenReturn(Optional.empty());
+        when(subjectRepository.findOrCreate(any(), eq(NOW))).thenAnswer(call -> call.getArgument(0));
+        when(uploadRepository.claim(eq(UPLOAD_ID), any(), any(), eq(NOW), any()))
+                .thenReturn(new UploadClaim.Claimed(claimed));
+        when(bundles.receive(any(), anyLong(), any()))
+                .thenThrow(new IllegalStateException("the object storage did not answer"));
+
+        assertThatThrownBy(() -> service.receive(UPLOAD_ID, descriptor().build(), bundle(), BUNDLE.length))
+                .isInstanceOfSatisfying(InvalidUploadException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(InvalidUploadException.Code.STORAGE_FAILED));
+
+        verify(uploadRepository).save(claimed.failed("The bundle could not be stored."));
+        verify(bundles, never()).store(anyLong(), anyInt(), any());
+    }
+
+    /**
      * <b>A microsite that unpacks to more than it may is the uploader's to fix.</b> It is unpacked while it is
      * taken over, and that path used to answer every exception as a storage failure - a 500 telling a team to
      * retry an upload that can never succeed, and an error in the log for what is not the service's fault.
@@ -561,6 +583,19 @@ class DocumentationUploadServiceTest {
         assertThat(service.statusOf(UPLOAD_ID, null, "")).contains(stored);
         assertThat(service.statusOf(UPLOAD_ID, null, " ")).contains(stored);
         assertThat(service.statusOf(UPLOAD_ID, null, "handbook")).isEmpty();
+    }
+
+    /** A static site's tree names no system, so asking for it as a system's upload finds nothing. */
+    @Test
+    void statusOf_whenASitesUploadIsAskedForAsASystem_thenEmpty() {
+        DocumentationUploadDescriptor siteDocs = descriptor().type(DocumentationType.SITE_DOCS)
+                .system(null).component(null).version(null).template(null).site("handbook").build();
+        DocumentationUpload stored = new DocumentationUpload(42L, UPLOAD_ID, DocumentationSubject.of(siteDocs),
+                siteDocs, UploadState.PENDING, null, null, 0, 1, NOW, null, null);
+        when(uploadRepository.findByUploadId(UPLOAD_ID)).thenReturn(Optional.of(stored));
+
+        assertThat(service.statusOf(UPLOAD_ID, null, "handbook")).contains(stored);
+        assertThat(service.statusOf(UPLOAD_ID, "orders", null)).isEmpty();
     }
 
     @Test

@@ -5,10 +5,16 @@ import ch.admin.bit.jeap.doc.domain.upload.InvalidUploadException;
 import ch.admin.bit.jeap.doc.domain.upload.SiteUploadRules;
 import ch.admin.bit.jeap.doc.domain.upload.validation.StructureReport;
 import ch.admin.bit.jeap.doc.domain.upload.validation.StructureValidation;
+import ch.admin.bit.jeap.doc.domain.upload.validation.FindingCode;
+import ch.admin.bit.jeap.doc.domain.upload.validation.StructureFinding;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,5 +60,30 @@ class DocumentationValidationControllerTest {
                 "markdown", null, null, new MockHttpServletRequest()))
                 .isInstanceOf(InvalidUploadException.class);
         verifyNoInteractions(pathTreeReader, validation);
+    }
+
+    /**
+     * The detail counts the problems, and the paths only where any were checked: an unknown template is refused
+     * before a path is looked at, and "1 problem in 0 paths" reads like a bug to whoever sent forty-two.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "0, 1, 0, 1 problem.",
+            "1, 1, 0, 1 problem in 1 path.",
+            "3, 2, 1, 3 problems in 3 paths."
+    })
+    void validate_whenThereAreFindings_thenTheDetailCountsThem(int pathsChecked, int findings, int omitted,
+                                                             String detail) {
+        when(pathTreeReader.read(any(MockHttpServletRequest.class), any())).thenReturn(List.of("1-intro/x.md"));
+        when(validation.validate(any(), any(), any())).thenReturn(new StructureReport("arc42", pathsChecked, 0,
+                List.of(), List.of(), List.of(), Collections.nCopies(findings,
+                new StructureFinding(FindingCode.UNKNOWN_TEMPLATE, null, "No such template.")), omitted));
+
+        var answer = controller.validate(null, "system-docs", "orders", null, null, "arc24", "markdown", null,
+                null, new MockHttpServletRequest());
+
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(answer.getBody()).isInstanceOfSatisfying(ProblemDetail.class,
+                problem -> assertThat(problem.getDetail()).isEqualTo(detail));
     }
 }

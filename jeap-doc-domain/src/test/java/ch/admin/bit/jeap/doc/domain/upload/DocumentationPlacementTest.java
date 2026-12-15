@@ -1,6 +1,8 @@
 package ch.admin.bit.jeap.doc.domain.upload;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -129,5 +131,50 @@ class DocumentationPlacementTest {
                 DocumentationType.COMPONENT_DOCS, "orders", "orders-intake", null, "arc42",
                 SourceFormat.MARKDOWN, null, null));
         assertThat(descriptor.subjectName()).isEqualTo("orders-intake");
+    }
+
+    /** A static site's tree is the site's own: it names no system, template or subject, and is Markdown. */
+    @Test
+    void siteDocs_nameNothingButTheirFormat() {
+        assertThatCode(() -> new DocumentationPlacement(DocumentationType.SITE_DOCS, null, null, null, null,
+                SourceFormat.MARKDOWN, null, null)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"system", "component", "library", "template", "location", "topic"})
+    void siteDocs_whenTheyNameWhatOnlyASystemsDocumentationNames_thenRefused(String parameter) {
+        assertThatThrownBy(() -> new DocumentationPlacement(DocumentationType.SITE_DOCS,
+                value("system", parameter), value("component", parameter), value("library", parameter),
+                value("template", parameter), SourceFormat.MARKDOWN, value("location", parameter),
+                value("topic", parameter)))
+                .isInstanceOfSatisfying(InvalidUploadException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(InvalidUploadException.Code.INVALID_PARAMETER_VALUE);
+                    assertThat(e.getMessage()).contains(parameter);
+                });
+    }
+
+    @Test
+    void siteDocs_whenTheyAreHtml_thenRefused() {
+        assertThatThrownBy(() -> new DocumentationPlacement(DocumentationType.SITE_DOCS, null, null, null, null,
+                SourceFormat.HTML, null, null))
+                .isInstanceOf(InvalidUploadException.class)
+                .hasMessageContaining("source-format");
+    }
+
+    private static String value(String parameter, String named) {
+        return parameter.equals(named) ? "something" : null;
+    }
+
+    /** A system's documentation without its system or template is missing it, not naming a wrong one. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {"null, arc42, system", "orders, null, template"})
+    void systemDocs_whenTheSystemOrTheTemplateIsMissing_thenMissing(String system, String template,
+                                                                   String parameter) {
+        assertThatThrownBy(() -> new DocumentationPlacement(DocumentationType.SYSTEM_DOCS, system, null, null,
+                template, SourceFormat.MARKDOWN, null, null))
+                .isInstanceOfSatisfying(InvalidUploadException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(InvalidUploadException.Code.MISSING_PARAMETER);
+                    assertThat(e.getMessage()).contains(parameter);
+                });
     }
 }

@@ -2,6 +2,8 @@ package ch.admin.bit.jeap.doc.web.api.upload;
 
 import ch.admin.bit.jeap.doc.domain.upload.UploadProperties;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.EnvironmentPostProcessor;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.util.unit.DataSize;
 
@@ -51,5 +53,18 @@ class UploadSwallowSizeEnvironmentPostProcessorTest {
         postProcessor.postProcessEnvironment(environment, null);
 
         assertThat(environment.getProperty(MAX_SWALLOW_SIZE_PROPERTY)).isEqualTo("-1");
+    }
+
+    /**
+     * The derivation hangs on a registration nothing else would notice failing - and if it did fail, a rejected
+     * upload would see a closed connection instead of the problem document saying what to fix.
+     */
+    @Test
+    void theServiceRegistersIt_soThatEveryStartDerivesTheSwallowSize() {
+        // Other modules' post processors take constructor arguments this test does not provide; they are skipped.
+        assertThat(SpringFactoriesLoader.forDefaultResourceLocation().load(EnvironmentPostProcessor.class, null,
+                (factoryType, implementationName, failure) -> {
+                }))
+                .hasAtLeastOneElementOfType(UploadSwallowSizeEnvironmentPostProcessor.class);
     }
 }
