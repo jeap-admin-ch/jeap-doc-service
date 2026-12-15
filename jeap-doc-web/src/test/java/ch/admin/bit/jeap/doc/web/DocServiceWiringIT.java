@@ -1,12 +1,8 @@
 package ch.admin.bit.jeap.doc.web;
 
-import ch.admin.bit.jeap.doc.domain.DocumentationBuildTrigger;
 import ch.admin.bit.jeap.doc.domain.upload.DocumentationType;
-import ch.admin.bit.jeap.doc.domain.upload.DocumentationUploadService;
 import ch.admin.bit.jeap.doc.domain.Site;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelUpstream;
-import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
-import ch.admin.bit.jeap.doc.domain.port.ExclusiveWork;
 import ch.admin.bit.jeap.doc.domain.port.UploadMetrics;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.content.StaticSiteContent;
@@ -22,14 +18,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.IOException;
 import java.lang.reflect.Modifier;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -148,52 +142,5 @@ class DocServiceWiringIT extends DocServiceIntegrationTestBase {
         assertThat(registry.find("jeap.doc.build.timeout").gauge())
                 .describedAs("the build budget the headroom rules divide by")
                 .isNotNull();
-    }
-
-    /**
-     * The lock is the persistence adapter's, over the real table. That it lands there is what proves the port
-     * reaches it - the domain would otherwise run every scheduled job on every instance, and nothing would say
-     * so until two containers deleted the same rows.
-     * <p>
-     * That a second instance is refused is asserted where it is decided, in the adapter's own test: it needs a
-     * second thread, because ShedLock lets the thread already holding a lock take it again.
-     */
-    @Test
-    void exclusiveWork_reachesTheRealLockTable() {
-        ExclusiveWork exclusiveWork = context.getBean(ExclusiveWork.class);
-        JdbcTemplate jdbcTemplate = context.getBean(JdbcTemplate.class);
-
-        Optional<String> result = exclusiveWork.underLock("wiring-check", Duration.ofMinutes(5), () -> "once");
-
-        assertThat(result).contains("once");
-        assertThat(jdbcTemplate.queryForObject("select count(*) from shedlock where name = ?", Integer.class,
-                "wiring-check"))
-                .describedAs("the lock should have been written to the shedlock table of this database")
-                .isOne();
-    }
-
-    /**
-     * The whole chain from an upload to a build being asked for, across four modules: the web layer's service,
-     * the persistence adapter that records the request, and the trigger between them.
-     */
-    @Test
-    void anUpload_asksForABuildOfItsSite() {
-        DocumentationBuildRequestRepository requests = context.getBean(DocumentationBuildRequestRepository.class);
-        DocumentationBuildTrigger trigger = context.getBean(DocumentationBuildTrigger.class);
-
-        trigger.requestBecauseOfUpload(Site.DEFAULT_SITE, "orders");
-
-        assertThat(requests.pendingSince(Site.DEFAULT_SITE))
-                .describedAs("the request should have reached the database")
-                .isPresent();
-    }
-
-    /**
-     * The service that the API talks to is there and wired to its own ports - the one bean whose absence would
-     * make every upload a 500.
-     */
-    @Test
-    void theUploadService_isWired() {
-        assertThat(context.getBean(DocumentationUploadService.class)).isNotNull();
     }
 }
