@@ -6,6 +6,7 @@ import ch.admin.bit.jeap.doc.domain.SiteEnvironment;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ImportOutcome;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -116,6 +119,30 @@ class AboutThisDocumentationTest {
                 .contains("Source: [live-status](" + LIVE_STATUS_URL + ")")
                 .describedAs("the column the module fills, in the table the source line follows")
                 .contains("| Next |");
+    }
+
+    /**
+     * The client module of the site template finds the cells it fills by their column headings, so the page and
+     * the module have to name them alike. A heading renamed on one side only leaves the cells as the generator
+     * wrote them, and nothing in the browser reports it.
+     */
+    @Test
+    void theLiveColumnsAreTheOnesTheClientModuleFills() throws IOException {
+        String module = new ClassPathResource("site/src/clientModules/liveStatus.js")
+                .getContentAsString(StandardCharsets.UTF_8);
+
+        String written = write(facts(), 1L);
+
+        assertThat(constantOf(module, "SCHEDULE_COLUMN")).isEqualTo(AboutThisDocumentation.SCHEDULE_COLUMN);
+        assertThat(constantOf(module, "NEXT_COLUMN")).isEqualTo(AboutThisDocumentation.NEXT_COLUMN);
+        assertThat(written).contains("| " + AboutThisDocumentation.SCHEDULE_COLUMN + " | "
+                                     + AboutThisDocumentation.NEXT_COLUMN + " |");
+    }
+
+    private static String constantOf(String module, String name) {
+        Matcher constant = Pattern.compile("const " + name + " = '([^']*)';").matcher(module);
+        assertThat(constant.find()).describedAs("liveStatus.js declares %s", name).isTrue();
+        return constant.group(1);
     }
 
     /**
