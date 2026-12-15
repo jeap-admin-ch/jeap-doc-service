@@ -1,7 +1,9 @@
 package ch.admin.bit.jeap.doc.web;
 
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 
 /**
  * The driving adapter: the REST API, the security of the service and the documentation it serves.
@@ -11,6 +13,7 @@ import org.springframework.context.annotation.ComponentScan;
  * by {@link DocDefaultPropertiesEnvironmentPostProcessor} instead.
  */
 @AutoConfiguration
-@ComponentScan
+// The filter keeps a test's own configuration classes out of the scan, as @SpringBootApplication does.
+@ComponentScan(excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
 public class DocWebConfiguration {
 }
