@@ -716,11 +716,6 @@ test('outgoing hide through a collapsed group does not visit initially supersede
     assert.equal(project(graph, result).superseded, 1);
 });
 
-import "./reaction-exploration.test.mjs";
-import "./reaction-history.test.mjs";
-import "./reaction-link-codec.test.mjs";
-import "./reaction-address.test.mjs";
-
 test('group menu expansion preserves explicit hiding and superseded status while its marker restores hidden members', () => {
     const graph = readGraph(payload(), 'site', 'dev');
     const initial = expandGroups(graph, entryView(graph, entry));

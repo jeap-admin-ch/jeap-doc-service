@@ -83,8 +83,9 @@ Do not duplicate that feature specification here.
 
 ## Tests
 
-From the repository root, run `node jeap-doc-site/src/test/js/reaction-viewer.test.mjs` for state,
-traversal and sharing changes. It needs no npm installation.
+From the repository root, run `node --test 'jeap-doc-site/src/test/js/*.test.mjs'` for state,
+traversal and sharing changes. It needs no npm installation. The Maven build runs every
+`*.test.mjs` file there, so a new test file needs no wiring.
 
 For rendering, navigation, plugin or interaction wiring changes, also run the affected tests in
 `jeap-doc-web`. Follow its [browser-test guidance](../jeap-doc-web/AGENTS.md) and reinstall the

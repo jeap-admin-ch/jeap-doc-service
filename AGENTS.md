@@ -28,8 +28,8 @@ and web integration-test phases install the site's npm dependencies. See
 Run tests at the layer that changed. These commands do not start Docker or Chrome:
 
 ```bash
-# Viewer state, graph traversal and sharing; no npm install needed
-node jeap-doc-site/src/test/js/reaction-viewer.test.mjs
+# Site models: viewer state, graph traversal, sharing, excerpts; no npm install needed
+node --test 'jeap-doc-site/src/test/js/*.test.mjs'
 
 # Domain tests, including dependencies from this checkout
 ./mvnw -pl jeap-doc-domain -am test
