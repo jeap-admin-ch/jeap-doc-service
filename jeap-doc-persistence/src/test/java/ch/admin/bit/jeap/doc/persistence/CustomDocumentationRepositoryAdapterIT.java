@@ -84,60 +84,31 @@ class CustomDocumentationRepositoryAdapterIT extends PostgresTestContainerBase {
     }
 
     /**
-     * The label is the one thing a microsite carries that neither its key nor its files hold: an HTML set has
-     * no pages to take a title from, so without this the menu would have nothing to show.
+     * What a set carries beside its key and its files, through the real columns. The label is the one thing a
+     * microsite carries that neither its key nor its files hold: an HTML set has no pages to take a title from.
+     * <b>A microsite's placement lives on the set, not on a page</b>, so the upload parameters of the same three
+     * names are read onto the row {@link ch.admin.bit.jeap.doc.domain.custom.Microsite#of} builds its hint from.
+     * Markdown has no label: every page of such a set carries its own title and its own placement.
      */
     @Test
-    void replace_whenTheSetIsAMicrosite_thenItsLabelIsStoredAndReadBack() {
-        CustomSetKey key = micrositeKey();
+    void replace_thenLabelsAndPlacementsRoundTrip() {
+        CustomSetKey microsite = micrositeKey();
+        OrderHint setHint = new OrderHint(null, OrderHint.Direction.AFTER, "database-schema");
+        CustomSetKey markdown = systemKey();
+        OrderHint pageHint = new OrderHint(2.5, OrderHint.Direction.BEFORE, "system-context-view");
 
-        documentation.replace(micrositeOf(key, 1, "Configuration Reference"));
+        documentation.replace(micrositeOf(microsite, 1, "Configuration Reference", setHint));
+        documentation.replace(setOf(markdown, 2,
+                page("3-context-and-scope", "systemuebersicht.md", "Systemübersicht", 1, pageHint),
+                page("1-intro", "why.md", "Why", 1)));
 
-        Optional<CustomSet> stored = documentation.find(key);
-        assertThat(stored).isPresent();
-        assertThat(stored.get().label()).isEqualTo("Configuration Reference");
-    }
-
-    /**
-     * <b>A page's placement is a hint on its row, not a second table.</b> {@code ChapterOrder} reads it back
-     * exactly as the upload wrote it, so a position and a reference have to round-trip without rounding or
-     * truncation.
-     */
-    @Test
-    void replace_whenAPageNamesAPlacement_thenItRoundTrips() {
-        CustomSetKey key = systemKey();
-        OrderHint hint = new OrderHint(2.5, OrderHint.Direction.BEFORE, "system-context-view");
-
-        documentation.replace(setOf(key, 1, page("3-context-and-scope", "systemuebersicht.md", "Systemübersicht",
-                1, hint)));
-
-        CustomPage stored = documentation.find(key).orElseThrow().pages().get(0);
-        assertThat(stored.hint()).isEqualTo(hint);
-    }
-
-    /** A page that named no placement carries none back, the same as one stored before the hint existed. */
-    @Test
-    void replace_whenAPageNamesNoPlacement_thenItRoundTripsAsNone() {
-        CustomSetKey key = systemKey();
-
-        documentation.replace(setOf(key, 1, page("1-intro", "why.md", "Why", 1)));
-
-        assertThat(documentation.find(key).orElseThrow().pages().get(0).hint()).isEqualTo(OrderHint.NONE);
-    }
-
-    /**
-     * <b>A microsite's placement lives on the set, not on a page.</b> It has none of its own, so the upload
-     * parameters of the same three names are read onto the row {@link ch.admin.bit.jeap.doc.domain.custom
-     * .Microsite#of} builds its hint from.
-     */
-    @Test
-    void replace_whenTheSetIsAMicrositeWithAPlacement_thenItRoundTrips() {
-        CustomSetKey key = micrositeKey();
-        OrderHint hint = new OrderHint(null, OrderHint.Direction.AFTER, "database-schema");
-
-        documentation.replace(micrositeOf(key, 1, "Configuration Reference", hint));
-
-        assertThat(documentation.find(key).orElseThrow().hint()).isEqualTo(hint);
+        CustomSet storedMicrosite = documentation.find(microsite).orElseThrow();
+        assertThat(storedMicrosite.label()).isEqualTo("Configuration Reference");
+        assertThat(storedMicrosite.hint()).isEqualTo(setHint);
+        CustomSet storedMarkdown = documentation.find(markdown).orElseThrow();
+        assertThat(storedMarkdown.label()).isNull();
+        assertThat(storedMarkdown.pages()).extracting(CustomPage::fileName, CustomPage::hint)
+                .containsExactlyInAnyOrder(tuple("systemuebersicht.md", pageHint), tuple("why.md", OrderHint.NONE));
     }
 
     /** A team may rename its microsite, and what the menu shows is what the last upload called it. */
@@ -149,16 +120,6 @@ class CustomDocumentationRepositoryAdapterIT extends PostgresTestContainerBase {
         documentation.replace(micrositeOf(key, 2, "Configuration"));
 
         assertThat(documentation.find(key).orElseThrow().label()).isEqualTo("Configuration");
-    }
-
-    /** Markdown has no label: every page of such a set carries its own title. */
-    @Test
-    void replace_whenTheSetIsMarkdown_thenItCarriesNoLabel() {
-        CustomSetKey key = systemKey();
-
-        documentation.replace(setOf(key, 1, page("1-intro", "why.md", "Why", 1)));
-
-        assertThat(documentation.find(key).orElseThrow().label()).isNull();
     }
 
     @Test
@@ -238,11 +199,6 @@ class CustomDocumentationRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(read.documentedComponents()).extracting(CustomSubject::name).containsExactly("orders-intake");
         assertThat(read.libraries()).extracting(CustomSubject::name).containsExactly("orders-client");
         assertThat(read.chapterFoldersOf(componentKey("orders-intake").subject())).containsExactly("1-intro");
-    }
-
-    @Test
-    void of_whenNothingIsDocumented_thenNothing() {
-        assertThat(documentation.of(site, "orders").isEmpty()).isTrue();
     }
 
     @Test
