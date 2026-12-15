@@ -28,7 +28,16 @@ import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.MessageVersionRef;
 import ch.admin.bit.jeap.doc.domain.architecture.view.ReactionView;
 import ch.admin.bit.jeap.doc.domain.architecture.view.ViewExclusions;
+import ch.admin.bit.jeap.doc.domain.custom.CustomDocumentation;
 import ch.admin.bit.jeap.doc.domain.custom.CustomProperties;
+import ch.admin.bit.jeap.doc.domain.custom.CustomProvenance;
+import ch.admin.bit.jeap.doc.domain.custom.CustomSet;
+import ch.admin.bit.jeap.doc.domain.custom.CustomSetKey;
+import ch.admin.bit.jeap.doc.domain.custom.CustomSubject;
+import ch.admin.bit.jeap.doc.domain.custom.Microsite;
+import ch.admin.bit.jeap.doc.domain.port.CustomDocumentationRepository;
+import ch.admin.bit.jeap.doc.domain.upload.SourceFormat;
+import ch.admin.bit.jeap.doc.domain.upload.SubjectKind;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureArtifactContent;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureArtifactRepository;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
@@ -289,6 +298,44 @@ class SystemPagesTest {
                 .describedAs("and it names no architecture repository, because it read none for this system")
                 .contains("doc_source: \"doc-service\"")
                 .contains("The architecture model of this environment does not hold this system.");
+    }
+
+    /**
+     * <b>A microsite stays in what the template is handed.</b> It has no page rows, so a documentation narrowed
+     * to the Markdown sets would tell the template that a system documented only by a microsite has no chapter,
+     * and the page framing the microsite would be written nowhere.
+     */
+    @Test
+    void write_whenASystemIsDocumentedOnlyByAMicrosite_thenTheTemplateIsHandedTheMicrosite() throws IOException {
+        RecordingTemplate template = new RecordingTemplate();
+        CustomSubject atlas = new CustomSubject("default", SubjectKind.SYSTEM, "atlas", null);
+        CustomSet microsite = new CustomSet(1L, new CustomSetKey("default", SubjectKind.SYSTEM, "atlas", null,
+                SourceFormat.HTML, template.id(), "8-crosscutting-concepts", "reference"), "Reference", 1L,
+                "current/x", "abc", 1, new CustomProvenance("atlas-docs", "main", "cafe", Instant.EPOCH, null,
+                Instant.EPOCH), List.of());
+        CustomDocumentationRepository documentation = new NoCustomDocumentation() {
+            @Override
+            public CustomDocumentation of(String site, String system) {
+                return system.equals("atlas") ? new CustomDocumentation(List.of(microsite))
+                        : CustomDocumentation.nothing();
+            }
+
+            @Override
+            public List<CustomSubject> subjectsOf(String site) {
+                return List.of(atlas);
+            }
+        };
+
+        new SystemPages(new NoArchitectureModel(), NoMessageSchemas.INSTANCE, NoArchitectureArtifacts.INSTANCE,
+                NoArchitectureArtifacts.INSTANCE, documentation, NoCustomStorage.INSTANCE, new CustomProperties(),
+                new StructureTemplates(List.of(template)), new GeneratorProperties(),
+                new ArchitectureImportProperties(), BuildMetrics.NONE, null)
+                .write("default", "prod", wholeSite(), "/", directory, GENERATED_AT);
+
+        assertThat(template.system.slug()).isEqualTo("atlas");
+        assertThat(template.system.customChaptersOfTheSystem()).containsExactly("8-crosscutting-concepts");
+        assertThat(template.system.custom().micrositesOf(atlas, template.id(), "8-crosscutting-concepts"))
+                .extracting(Microsite::topic).containsExactly("reference");
     }
 
     /**
