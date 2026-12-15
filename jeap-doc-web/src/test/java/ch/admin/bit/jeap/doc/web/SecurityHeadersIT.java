@@ -1,13 +1,12 @@
 package ch.admin.bit.jeap.doc.web;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-import static org.hamcrest.Matchers.allOf;
-import static org.hamcrest.Matchers.containsString;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The doc service ships its own defaults for the headers of the jEAP web config starter. They only hold if they
@@ -25,36 +24,22 @@ class SecurityHeadersIT extends DocServiceIntegrationTestBase {
             "form-action 'none'";
 
     @Autowired
-    private MockMvc mockMvc;
-
-    @Test
-    void get_whenPathIsNotTheApi_thenCarriesTheContentSecurityPolicyOfTheDocService() throws Exception {
-        mockMvc.perform(get("/some-documentation-page.html")
-                )
-                .andExpect(header().string("Content-Security-Policy", EXPECTED_CONTENT_SECURITY_POLICY));
-    }
+    private MockMvcTester mvc;
 
     /**
-     * A page frames an uploaded HTML microsite, which is served from this origin - so the policy has to allow
-     * a frame of its own origin. It still allows nobody to frame the site.
+     * The whole policy, so it allows a frame of the site's own origin - a page frames an uploaded microsite served
+     * from it - and nobody to frame the site. An uploaded SVG is a document on the site's origin, and opening one
+     * directly runs its script, so {@code SiteHeaders} sandboxes it on top of the policy; that the starter's
+     * filter applies it is what only the real chain shows.
      */
     @Test
-    void get_thenThePolicyAllowsAFrameOfTheSiteItselfAndNoOneToFrameIt() throws Exception {
-        mockMvc.perform(get("/some-documentation-page.html"))
-                .andExpect(header().string("Content-Security-Policy",
-                        allOf(containsString("frame-src 'self'"), containsString("frame-ancestors 'none'"))));
+    void get_whenPathIsNotTheApi_thenCarriesTheContentSecurityPolicyOfTheDocService() {
+        assertThat(mvc.get().uri("/some-documentation-page.html"))
+                .hasHeader("Content-Security-Policy", EXPECTED_CONTENT_SECURITY_POLICY);
+        assertThat(mvc.get().uri("/systems/orders/12-glossary/diagram.svg"))
+                .hasHeader("Content-Security-Policy", EXPECTED_CONTENT_SECURITY_POLICY + "; sandbox");
     }
 
-    /**
-     * An uploaded SVG is a document on the site's origin, and opening one directly runs its script. It is
-     * served sandboxed on top of the site's policy - see {@code SiteHeaders}.
-     */
-    @Test
-    void get_whenTheFileIsADocumentABrowserRenders_thenItIsSandboxed() throws Exception {
-        mockMvc.perform(get("/systems/orders/12-glossary/diagram.svg"))
-                .andExpect(header().string("Content-Security-Policy",
-                        EXPECTED_CONTENT_SECURITY_POLICY + "; sandbox"));
-    }
     /**
      * The jEAP web configuration leaves `/api` prefixes and `-api` suffixes without security headers, matched
      * against the first path segment - and the default site owns the context root, so its environments and
@@ -62,17 +47,11 @@ class SecurityHeadersIT extends DocServiceIntegrationTestBase {
      * merely looks like somebody's API keeps its Content-Security-Policy: a tree served without one is not
      * something to discover later.
      */
-    @Test
-    void get_whenThePathLooksLikeAnApiOfSomeSystem_thenTheSecurityHeadersAreStillThere() throws Exception {
-        mockMvc.perform(get("/orders-api/index.html"))
-                .andExpect(header().exists("Content-Security-Policy"))
-                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    @ParameterizedTest
+    @ValueSource(strings = {"/orders-api/index.html", "/api-gateway/index.html"})
+    void get_whenThePathLooksLikeAnApiOfSomeSystem_thenTheSecurityHeadersAreStillThere(String path) {
+        assertThat(mvc.get().uri(path))
+                .hasHeader("Content-Security-Policy", EXPECTED_CONTENT_SECURITY_POLICY)
+                .hasHeader("X-Content-Type-Options", "nosniff");
     }
-
-    @Test
-    void get_whenThePathStartsWithApiButIsNotTheApi_thenTheSecurityHeadersAreStillThere() throws Exception {
-        mockMvc.perform(get("/api-gateway/index.html"))
-                .andExpect(header().exists("Content-Security-Policy"));
-    }
-
 }
