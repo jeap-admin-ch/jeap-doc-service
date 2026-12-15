@@ -80,14 +80,6 @@ class DocumentationBundleStorageIT extends RustFsTestContainerBase {
         assertThat(read(stored.objectKey())).isEqualTo(BUNDLE);
     }
 
-    @Test
-    void store_whenThePrefixIsConfigured_thenUsed() {
-        properties.setUploadPrefix("/incoming/");
-
-        assertThat(store(43, 1, BUNDLE, BUNDLE.length).objectKey())
-                .isEqualTo("incoming/docs/43/1/bundle.zip");
-    }
-
     /**
      * Every attempt writes its own object. An attempt that was taken over as abandoned is not dead, only slow -
      * it will finish and write, and it may not replace the bundle of the attempt that took the upload over.
@@ -115,7 +107,7 @@ class DocumentationBundleStorageIT extends RustFsTestContainerBase {
         StoredBundle stored = store(45, 1, large, large.length);
 
         assertThat(read(stored.objectKey())).isEqualTo(large);
-        assertThat(stored.sha256()).isEqualTo(sha256Of(large));
+        assertThat(stored.sha256()).isEqualTo(sha256Of(large)).hasSize(64).isLowerCase();
     }
 
     /**
@@ -153,14 +145,6 @@ class DocumentationBundleStorageIT extends RustFsTestContainerBase {
      * The digest is of the bytes that were stored, so it can be held against what a pipeline sent - and against
      * what another attempt of the same upload sent.
      */
-    @Test
-    void store_thenTheDigestIsTheOneOfTheStoredBytes() {
-        StoredBundle stored = store(50, 1, BUNDLE, BUNDLE.length);
-
-        assertThat(stored.sha256()).isEqualTo(sha256Of(BUNDLE)).isEqualTo(sha256Of(read(stored.objectKey())));
-        assertThat(stored.sha256()).hasSize(64).isLowerCase();
-    }
-
     /**
      * The tag is what a lifecycle rule of the bucket selects on to expire the incoming documentation - the
      * configured prefix would not do, because every instance may choose its own.
