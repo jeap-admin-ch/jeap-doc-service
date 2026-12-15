@@ -43,8 +43,9 @@ After cross-module edits, install the reactor first. Use a clean build after swi
 removing classes, because generated sources under `target/delombok` can be stale.
 
 ```bash
-# Rebuild and install the reactor; compile test sources without running tests
-./mvnw clean install -DskipTests
+# Rebuild and install the reactor; compile test sources without running tests.
+# -DskipTests does not skip them: the jEAP parent sets both plugins' skip flags from these properties.
+./mvnw clean install -Dskip.surefire.tests -Dskip.failsafe.tests -DskipSiteInstall
 
 # Then run an affected integration test, or one method
 ./mvnw verify -pl jeap-doc-web -Dit.test=UploadApiIT
