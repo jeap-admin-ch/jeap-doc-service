@@ -989,6 +989,23 @@ class DocumentationBuildRunnerTest {
     }
 
     /**
+     * A part nothing was ever published for is built, however its content hashes. It is a system that has just
+     * joined the landscape: the digest it is compared with is that part's own publication, and there is none.
+     * Another part publishing the same digest is no reason to skip it.
+     */
+    @Test
+    void runOnce_whenAPartWasNeverPublished_thenItIsBuiltWhateverItsDigest() {
+        PartKey joined = part("returns");
+        pendingParts(joined);
+        alreadyPublished("digest-of-now");
+
+        assertThat(runner.runOnce()).isTrue();
+
+        assertThat(metrics.partsBuilt).containsExactly(SITE + "/system-returns");
+        verify(builds, never()).skipped(anyLong(), any());
+    }
+
+    /**
      * A build somebody asked for by hand is never skipped, and the reason it is the <b>request</b> that says so
      * rather than its trigger is this: two asks for one part are one row, and that row keeps the trigger that
      * asked first. Reading the trigger meant a forced publication was skipped for exactly the parts the hourly
