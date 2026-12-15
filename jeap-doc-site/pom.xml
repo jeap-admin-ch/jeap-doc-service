@@ -43,6 +43,22 @@
                         <id>install-site-dependencies</id>
                         <configuration><skip>true</skip></configuration>
                     </execution>
+                    <!-- Node writes a report only into a directory that exists, and Surefire creates none here:
+                         this module has no Java tests. -->
+                    <execution>
+                        <id>create-site-model-report-directory</id>
+                        <phase>test</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipSiteInstall}</skip>
+                            <executable>node</executable>
+                            <arguments>
+                                <argument>-e</argument>
+                                <argument>require('node:fs').mkdirSync(process.argv[1], {recursive: true})</argument>
+                                <argument>${project.build.directory}/surefire-reports</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>test-site-models</id>
                         <phase>test</phase>
@@ -52,8 +68,14 @@
                             <skip>${skipSiteInstall}</skip>
                             <executable>node</executable>
                             <!-- Node expands the pattern itself, so a new test file runs without being listed here. -->
+                            <!-- The JUnit report goes where the pipeline collects Surefire's, so these tests show
+                                 up in the build's test results and not only in its console. -->
                             <arguments>
                                 <argument>--test</argument>
+                                <argument>--test-reporter=spec</argument>
+                                <argument>--test-reporter-destination=stdout</argument>
+                                <argument>--test-reporter=junit</argument>
+                                <argument>--test-reporter-destination=${project.build.directory}/surefire-reports/TEST-site-models.xml</argument>
                                 <argument>src/test/js/*.test.mjs</argument>
                             </arguments>
                         </configuration>
