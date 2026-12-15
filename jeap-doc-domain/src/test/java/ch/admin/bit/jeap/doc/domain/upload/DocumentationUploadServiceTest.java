@@ -130,8 +130,12 @@ class DocumentationUploadServiceTest {
                 CustomDocumentationRepository.Replaced.first(call.getArgument(0)));
     }
 
-    /** The one page a received bundle holds in these tests. */
-    private record ReceivedOnePage() implements UploadedBundles.ReceivedBundle {
+    /** The one page a received bundle holds in these tests, with the front matter it starts with. */
+    private record ReceivedOnePage(String frontMatter) implements UploadedBundles.ReceivedBundle {
+
+        ReceivedOnePage() {
+            this("---\ntitle: Goals\n---\n");
+        }
 
         @Override
         public List<String> paths() {
@@ -155,7 +159,7 @@ class DocumentationUploadServiceTest {
 
         @Override
         public byte[] head(String path, int maxBytes) {
-            return "---\ntitle: Goals\n---\n".getBytes(StandardCharsets.UTF_8);
+            return frontMatter.getBytes(StandardCharsets.UTF_8);
         }
 
         @Override
@@ -189,6 +193,30 @@ class DocumentationUploadServiceTest {
 
         verify(bundles, never()).store(anyLong(), anyInt(), any());
         verifyNoInteractions(documentationStorage, documentation);
+        verify(uploadRepository).save(argThat(upload -> upload.state() == UploadState.FAILED));
+    }
+
+    /** The order of the pages is a rule of the set too, checked once its structure passed. */
+    @Test
+    void receive_whenThePagesCannotBeOrdered_thenRefusedAndNothingIsStored() {
+        DocumentationUpload claimed = claimed();
+        when(uploadRepository.findByUploadId(UPLOAD_ID)).thenReturn(Optional.empty());
+        when(subjectRepository.findOrCreate(any(), eq(NOW))).thenAnswer(call -> call.getArgument(0));
+        when(uploadRepository.claim(eq(UPLOAD_ID), any(), any(), eq(NOW), any()))
+                .thenReturn(new UploadClaim.Claimed(claimed));
+        acceptsTheSet();
+        when(bundles.receive(any(), anyLong(), any()))
+                .thenReturn(new ReceivedOnePage("---\nsidebar_position: banana\n---\n"));
+
+        assertThatThrownBy(() -> service.receive(UPLOAD_ID, descriptor().build(), bundle(), BUNDLE.length))
+                .isInstanceOfSatisfying(InvalidUploadException.class, refused -> {
+                    assertThat(refused.getCode()).isEqualTo(InvalidUploadException.Code.STRUCTURE_INVALID);
+                    assertThat(refused.getReport().findings()).extracting(StructureFinding::code)
+                            .containsExactly(FindingCode.INVALID_POSITION);
+                });
+
+        verify(bundles, never()).store(anyLong(), anyInt(), any());
+        verifyNoInteractions(documentationStorage);
         verify(uploadRepository).save(argThat(upload -> upload.state() == UploadState.FAILED));
     }
 
