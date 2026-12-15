@@ -322,6 +322,22 @@ class CustomDocumentationRepositoryAdapterIT extends PostgresTestContainerBase {
                 .containsExactly(systemKey().subject(), componentKey("orders-intake").subject());
     }
 
+    /**
+     * A subject documented only by a microsite has no page rows, and it is a subject all the same: the site
+     * partition gives it a part, and the build reads its set to write its tree.
+     */
+    @Test
+    void subjectsOf_whenASubjectHasOnlyAMicrosite_thenItIsOneOfThem() {
+        CustomSetKey atlas = new CustomSetKey(site, SubjectKind.SYSTEM, "atlas", null, SourceFormat.HTML,
+                "arc42", "8-crosscutting-concepts", "reference");
+        documentation.replace(micrositeOf(atlas, 1, "Reference"));
+        documentation.replace(micrositeOf(micrositeKey(), 2, "Configuration Reference"));
+
+        assertThat(documentation.subjectsOf(site))
+                .containsExactlyInAnyOrder(atlas.subject(), micrositeKey().subject());
+        assertThat(documentation.of(site, "atlas").sets()).extracting(CustomSet::key).containsExactly(atlas);
+    }
+
     /** A build of one landscape has to generate the same site twice, whatever the heap order happens to be. */
     @Test
     void of_thenTheSetsComeBackInAStableOrder() {
