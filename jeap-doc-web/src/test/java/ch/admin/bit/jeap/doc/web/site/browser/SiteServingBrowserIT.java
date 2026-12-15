@@ -79,6 +79,41 @@ class SiteServingBrowserIT extends SiteBrowserTestBase {
     }
 
     /**
+     * <b>What the page cannot carry, fetched and filled in.</b>
+     * <p>
+     * When a schedule fires next moves with the clock, so it is not written into the page at all: the page leaves
+     * the cell empty, links the resource under the table, and a client module of the template fills the cell in
+     * from one fetch, under the site's Content-Security-Policy. The two sides find each other by the column
+     * headings, which {@code AboutThisDocumentationTest} compares.
+     */
+    @Test
+    void aboutThisDocumentation_thenWhenEachScheduleFiresNextIsFilledIn() {
+        List<String> fetched = Collections.synchronizedList(new ArrayList<>());
+        page.onRequest(request -> {
+            if (request.url().contains("/live-status")) {
+                fetched.add(request.url());
+            }
+        });
+
+        Response served = open("/about-this-documentation/");
+
+        assertThat(served.status()).isEqualTo(200);
+        // The source line the page carries whether or not anything is fetched, so that a reader with no scripts
+        // can follow it themselves.
+        PlaywrightAssertions.assertThat(page.locator("a[href$='/ui-api/sites/" + defaultSite().id()
+                                                     + "/live-status']")).isVisible();
+        // One cell per job of the service with a schedule. The architecture import has none here: no environment
+        // of this site reads an architecture model.
+        Locator filled = page.locator("span[data-jeap-doc-live]");
+        PlaywrightAssertions.assertThat(filled).hasCount(4);
+        for (int job = 0; job < 4; job++) {
+            PlaywrightAssertions.assertThat(filled.nth(job)).containsText("(in ");
+        }
+        assertThat(fetched).hasSize(1);
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    /**
      * <b>Reached by a click rather than by a URL.</b> Opening the page directly loads a document, and the
      * client module runs once against a heading that was there before it started - which is the easy half. A
      * client-side route update is the half the module guards: it runs again, and its fetch may finish after the
