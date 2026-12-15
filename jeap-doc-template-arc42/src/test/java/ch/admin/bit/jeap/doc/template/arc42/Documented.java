@@ -8,6 +8,7 @@ import ch.admin.bit.jeap.doc.domain.custom.CustomProvenance;
 import ch.admin.bit.jeap.doc.domain.custom.CustomSet;
 import ch.admin.bit.jeap.doc.domain.custom.CustomSetKey;
 import ch.admin.bit.jeap.doc.domain.custom.CustomSubject;
+import ch.admin.bit.jeap.doc.domain.custom.Microsite;
 import ch.admin.bit.jeap.doc.domain.template.SystemDocumentation;
 import ch.admin.bit.jeap.doc.domain.upload.SourceFormat;
 import ch.admin.bit.jeap.doc.domain.upload.SubjectKind;
@@ -20,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * What a build hands a template, for the tests of what a template writes.
@@ -65,6 +67,22 @@ final class Documented {
                                                         Map<String, List<String>> pagesByChapter) {
         return documented(system, documentationOf(
                 new CustomSubject(SITE, SubjectKind.COMPONENT, system.slug(), component), pagesByChapter));
+    }
+
+    /**
+     * A subject documented by nothing but a microsite: an HTML set, which has no page rows. A system the
+     * architecture model does not hold is given no model; a component or a library belongs to the one given.
+     */
+    static SystemDocumentation onlyByAMicrosite(Optional<DocumentedSystem> system, CustomSubject subject,
+                                                String chapterFolder, String topic) {
+        CustomSetKey key = new CustomSetKey(subject.site(), subject.kind(), subject.system(), subject.name(),
+                SourceFormat.HTML, Arc42Template.ID, chapterFolder, topic);
+        CustomDocumentation uploaded = new CustomDocumentation(List.of(new CustomSet(1L, key, "Reference", 1,
+                "current/x", "abc", 1,
+                new CustomProvenance("docs", "main", "cafe", Instant.EPOCH, null, Instant.EPOCH), List.of())));
+        return system.map(one -> documented(one, uploaded))
+                .orElseGet(() -> SystemDocumentation.ofUploadsOnly(SITE, subject.system(), uploaded,
+                        new WritesThePages(uploaded)));
     }
 
     /** The writer is handed the same documentation the template is, exactly as a build hands it over. */
@@ -116,6 +134,21 @@ final class Documented {
                 throw new UncheckedIOException(e);
             }
             return pages.size();
+        }
+
+        /** A page per microsite, named the way the site generator's writer names it. */
+        @Override
+        public int writeMicrositesInto(CustomSubject subject, String chapterFolder, Path chapterDirectory) {
+            List<Microsite> microsites = documentation.micrositesOf(subject, Arc42Template.ID, chapterFolder);
+            try {
+                for (Microsite microsite : microsites) {
+                    Files.writeString(chapterDirectory.resolve(microsite.fileName()),
+                            "---\ntitle: \"%s\"\n---\n".formatted(microsite.label()));
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return microsites.size();
         }
     }
 }

@@ -1,12 +1,29 @@
 package ch.admin.bit.jeap.doc.template.arc42;
 
+import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
+import ch.admin.bit.jeap.doc.domain.architecture.DocumentedSystem;
+import ch.admin.bit.jeap.doc.domain.custom.CustomSubject;
+import ch.admin.bit.jeap.doc.domain.template.DiagramLimits;
+import ch.admin.bit.jeap.doc.domain.template.GenerationContext;
 import ch.admin.bit.jeap.doc.domain.template.StructureChapter;
+import ch.admin.bit.jeap.doc.domain.template.SystemDocumentation;
 import ch.admin.bit.jeap.doc.domain.upload.SubjectKind;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The twelve chapters, their folder names and their order.
@@ -165,6 +182,49 @@ class Arc42TemplateTest {
                 .contains("not-in-the-architecture-model");
         assertThat(template.generatedNames(Arc42Chapters.INTRODUCTION, SubjectKind.COMPONENT))
                 .contains("not-in-the-architecture-model");
+    }
+
+    static Stream<Arguments> subjectsDocumentedOnlyByAMicrosite() {
+        String buildingBlocks = Arc42Template.SYSTEM_SEGMENT + "/5-building-block-view/";
+        return Stream.of(
+                arguments(SubjectKind.SYSTEM, "atlas", null, Arc42Template.SYSTEM_SEGMENT),
+                arguments(SubjectKind.COMPONENT, "orders", "orders-reports",
+                        buildingBlocks + "components/orders-reports/" + Arc42Template.COMPONENT_SEGMENT),
+                arguments(SubjectKind.LIBRARY, "orders", "orders-client",
+                        buildingBlocks + "libraries/orders-client/" + Arc42Template.LIBRARY_SEGMENT));
+    }
+
+    /**
+     * <b>A subject whose only documentation is a microsite is still a subject.</b> A system the model does not
+     * hold, a component it does not hold and a library have no page row then, so nothing but the microsite
+     * says that they and their chapter exist - and the framing page is the only way a reader reaches it.
+     */
+    @ParameterizedTest
+    @MethodSource("subjectsDocumentedOnlyByAMicrosite")
+    void aSubjectDocumentedOnlyByAMicrosite_getsItsTreeAndFramingPage(SubjectKind kind, String system, String name,
+                                                                      String tree, @TempDir Path content)
+            throws IOException {
+        DocumentedSystem orders = new DocumentedSystem("ORDERS", "orders", "Takes orders", List.of(), null,
+                List.of(), List.of(), List.of());
+        Optional<DocumentedSystem> model = kind == SubjectKind.SYSTEM ? Optional.empty() : Optional.of(orders);
+        SystemDocumentation documented = Documented.onlyByAMicrosite(model,
+                new CustomSubject(Documented.SITE, kind, system, name), "8-crosscutting-concepts", "reference");
+        Instant now = Instant.parse("2026-09-11T09:00:00Z");
+        GenerationContext context = new GenerationContext(new ArchitectureModel(model.stream().toList()), "prod",
+                "https://archrepo.example", now, now, new DiagramLimits(100, 4, 40, 100, 200, 40, 20, 1000), "/");
+        Path systemDirectory = content.resolve("systems").resolve(system);
+
+        template.writeSystem(documented, context, systemDirectory);
+
+        Path structure = systemDirectory.resolve(tree);
+        Path chapter = structure.resolve("8-crosscutting-concepts");
+        assertThat(Files.readString(structure.resolve("index.md")))
+                .describedAs("the subject's landing page lists the chapter only the microsite names")
+                .contains("Cross-cutting Concepts");
+        assertThat(chapter.resolve("_category_.json")).exists();
+        assertThat(chapter.resolve("index.md")).describedAs("the chapter has a landing page").exists();
+        assertThat(chapter.resolve("reference-microsite.md"))
+                .describedAs("and the page framing the microsite is written into it").exists();
     }
 
     /** A chapter this template writes nothing into occupies no name in it. */
