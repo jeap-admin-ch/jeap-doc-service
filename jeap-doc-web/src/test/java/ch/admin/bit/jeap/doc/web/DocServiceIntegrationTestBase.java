@@ -4,6 +4,7 @@ import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.custom.CustomSubject;
 import ch.admin.bit.jeap.doc.domain.port.CustomDocumentationRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
+import ch.admin.bit.jeap.doc.domain.port.UploadedBundles;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.SemanticApplicationRole;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationToken;
 import ch.admin.bit.jeap.security.test.resource.JeapAuthenticationTestTokenBuilder;
@@ -16,6 +17,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -74,12 +76,22 @@ public abstract class DocServiceIntegrationTestBase {
      */
     protected static final S3Client S3_CLIENT;
 
+    private static final String JWK_SET_URI;
+
     static {
         POSTGRES.start();
         RUST_FS.start();
         S3_CLIENT = createS3Client();
         createTestBucket();
+        JWK_SET_URI = TestJwks.serve();
     }
+
+    /**
+     * The real bundle storage, spied on here rather than mocked in a test class: a bean override in a class of
+     * its own would start a context of its own. Mockito resets it after every test.
+     */
+    @MockitoSpyBean
+    protected UploadedBundles bundles;
 
     @DynamicPropertySource
     static void containerProperties(DynamicPropertyRegistry registry) {
@@ -93,6 +105,8 @@ public abstract class DocServiceIntegrationTestBase {
         registry.add("jeap.s3.client.tls", () -> false);
         registry.add("jeap.doc.build.node-modules-directory", DocServiceIntegrationTestBase::nodeModules);
         registry.add("jeap.doc.build.workspace-directory", () -> installedTemplate().resolve("workspaces"));
+        // Tokens signed with TestJwks.tokens() pass the service's own chains, for the tests that call it over HTTP.
+        registry.add("jeap.security.oauth2.resourceserver.authorization-server.jwk-set-uri", () -> JWK_SET_URI);
     }
 
     /**
