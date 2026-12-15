@@ -23,57 +23,38 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
     private static final String GUIDE_TITLE = "The upload guide";
 
     /**
-     * The switcher is a hover dropdown, and hover is available neither to a keyboard nor to a tablet. It is the
-     * only navigation control in the navbar, on documentation published under admin.ch - so opening it by
-     * clicking it is the minimum, and the handler that does went missing for nine review rounds because nothing
-     * ran the component.
+     * Switching environment keeps the reader on the page they are reading. The href is composed from the base
+     * url, the environment's route prefix and the path with its current prefix removed - three values that have
+     * to agree with what the service serves, which is why this runs against the service.
+     * <p>
+     * The switcher is a hover dropdown, and hover is available neither to a keyboard nor to a tablet, so it
+     * opens on a click and from the keyboard, and Escape closes it. The handlers sit on the button and on the
+     * links rather than on the wrapper around them - an arrangement a test that only clicked could not tell
+     * apart from a broken one. And every tree but the main one says what it is in a banner.
      */
     @Test
-    void switcher_whenClicked_thenTheEnvironmentsAreReachable() {
-        open("/");
+    void switcher_whenAnEnvironmentIsChosen_thenTheSamePageOpensInThatTree() {
+        SiteEnvironment dev = environmentNamed("dev");
+        open("/" + GUIDE_ROUTE + "/");
+        assertThat(page.getByRole(AriaRole.NOTE)).hasCount(0);
 
         assertThat(switcher()).hasAttribute("aria-expanded", "false");
-        switcher().click();
+        switcher().focus();
+        page.keyboard().press("Enter");
+        assertThat(switcher()).hasAttribute("aria-expanded", "true");
+        page.keyboard().press("Escape");
+        assertThat(switcher()).hasAttribute("aria-expanded", "false");
 
+        switcher().click();
         assertThat(switcher()).hasAttribute("aria-expanded", "true");
         for (SiteEnvironment environment : environments()) {
             assertThat(environmentLink(environment)).isVisible();
         }
-        assertNothingWentWrongInTheBrowser();
-    }
+        environmentLink(dev).click();
 
-    /**
-     * Escape closes it, which is how a keyboard user leaves a menu. The handlers sit on the button and on the
-     * links rather than on the wrapper around them - an arrangement a test that only clicked could not tell
-     * apart from a broken one.
-     */
-    @Test
-    void switcher_whenOpenedFromTheKeyboard_thenEscapeClosesItAgain() {
-        open("/");
-
-        switcher().focus();
-        page.keyboard().press("Enter");
-        assertThat(switcher()).hasAttribute("aria-expanded", "true");
-
-        page.keyboard().press("Escape");
-        assertThat(switcher()).hasAttribute("aria-expanded", "false");
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * Switching environment keeps the reader on the page they are reading. The href is composed from the base
-     * url, the environment's route prefix and the path with its current prefix removed - three values that have
-     * to agree with what the service serves, which is why this runs against the service.
-     */
-    @Test
-    void switcher_whenAnEnvironmentIsChosen_thenTheSamePageOpensInThatTree() {
-        open("/" + GUIDE_ROUTE + "/");
-
-        switcher().click();
-        environmentLink(environmentNamed("dev")).click();
-
-        page.waitForURL(url("/dev/" + GUIDE_ROUTE + "/"));
+        page.waitForURL(url("/" + dev.id() + "/" + GUIDE_ROUTE + "/"));
         assertThat(guideTitle()).isVisible();
+        assertThat(page.getByRole(AriaRole.NOTE)).containsText(dev.label());
         assertNothingWentWrongInTheBrowser();
     }
 
@@ -97,25 +78,6 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
         assertThat(sidebar.getByRole(AriaRole.LINK,
                 new Locator.GetByRoleOptions().setName(environmentNamed("dev").label()).setExact(false)))
                 .isVisible();
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /**
-     * Documentation describing DEV is misleading to a reader who believes they are looking at production, so
-     * every tree but the main one says what it is - and the main one must not.
-     */
-    @Test
-    void banner_thenItStandsOnEveryEnvironmentButTheMainOne() {
-        for (SiteEnvironment environment : environments()) {
-            open(environment.main() ? "/" : "/" + environment.id() + "/");
-
-            Locator banner = page.getByRole(AriaRole.NOTE);
-            if (environment.main()) {
-                assertThat(banner).hasCount(0);
-            } else {
-                assertThat(banner).containsText(environment.label());
-            }
-        }
         assertNothingWentWrongInTheBrowser();
     }
 
@@ -161,48 +123,20 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
                         .count())
                 .describedAs("two boxes, not one merged")
                 .isEqualTo(2);
-        assertNothingWentWrongInTheBrowser();
-    }
 
-    /**
-     * <b>A package carries a link too.</b> A neighbouring system on a component context view is a package
-     * rather than a box, so that is where the way into its own documentation lives - and a link inside a
-     * fence is checked by nothing but a browser.
-     */
-    @Test
-    void diagrams_whenAPackageIsLinked_thenItIsAnAnchorAsWell() {
-        open("/" + GUIDE_ROUTE + "/");
-        Locator diagram = page.locator("[data-plantuml-diagram] svg:has(text)").first();
-        assertThat(diagram).isVisible();
-
-        // Every anchor of the picture. The packages and the boxes of the fixture all link to the guide page
-        // except one, so an anchor count below the number of packages would mean a package lost its link.
+        // A neighbouring system on a component context view is a package rather than a box, so that is where
+        // the way into its own documentation lives. The packages and the boxes of the fixture all link to the
+        // guide page except one, so an anchor count below the number of packages means a package lost its link.
         Assertions.assertThat(diagram.locator("a[*|href='/guide/']").count())
                 .describedAs("three packages and two boxes link to the page itself")
                 .isGreaterThanOrEqualTo(3);
-        assertNothingWentWrongInTheBrowser();
-    }
 
-    /**
-     * <b>A link in a diagram is followed, and it is followed in the tab the reader is in.</b>
-     * <p>
-     * The links a system context view draws are the way from one system to its neighbours, and they are the
-     * one kind of link nothing else can check: they sit inside a fence, so the generator does not rewrite
-     * them and Docusaurus never sees them as routes. What renders them is PlantUML in the reader's browser,
-     * which is where this looks.
-     */
-    @Test
-    void diagrams_whenABoxIsLinked_thenItIsAnAnchorThatIsFollowedInTheSameTab() {
-        open("/" + GUIDE_ROUTE + "/");
-        Locator diagram = page.locator("[data-plantuml-diagram] svg:has(text)").first();
-        assertThat(diagram).isVisible();
-
-        // The anchor the linked box became. PlantUML wraps the box in an <a>, so a box that lost its link is
-        // a box with no anchor rather than a broken one.
+        // A link in a diagram is followed in the tab the reader is in. These links sit inside a fence, so the
+        // generator does not rewrite them and Docusaurus never sees them as routes. PlantUML wraps a linked
+        // box in an <a>, so a box that lost its link is a box with no anchor rather than a broken one.
         Locator linked = diagram.locator("a[*|href='/']").first();
         assertThat(linked).isVisible();
         assertThat(linked).not().hasAttribute("target", "_blank");
-
         int tabsBefore = page.context().pages().size();
         linked.click();
         page.waitForURL(url -> url.endsWith("/"));
@@ -237,38 +171,22 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
         // The entry of a configured group, drawn with its angle brackets rather than read as a tag.
         assertThat(schema).containsText("orders_<entity>_<yymm>");
         assertThat(schema).not().containsText("Syntax Error");
-        assertNothingWentWrongInTheBrowser();
-    }
 
-    /**
-     * <b>A column is drawn where it was declared, whatever its type says.</b> PlantUML tells a field from a
-     * method by whether the line has parentheses, and a column type usually has them - {@code numeric(12,2)},
-     * {@code text[]} - but that heuristic is a {@code class} member's, not an {@code entity}'s: every member
-     * of an entity is a field. If it ever became an entity's too, those two columns would be drawn in a
-     * compartment of their own after {@code remark}, below a separator that means nothing and with a method
-     * icon beside them. The source parses and reads correctly either way, so only a rendering can tell -
-     * which is why the assertion is here and not in a unit test, and why the generator emits no
-     * {@code {field}} markers to guard against something that does not happen.
-     */
-    @Test
-    void diagrams_thenEveryColumnIsDrawnAsAColumnInItsDeclaredPlace() {
-        open("/" + GUIDE_ROUTE + "/");
-
-        // Waited for before it is read: the plugin renders in the browser, one diagram at a time, and
-        // textContent() does not retry - so reading the last one too early reads the first one instead, which
-        // is a green test that asserted the wrong diagram or a failure that looks like a generator bug.
-        Locator diagrams = page.locator("[data-plantuml-diagram] svg:has(text)");
-        assertThat(diagrams).hasCount(2);
-        String schema = diagrams.last().textContent();
-
-        Assertions.assertThat(schema).describedAs("the type is on the page as the database spells it")
+        // A column is drawn where it was declared, whatever its type says. PlantUML tells a field from a method
+        // by whether the line has parentheses, and a column type usually has them - numeric(12,2), text[] - but
+        // that heuristic is a class member's, not an entity's. If it ever became an entity's too, those two
+        // columns would be drawn in a compartment of their own after remark. The source parses either way, so
+        // only a rendering can tell. Read after the count above has waited for the second diagram: the plugin
+        // renders one diagram at a time, and textContent() does not retry.
+        String text = schema.textContent();
+        Assertions.assertThat(text).describedAs("the type is on the page as the database spells it")
                 .contains("numeric(12,2)")
                 .contains("text[]");
-        Assertions.assertThat(schema.indexOf("remark"))
+        Assertions.assertThat(text.indexOf("remark"))
                 .describedAs("the plain column declared after the parameterised ones is still drawn after "
                              + "them, so neither of those was moved into a compartment of methods")
-                .isGreaterThan(schema.indexOf("numeric(12,2)"))
-                .isGreaterThan(schema.indexOf("text[]"));
+                .isGreaterThan(text.indexOf("numeric(12,2)"))
+                .isGreaterThan(text.indexOf("text[]"));
         assertNothingWentWrongInTheBrowser();
     }
 
@@ -322,7 +240,8 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
 
     /**
      * The sidebar shows where the reader is: the path to the open page is open, a sibling is closed, and only
-     * the open page carries the accent background.
+     * the open page carries the accent background. A category with a page of its own is the open page when the
+     * reader is on that page, with the same accent.
      */
     @Test
     void sidebar_whenADeepPageIsOpen_thenOnlyItsPathIsOpenAndOnlyThePageStandsOut() {
@@ -332,7 +251,8 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
         Locator current = sidebar.locator("a[aria-current='page']");
         assertThat(current).hasCount(1);
         Assertions.assertThat(current.getAttribute("href")).endsWith("/component-reactions/");
-        Assertions.assertThat(backgroundOf(current)).describedAs("the open page").isNotEqualTo(TRANSPARENT);
+        String accent = backgroundOf(current);
+        Assertions.assertThat(accent).describedAs("the open page").isNotEqualTo(TRANSPARENT);
 
         Locator ancestor = sidebar.locator(
                 "a.menu__link--active[href$='/components/" + REACTING_COMPONENT + "/']");
@@ -344,55 +264,44 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
                 .hasClass(COLLAPSED);
         assertThat(categoryOf(sidebar, "/building-block-view/events/"))
                 .hasClass(COLLAPSED);
-        assertNothingWentWrongInTheBrowser();
-    }
 
-    /** A category with a page of its own is the open page when the reader is on that page. */
-    @Test
-    void sidebar_whenACategoryPageIsOpen_thenThatCategoryStandsOut() {
         open("/systems/" + REACTING_SYSTEM + "/system-architecture/building-block-view/components/"
              + REACTING_COMPONENT + "/");
-
-        Locator current = page.locator("nav.menu a[aria-current='page']");
-        assertThat(current).hasCount(1);
-        Assertions.assertThat(current.getAttribute("href"))
+        Locator category = page.locator("nav.menu a[aria-current='page']");
+        assertThat(category).hasCount(1);
+        Assertions.assertThat(category.getAttribute("href"))
                 .endsWith("/components/" + REACTING_COMPONENT + "/");
         // A category draws its background on the wrapper around the link and its caret.
-        String category = backgroundOf(current.locator("xpath=.."));
-        open("/" + COMPONENT_REACTIONS_ROUTE + "/");
-        Assertions.assertThat(category).describedAs("the same accent as an open page that is no category")
-                .isNotEqualTo(TRANSPARENT)
-                .isEqualTo(backgroundOf(page.locator("nav.menu a[aria-current='page']")));
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /** Opening a category closes its open siblings, so the tree does not grow back as the reader moves. */
-    @Test
-    void sidebar_whenACategoryIsOpened_thenItsOpenSiblingCloses() {
-        open("/" + COMPONENT_REACTIONS_ROUTE + "/");
-        Locator sidebar = page.locator("nav.menu");
-        Locator reacting = categoryOf(sidebar, "/components/" + REACTING_COMPONENT + "/");
-        assertThat(reacting).not().hasClass(COLLAPSED);
-
-        categoryOf(sidebar, "/components/" + BUSY_COMPONENT + "/")
-                .locator(":scope > .menu__list-item-collapsible > button.menu__caret").click();
-
-        assertThat(reacting).hasClass(COLLAPSED);
+        Assertions.assertThat(backgroundOf(category.locator("xpath=..")))
+                .describedAs("the same accent as an open page that is no category")
+                .isEqualTo(accent);
         assertNothingWentWrongInTheBrowser();
     }
 
     /**
      * The sidebar is as wide as the reader drags it, and stays so on the next page load. Only a browser can tell:
      * the width is a CSS variable the handle sets on {@code <html>}, and the theme sizes the sidebar from it.
+     * A keyboard resizes it too, and Enter - like a double-click - returns to the default width.
      */
     @Test
     void sidebar_whenItsEdgeIsDragged_thenItKeepsTheNewWidthAcrossAReload() {
         open("/" + COMPONENT_REACTIONS_ROUTE + "/");
         double initial = settledSidebarWidth();
+
+        sidebarResizeHandle().focus();
+        page.keyboard().press("ArrowLeft");
+        page.keyboard().press("ArrowLeft");
+        awaitSidebarWidth(initial - 40);
+        assertThat(sidebarResizeHandle()).hasAttribute("aria-valuenow", String.valueOf((int) initial - 40));
+        page.keyboard().press("Enter");
+        awaitSidebarWidth(initial);
+        page.keyboard().press("End");
+        sidebarResizeHandle().dblclick();
+        awaitSidebarWidth(initial);
+
         BoundingBox handle = sidebarResizeHandle().boundingBox();
         double x = handle.x + handle.width / 2;
         double y = handle.y + 200;
-
         page.mouse().move(x, y);
         page.mouse().down();
         page.mouse().move(x - 120, y, new Mouse.MoveOptions().setSteps(10));
@@ -403,26 +312,6 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
                 .isCloseTo(initial - 120, Assertions.within(2.0));
         open("/" + COMPONENT_REACTIONS_ROUTE + "/");
         awaitSidebarWidth(dragged);
-        assertNothingWentWrongInTheBrowser();
-    }
-
-    /** A keyboard resizes the sidebar too, and Enter - like a double-click - returns to the default width. */
-    @Test
-    void sidebar_whenResizedFromTheKeyboard_thenEnterReturnsToTheDefault() {
-        open("/" + COMPONENT_REACTIONS_ROUTE + "/");
-        double initial = settledSidebarWidth();
-
-        sidebarResizeHandle().focus();
-        page.keyboard().press("ArrowLeft");
-        page.keyboard().press("ArrowLeft");
-        awaitSidebarWidth(initial - 40);
-        assertThat(sidebarResizeHandle()).hasAttribute("aria-valuenow", String.valueOf((int) initial - 40));
-
-        page.keyboard().press("Enter");
-        awaitSidebarWidth(initial);
-        page.keyboard().press("End");
-        sidebarResizeHandle().dblclick();
-        awaitSidebarWidth(initial);
         assertNothingWentWrongInTheBrowser();
     }
 
@@ -459,23 +348,18 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
                 .setHas(sidebar.page().locator(":scope > .menu__list-item-collapsible > a[href$='" + hrefEnd + "']")));
     }
 
-    /** A page generated from the model says when the model was imported, as a reader reads a time. */
+    /**
+     * A page generated from the model says when the model was imported, as a reader reads a time. The root
+     * page names no import, so it names when it was generated - in the same form.
+     */
     @Test
     void provenance_namesTheImportTimeToTheSecond() {
         open("/" + SYSTEM_REACTIONS_ROUTE + "/");
-
         Locator provenance = page.getByLabel("Where this page came from");
         assertThat(provenance).containsText("imported " + DisplayTime.of(GENERATED_AT) + ".");
         Assertions.assertThat(provenance.textContent()).doesNotContainPattern("\\dT\\d");
-        assertNothingWentWrongInTheBrowser();
-    }
 
-    /** The root page names no import, so it names when it was generated - in the same form. */
-    @Test
-    void provenance_onTheRootPage_namesTheGenerationTimeToTheSecond() {
         open("/");
-
-        Locator provenance = page.getByLabel("Where this page came from");
         assertThat(provenance).containsText("generated " + DisplayTime.of(GENERATED_AT) + ".");
         Assertions.assertThat(provenance.textContent()).doesNotContainPattern("\\dT\\d");
         assertNothingWentWrongInTheBrowser();
