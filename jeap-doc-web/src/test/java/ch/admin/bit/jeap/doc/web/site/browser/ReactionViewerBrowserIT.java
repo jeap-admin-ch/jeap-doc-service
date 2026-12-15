@@ -21,9 +21,14 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
@@ -787,6 +792,37 @@ class ReactionViewerBrowserIT extends SiteBrowserTestBase {
     private String reactingEnvironmentPrefix() {
         return environments().stream().filter(environment -> !environment.main() && !environment.id().equals("abn"))
                 .findFirst().orElseThrow().routePrefix();
+    }
+
+    /**
+     * Every destination the viewer can offer comes from the published catalog. The pages offer the same links
+     * for their own views. A plain request suffices: navigation from a menu is driven above.
+     */
+    @Test
+    void everyPublishedDocumentationLinkResolvesAcrossSystemBoundaries() throws IOException, InterruptedException {
+        try (var http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()) {
+            assertPublishedLinksResolve(http);
+        }
+    }
+
+    private void assertPublishedLinksResolve(HttpClient http) throws IOException, InterruptedException {
+        var payload = JsonMapper.builder().build().readTree(http.send(HttpRequest.newBuilder(
+                URI.create(url("/reaction-graph.json"))).build(), HttpResponse.BodyHandlers.ofString()).body());
+        Set<String> targets = new LinkedHashSet<>();
+        for (String kind : List.of("componentLinks", "interfaceLinks")) {
+            for (var link : payload.path("documentation").path(kind)) targets.add(link.path("href").asString());
+        }
+        Assertions.assertThat(targets)
+                .anyMatch(target -> target.contains("/systems/" + REACTING_SYSTEM + "/"))
+                .anyMatch(target -> target.contains("/systems/" + OTHER_SYSTEM + "/"))
+                .anyMatch(target -> target.contains("component-reactions"))
+                .anyMatch(target -> target.contains("/events/"))
+                .noneMatch(target -> target.contains("/components/" + UNDOCUMENTED_COMPONENT + "/"));
+        for (String target : targets) {
+            Assertions.assertThat(http.send(HttpRequest.newBuilder(URI.create(url(target))).build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode()).describedAs("published destination %s", target)
+                    .isEqualTo(200);
+        }
     }
 
     @Test
