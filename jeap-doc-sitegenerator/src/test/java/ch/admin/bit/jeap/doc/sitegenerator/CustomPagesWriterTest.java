@@ -651,7 +651,26 @@ class CustomPagesWriterTest {
                 .contains("doc_microsite_label: Configuration Reference")
                 .describedAs("it is a team's documentation, so it says so like any uploaded page")
                 .contains("doc_status: custom")
-                .contains("doc_source_repository: orders-docs");
+                .contains("doc_source_repository: orders-docs")
+                .contains("doc_version: 1.4.0");
+    }
+
+    /** A microsite uploaded without a version says nothing about one, rather than an empty version. */
+    @Test
+    void writeMicrositesInto_whenTheUploadNamedNoVersion_thenThePageCarriesNone() throws IOException {
+        CustomProvenance unversioned = new CustomProvenance("orders-docs", "main", "cafebabe",
+                Instant.parse("2026-09-01T10:00:00Z"), null, Instant.parse("2026-09-01T10:05:00Z"));
+        CustomSet microsite = new CustomSet(2L, keyOf(SYSTEM, SourceFormat.HTML), "Reference", 7L,
+                "current/docs/2/1/files/", "abc", 10, unversioned, List.of(), OrderHint.NONE);
+
+        try (CustomPagesWriter writer = writerOver(new CustomDocumentation(List.of(microsite)),
+                new InMemoryStorage())) {
+            writer.writeMicrositesInto(SYSTEM, "6-runtime-view", chapterDirectory);
+        }
+
+        assertThat(Files.readString(chapterDirectory.resolve("reference-microsite.md")))
+                .contains("doc_source_revision: cafebabe")
+                .doesNotContain("doc_version");
     }
 
     /** A chapter with neither pages nor microsites writes nothing and says so. */

@@ -440,6 +440,23 @@ class GovernanceContentWriterTest {
         assertThat(page.indexOf(":::details[Explanation]")).isLessThan(page.indexOf("## Conformance"));
     }
 
+    /** An active rule no scoring run has rated yet: the conformance section says so rather than "null%". */
+    @Test
+    void write_whenAnActiveRuleHasNoConformanceRateYet_thenThePageSaysSo() throws IOException {
+        setRulesIndex("naming-convention");
+        GovernanceRule rule = new GovernanceRule("naming-convention", "Naming convention", true,
+                "# Naming convention\n\nChecks the name.", 10, new BigDecimal("50.0"), Duration.ofHours(168),
+                false, List.of(), List.of(), null, "NO_DATA", List.of(), List.of(), List.of());
+        fakeContent.rulesByKey.put("naming-convention", rule);
+
+        writer.write(SITE, shell(), content, GENERATED_AT);
+
+        String page = Files.readString(content.resolve(SiteSources.SINGLE_TREE)
+                .resolve("rules/naming-convention/index.md"));
+        assertThat(page).contains("## Conformance").contains("No conformance rate is available yet.")
+                .doesNotContain("null");
+    }
+
     @Test
     void write_whenARuleIsInactive_thenItsPageShowsOnlyItsIdAndExplanation() throws IOException {
         setRulesIndex("component-produces-metrics");

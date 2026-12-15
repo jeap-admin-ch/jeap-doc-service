@@ -112,6 +112,17 @@ class ReactionNetworkPublicationTest {
         verifyNoInteractions(graphs, content, models);
     }
 
+    /** An observed environment that has not imported a graph yet publishes none, rather than an empty one. */
+    @Test
+    void enabledObserverWithoutAnImportedGraphPublishesNothing() {
+        when(upstream.isConfiguredFor("ref")).thenReturn(true);
+        when(graphs.findRef("ref")).thenReturn(Optional.empty());
+
+        assertThat(publication.isEnabled("ref")).isTrue();
+        assertThat(publication.read("ref")).isEmpty();
+        verify(graphs, never()).find("ref");
+    }
+
     @Test
     void parallelPartsShareTheParsedSnapshotAndReplacementReloadsIt() throws Exception {
         byte[] data = {9};

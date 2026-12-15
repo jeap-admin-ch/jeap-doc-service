@@ -131,6 +131,21 @@ class DeploymentLogContentWriterTest {
                 .describedAs("no deployment on DEV: no history").doesNotContain("systems/shipping/history/dev.md");
     }
 
+    /** Groups are what the index is sorted by; where no system has one, it is one table and no headings. */
+    @Test
+    void write_whenNoSystemHasAGroup_thenTheIndexIsOneTableWithoutGroupHeadings() throws IOException {
+        FakeDeploymentLog ungrouped = new FakeDeploymentLog()
+                .systems(new DeploymentLogSystems(List.of(
+                        new DeploymentLogSystems.SystemEntry("orders", null, List.of(), List.of()),
+                        new DeploymentLogSystems.SystemEntry("Shipping", " ", List.of(), List.of()))));
+
+        writerOver(ungrouped).write(SITE, shell(), content, NOW);
+
+        String systems = Files.readString(tree().resolve("systems/index.md"));
+        assertThat(systems).contains("[orders](/systems/orders/)").contains("[Shipping](/systems/shipping/)")
+                .doesNotContain("## ");
+    }
+
     @Test
     void write_thenTheSystemsAreListedByGroup() throws IOException {
         landscape();
