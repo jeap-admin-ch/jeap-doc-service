@@ -6,6 +6,7 @@ import {useCurrentSidebarCategory, useDoc} from '@docusaurus/plugin-content-docs
 import {useColorMode} from '@docusaurus/theme-common';
 import {useLocation} from '@docusaurus/router';
 import styles from './styles.module.css';
+import {clampHeight, sourceOf} from './microsite.mjs';
 
 /**
  * Shows an uploaded HTML microsite in a frame, in place of the page's body, or lists a chapter's contents
@@ -64,9 +65,6 @@ function ChapterContents() {
     );
 }
 
-/** The largest a microsite may make its own frame: four screens, however tall it says it is. */
-const MAX_HEIGHT_FACTOR = 4;
-
 /** What a microsite may send its page, and the only message this listens for. */
 const HEIGHT_MESSAGE = 'jeap-doc-microsite-height';
 
@@ -101,8 +99,7 @@ function Microsite({frontMatter, children}) {
         if (message?.type !== HEIGHT_MESSAGE || typeof message.height !== 'number') {
             return;
         }
-        const cap = window.innerHeight * MAX_HEIGHT_FACTOR;
-        setHeight(Math.max(240, Math.min(message.height, cap)));
+        setHeight(clampHeight(message.height, window.innerHeight));
     }, []);
 
     useEffect(() => {
@@ -142,38 +139,6 @@ function Microsite({frontMatter, children}) {
             />}
         </div>
     );
-}
-
-/**
- * Where the frame points: the microsite's entry point, or a page inside it named by `?path=`.
- *
- * **Resolved against this site's base URL**, which is the only thing that knows where the documentation is
- * served from. The front matter carries the path within the service - `/microsites/…` - because that is what
- * the service resolves a request by; the base adds whatever stands in front of it, the context path the
- * service is deployed under and the `/site/<id>/` of a site that is not the default one. Taking the front
- * matter as a URL from the host root pointed the frame at a path that exists only when the service is at the
- * root of its host and the site is the default one.
- *
- * The path is checked to be relative and free of `..` before it is used - it comes from a URL a reader can
- * edit - and anything else falls back to the entry point. `?theme=dark` is set once, when the frame is first
- * rendered: re-setting it on a toggle would reload the frame and lose the reader's place.
- */
-function sourceOf(url, baseUrl, search, colorMode) {
-    const inside = insidePathOf(search);
-    const theme = colorMode === 'dark' ? '?theme=dark' : '';
-    const served = (baseUrl ?? '/') + String(url ?? '').replace(/^\/+/, '');
-    return served + inside + theme;
-}
-
-function insidePathOf(search) {
-    const asked = new URLSearchParams(search).get('path');
-    if (!asked) {
-        return '';
-    }
-    const normalized = asked.replace(/^\/+/, '');
-    const unsafe = normalized.split('/').some((segment) => segment === '..' || segment === '.')
-        || normalized.includes('\\') || normalized.includes('//');
-    return unsafe ? '' : normalized;
 }
 
 /** Full screen is performed by the page on the frame: the microsite is never granted `allow="fullscreen"`. */
