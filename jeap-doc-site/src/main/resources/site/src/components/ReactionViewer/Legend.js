@@ -1,5 +1,6 @@
 import React from 'react';
 import {nodeAppearance, foreignAppearance, lightArrowColor, pinBadgeImage} from './appearance.mjs';
+import {legendEntries} from './legend.mjs';
 import styles from './styles.module.css';
 
 function Symbol({kind, appearance}) {
@@ -23,15 +24,13 @@ function Symbol({kind, appearance}) {
 
 export default function Legend({dark, elements, exported = false}) {
     const appearance = nodeAppearance(dark);
-    const kinds = new Set(elements.map(element => element.data.kind));
-    kinds.add('http');
+    const entries = legendEntries(elements);
     return <div className={exported ? `${styles.legend} ${styles.exportLegend}` : styles.legend} aria-label="Legend">
-        {Object.entries({message: 'Message', http: 'REST', interface: 'Interface', reaction: 'Reaction',
-            group: 'Group', marker: 'Hidden reactions'}).filter(([kind]) => kinds.has(kind)).map(([kind, label]) =>
+        {entries.kinds.map(({kind, label}) =>
             <span key={kind}><Symbol kind={kind} appearance={appearance[kind]}/>{label}</span>)}
-        {elements.some(element => element.data.pinned) &&
+        {entries.pinned &&
             <span><img src={pinBadgeImage} width="24" height="24" alt="" aria-hidden="true"/>Pinned</span>}
-        {elements.some(element => element.data.foreign) &&
+        {entries.foreign &&
             <span><Symbol kind="message" appearance={{...appearance.message, ...foreignAppearance}}/>Other system</span>}
         {exported &&
             <span className={styles.legendNote}>
@@ -39,7 +38,7 @@ export default function Legend({dark, elements, exported = false}) {
                     <path d="M4 7h28" stroke={lightArrowColor}/>
                     <path d="M4 17h28" stroke={lightArrowColor} strokeWidth="5"/>
                 </svg>
-                {elements.some(element => element.data.bundled)
+                {entries.bundled
                     ? 'Line width: daily median; bundles sum medians (approximation)'
                     : 'Line width: wider arrows represent higher daily medians'}
             </span>

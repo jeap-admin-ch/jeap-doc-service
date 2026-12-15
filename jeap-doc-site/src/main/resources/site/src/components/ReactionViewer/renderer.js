@@ -1,26 +1,12 @@
 import cytoscape from 'cytoscape';
 import dagre from 'cytoscape-dagre';
-import {expansionViewport} from './expansionViewport.mjs';
-import {orderGroupChildren} from './layout.mjs';
+import {expansionViewport, locateViewport} from './expansionViewport.mjs';
+import {hidingFocusOrder, orderGroupChildren, placeElements, wrapLabel} from './layout.mjs';
 import {nodeAppearance, foreignAppearance, pinnedAppearance, lightArrowColor} from './appearance.mjs';
 import {presentationPan} from './presentation.mjs';
 import {exportPng} from './pngExport.mjs';
 import {prepareLegend} from './pngLegend';
 cytoscape.use(dagre);
-
-function wrap(label, kind) {
-    if (kind === 'reaction' || kind === 'marker') return String(label);
-    return String(label).split('\n').map(line => {
-        if (line.startsWith('[') && line.endsWith(']')) return line;
-        const words = line.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=-)/);
-        const rows = [''];
-        for (const word of words) {
-            if (rows.at(-1).length && rows.at(-1).length + word.length > (kind === 'message' ? 18 : 22)) rows.push('');
-            rows[rows.length - 1] += word;
-        }
-        return rows.join('\n');
-    }).join('\n');
-}
 
 const minimumZoom = 0.03;
 
@@ -68,7 +54,7 @@ export function render(container, elements, dark, onZoom, {onNodeMenu, onDismiss
         children.get(parent).push(child);
     }
     const flat = elements.filter(e => !e.data.parent && !e.data.anchor).map(e => ({data: {...e.data,
-        displayLabel: wrap(e.data.displayLabel ?? e.data.label ?? '', e.data.kind),
+        displayLabel: wrapLabel(e.data.displayLabel ?? e.data.label ?? '', e.data.kind),
         ...(e.data.source ? {source: parents.get(e.data.source) ?? e.data.source,
             target: parents.get(e.data.target) ?? e.data.target} : {})}}));
     const layout = cytoscape({headless: true, styleEnabled: true, elements: flat,
@@ -87,25 +73,10 @@ export function render(container, elements, dark, onZoom, {onNodeMenu, onDismiss
         x += bounds.w + 70;
         rowHeight = Math.max(rowHeight, bounds.h);
     }
-    const orderedChildren = orderGroupChildren(children, parents, elements,
-        new Map(layout.nodes().map(node => [node.id(), node.position()])));
-    const positioned = elements.map(element => {
-        const data = {...element.data, displayLabel: wrap(element.data.displayLabel ?? element.data.label ?? '', element.data.kind)};
-        let position;
-        if (!data.source) {
-            const anchorParent = parents.get(data.anchor);
-            position = {...layout.getElementById(data.parent ?? anchorParent ?? data.anchor ?? data.id).position()};
-            if (anchorParent) position.y += (orderedChildren.get(anchorParent).indexOf(data.anchor) - (children.get(anchorParent).length - 1) / 2) * 54;
-            if (data.parent) position.y += (orderedChildren.get(data.parent).indexOf(data.id) - (children.get(data.parent).length - 1) / 2) * 54;
-            if (data.anchor) {
-                const offset = anchorParent ? 65 + 17 + 4 : 118;
-                position.x += data.direction === 'incoming' ? -offset : offset;
-                // Reaction markers follow their own row, not the group's boundary.
-                position.y += anchorParent ? (data.restore ? -10 : 10) : (data.restore ? -38 : 38);
-            }
-        }
-        return {...element, data, position};
-    });
+    const layoutPositions = new Map(layout.nodes().map(node => [node.id(), node.position()]));
+    const orderedChildren = orderGroupChildren(children, parents, elements, layoutPositions);
+    const positioned = placeElements(elements, layoutPositions, orderedChildren).map(element => ({...element,
+        data: {...element.data, displayLabel: wrapLabel(element.data.displayLabel ?? element.data.label ?? '', element.data.kind)}}));
     layout.destroy();
     const cy = cytoscape({container, elements: positioned, layout: {name: 'preset', fit: false},
         minZoom: minimumZoom, maxZoom: 3, autoungrabify: true, style: [
@@ -234,12 +205,9 @@ export function render(container, elements, dark, onZoom, {onNodeMenu, onDismiss
             if (groups.length) targets = groups;
             if (!targets.length) return;
             cy.stop(); onHover?.(null); onDismissMenu?.();
-            const bounds = targets.boundingBox({includeLabels: true, includeOverlays: false, includeUnderlays: false});
-            const fitZoom = Math.min(Math.max(1, cy.width() - 96) / Math.max(1, bounds.w),
-                Math.max(1, cy.height() - 96) / Math.max(1, bounds.h));
-            const zoom = Math.min(cy.maxZoom(), Math.max(1, cy.zoom()), fitZoom);
-            const pan = {x: cy.width() / 2 - (bounds.x1 + bounds.x2) / 2 * zoom,
-                y: cy.height() / 2 - (bounds.y1 + bounds.y2) / 2 * zoom};
+            const {zoom, pan} = locateViewport({
+                bounds: targets.boundingBox({includeLabels: true, includeOverlays: false, includeUnderlays: false}),
+                width: cy.width(), height: cy.height(), zoom: cy.zoom(), maxZoom: cy.maxZoom()});
             if (zoom < cy.minZoom() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) setViewport(zoom, pan);
             else cy.animate({zoom, pan}, {duration: 250});
             activeNode = targets.first().id(); activeGroup = groupOf(targets.first()).id();
@@ -248,26 +216,11 @@ export function render(container, elements, dark, onZoom, {onNodeMenu, onDismiss
         actionFocus: (id, expanding = false, hiding = false) => {
             const node = cy.getElementById(id);
             if (!node.length) return {candidates: [{id, point: {x: cy.width() / 2, y: cy.height() / 2}}]};
-            // Hiding follows the closest surviving upstream node, then downstream, before a group frame.
-            // Include all distances so subgraph hiding can find a remaining pinned boundary.
-            const walk = incoming => {
-                const pending = node.union(node.children('[kind="reaction"]')).toArray();
-                const seen = new Set(pending.map(n => n.id()));
-                const found = [];
-                for (let index = 0; index < pending.length; index++) {
-                    const edges = incoming ? pending[index].incomers('edge') : pending[index].outgoers('edge');
-                    for (const edge of edges) {
-                        const next = incoming ? edge.source() : edge.target();
-                        if (seen.has(next.id())) continue;
-                        seen.add(next.id()); pending.push(next); found.push(next);
-                    }
-                }
-                return cy.collection(found);
-            };
-            const candidates = (hiding ? node.union(walk(true)).union(walk(false)).union(node.parent())
-                : node.union(node.parent()).union(node.connectedEdges().connectedNodes()))
-                .filter(candidate => candidate.data('kind') !== 'marker');
-            return {expanding, hiding, visibleIds: cy.elements().map(node => node.id()), candidates: candidates.map(candidate => ({id: candidate.id(), point: {...candidate.renderedPosition()}}))};
+            const point = candidate => ({id: candidate.id(), point: {...candidate.renderedPosition()}});
+            const candidates = hiding ? hidingFocusOrder(elements, id).map(candidate => point(cy.getElementById(candidate)))
+                : node.union(node.parent()).union(node.connectedEdges().connectedNodes())
+                    .filter(candidate => candidate.data('kind') !== 'marker').map(point);
+            return {expanding, hiding, visibleIds: cy.elements().map(node => node.id()), candidates};
         },
         overview: () => ({bounds: cy.elements().boundingBox(),
             image: cy.png({full: true, maxWidth: 440, maxHeight: 320})}),

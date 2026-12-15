@@ -11,3 +11,12 @@ export function expansionViewport({bounds, width, height, zoom, pan, anchor}) {
         y: clamp(desired.y, margin - bounds.y1 * nextZoom, height - margin - bounds.y2 * nextZoom),
     }};
 }
+
+/** Centre located targets without zooming beyond the current zoom or 100 %, whichever is larger. */
+export function locateViewport({bounds, width, height, zoom, maxZoom}) {
+    const fitZoom = Math.min(Math.max(1, width - 96) / Math.max(1, bounds.x2 - bounds.x1),
+        Math.max(1, height - 96) / Math.max(1, bounds.y2 - bounds.y1));
+    const nextZoom = Math.min(maxZoom, Math.max(1, zoom), fitZoom);
+    return {zoom: nextZoom, pan: {x: width / 2 - (bounds.x1 + bounds.x2) / 2 * nextZoom,
+        y: height / 2 - (bounds.y1 + bounds.y2) / 2 * nextZoom}};
+}

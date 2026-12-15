@@ -920,3 +920,112 @@ test('superseded controls persist across show, hide and show again without inclu
     assert.deepEqual(supersededControls(graph, restored), [{id, shown: true}]);
     assert.ok(restored.visible.has(id));
 });
+
+import {rasterSize} from '../../main/resources/site/src/components/ReactionViewer/pngExport.mjs';
+test('PNG export scales to at most 8192 px a side and 16 MP, and refuses below 0.8×', () => {
+    assert.deepEqual(rasterSize(1000, 500), {scale: 2, width: 2000, height: 1000});
+    const wide = rasterSize(6000, 400);
+    assert.ok(wide.width <= 8192 && wide.width > 8100);
+    const square = rasterSize(3000, 3000);
+    assert.ok(square.width * square.height <= 16 * 1024 * 1024);
+    assert.ok(square.scale > 1.3 && square.scale < 2);
+    assert.throws(() => rasterSize(11000, 400), /too large/);
+    assert.throws(() => rasterSize(6000, 6000), /too large/);
+});
+
+import {hidingFocusOrder, placeElements, wrapLabel} from '../../main/resources/site/src/components/ReactionViewer/layout.mjs';
+test('diagram labels wrap at camel-case and hyphen boundaries (18 characters for messages, 22 otherwise), keep [variant] on its own line, and leave reaction and marker labels alone', () => {
+    assert.equal(wrapLabel('OrdersPaymentAccepted\n[express]', 'message'), 'OrdersPayment\nAccepted\n[express]');
+    assert.equal(wrapLabel('[OrdersPaymentAcceptedVariant]', 'message'), '[OrdersPaymentAcceptedVariant]');
+    assert.equal(wrapLabel('shipping-label-printer', 'group'), 'shipping-label-printer');
+    assert.equal(wrapLabel('shipping-label-printer-west', 'group'), 'shipping-label-\nprinter-west');
+    assert.equal(wrapLabel('OrdersPaymentAccepted', 'http'), 'OrdersPaymentAccepted');
+    assert.equal(wrapLabel('OrdersPaymentAcceptedEvent', 'reaction'), 'OrdersPaymentAcceptedEvent');
+    assert.equal(wrapLabel(12, 'reaction'), '12');
+    assert.equal(wrapLabel('OrdersPaymentAcceptedEvent', 'marker'), 'OrdersPaymentAcceptedEvent');
+});
+
+test('restore markers are placed on their anchor\'s row, incoming on the left and outgoing on the right', () => {
+    const elements = [{data: {id: 'g', kind: 'group'}}, {data: {id: 'r1', kind: 'reaction', parent: 'g'}},
+        {data: {id: 'r2', kind: 'reaction', parent: 'g'}}, {data: {id: 'i', kind: 'message'}},
+        {data: {id: 'in', kind: 'marker', anchor: 'r1', direction: 'incoming', restore: ['x']}},
+        {data: {id: 'out', kind: 'marker', anchor: 'r2', direction: 'outgoing', restore: ['y']}},
+        {data: {id: 'opener', kind: 'marker', anchor: 'r2', direction: 'outgoing', explore: {}}},
+        {data: {id: 'frame', kind: 'marker', anchor: 'g', direction: 'incoming', restore: ['z']}},
+        {data: {id: 'e', source: 'i', target: 'r1'}}];
+    const positions = new Map([['g', {x: 400, y: 200}], ['i', {x: 100, y: 200}]]);
+    const placed = new Map(placeElements(elements, positions, new Map([['g', ['r2', 'r1']]]))
+        .map(element => [element.data.id, element.position]));
+    assert.deepEqual(placed.get('r2'), {x: 400, y: 173});
+    assert.deepEqual(placed.get('r1'), {x: 400, y: 227});
+    assert.deepEqual(placed.get('in'), {x: 314, y: 217});
+    assert.deepEqual(placed.get('out'), {x: 486, y: 163});
+    assert.deepEqual(placed.get('opener'), {x: 486, y: 183});
+    assert.deepEqual(placed.get('frame'), {x: 282, y: 162});
+    assert.deepEqual(placed.get('i'), {x: 100, y: 200});
+    assert.equal(placed.get('e'), undefined);
+    assert.deepEqual(positions.get('g'), {x: 400, y: 200});
+});
+
+test('hidden trigger markers anchor each visible reaction and collapse to one group marker labelled with the hidden interface count', () => {
+    const data = payload();
+    data.graph.nodes = [message('A'), message('B'), reaction('r1'), reaction('r2', 's', 80), reaction('r3', 's', 5)];
+    data.graph.edges = [edge('A', 'r1', 'TRIGGER'), edge('A', 'r2', 'TRIGGER'), edge('A', 'r3', 'TRIGGER'), edge('r1', 'B', 'ACTION')];
+    const graph = readGraph(data, 'site', 'dev');
+    const state = expandGroups(graph, entryView(graph, entry));
+    const group = graph.groupOf.get(rid('r1'));
+    state.pins.add(group);
+    const hidden = act(graph, state, 'hide', mid('A'));
+    assert.deepEqual(hiddenMarkers(graph, hidden).map(({data}) => [data.anchor, data.direction, data.label, data.restore]), [
+        [rid('r1'), 'incoming', '1', [mid('A')]], [rid('r2'), 'incoming', '1', [mid('A')]], [rid('r3'), 'incoming', '1', [mid('A')]]]);
+    const collapsed = act(graph, hidden, 'collapse', group);
+    assert.deepEqual(hiddenMarkers(graph, collapsed).map(({data}) => [data.anchor, data.direction, data.label, data.restore]),
+        [[group, 'incoming', '1', [mid('A')]]]);
+});
+
+test('hiding focuses the nearest surviving upstream node, then downstream, then the group frame, never a marker', () => {
+    const {graph, state} = chainFixture();
+    const elements = [...project(graph, state).elements, {data: {id: 'marker', kind: 'marker', anchor: rid('r1'), direction: 'incoming'}}];
+    const group = graph.groupOf.get(rid('r1'));
+    assert.deepEqual(hidingFocusOrder(elements, mid('B')), [mid('B'), rid('r1'), mid('A'), rid('r2'), mid('C')]);
+    assert.deepEqual(hidingFocusOrder(elements, rid('r1')), [rid('r1'), mid('A'), mid('B'), rid('r2'), mid('C'), group]);
+    assert.deepEqual(hidingFocusOrder(elements, group), [group, mid('A'), mid('B'), rid('r2'), mid('C')]);
+    assert.deepEqual(hidingFocusOrder(elements, 'marker'), []);
+    assert.deepEqual(hidingFocusOrder(elements, 'missing'), []);
+    // The viewer follows the first candidate that is still drawn after the action.
+    const survivor = id => {
+        const after = new Set(project(graph, act(graph, state, 'hide', id)).elements.map(element => element.data.id));
+        return hidingFocusOrder(elements, id).find(candidate => after.has(candidate));
+    };
+    assert.equal(survivor(mid('B')), rid('r1'));
+    assert.equal(survivor(rid('r1')), mid('B'));
+});
+
+import {locateViewport} from '../../main/resources/site/src/components/ReactionViewer/expansionViewport.mjs';
+test('locate centres its targets and never zooms beyond max(1, current), the fit or the maximum', () => {
+    const view = {width: 800, height: 600, maxZoom: 3};
+    const small = {x1: 100, x2: 200, y1: 50, y2: 100};
+    assert.deepEqual(locateViewport({...view, bounds: small, zoom: 0.5}), {zoom: 1, pan: {x: 250, y: 225}});
+    assert.equal(locateViewport({...view, bounds: small, zoom: 2}).zoom, 2);
+    assert.equal(locateViewport({...view, bounds: small, zoom: 5}).zoom, 3);
+    const wide = {x1: 0, x2: 10000, y1: 0, y2: 100};
+    const fitted = locateViewport({...view, bounds: wide, zoom: 1});
+    assert.equal(fitted.zoom, 704 / 10000);
+    assert.equal(fitted.pan.x + 5000 * fitted.zoom, 400);
+    assert.ok(locateViewport({...view, bounds: {x1: 0, x2: 1e6, y1: 0, y2: 1}, zoom: 1}).zoom < 0.03);
+});
+
+import {legendEntries} from '../../main/resources/site/src/components/ReactionViewer/legend.mjs';
+test('the legend lists present kinds and always REST, adds Pinned and Other system only when present, and shows no Interface entry without one', () => {
+    const labels = elements => legendEntries(elements).kinds.map(entry => entry.label);
+    assert.deepEqual(labels([]), ['REST']);
+    const elements = [{data: {kind: 'marker'}}, {data: {kind: 'reaction'}}, {data: {kind: 'group'}}, {data: {kind: 'message'}},
+        {data: {source: 'a', target: 'b'}}];
+    assert.deepEqual(labels(elements), ['Message', 'REST', 'Reaction', 'Group', 'Hidden reactions']);
+    assert.deepEqual(legendEntries(elements), {kinds: legendEntries(elements).kinds, pinned: false, foreign: false, bundled: false});
+    assert.deepEqual(labels([...elements, {data: {kind: 'interface'}}, {data: {kind: 'http'}}]),
+        ['Message', 'REST', 'Interface', 'Reaction', 'Group', 'Hidden reactions']);
+    const flagged = legendEntries([{data: {kind: 'message', pinned: true}}, {data: {kind: 'group', foreign: true}},
+        {data: {source: 'a', target: 'b', bundled: true}}]);
+    assert.deepEqual([flagged.pinned, flagged.foreign, flagged.bundled], [true, true, true]);
+});

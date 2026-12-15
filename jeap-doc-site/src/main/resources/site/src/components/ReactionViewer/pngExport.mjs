@@ -17,7 +17,7 @@ export async function decodeImage(source) {
     return image;
 }
 
-function rasterSize(width, height) {
+export function rasterSize(width, height) {
     const scale = Math.min(2, maxSide / width, maxSide / height, Math.sqrt(maxPixels / (width * height)));
     if (!Number.isFinite(scale) || scale < 0.8) throw new Error('Graph too large to export legibly');
     return {scale, width: Math.floor(width * scale), height: Math.floor(height * scale)};
