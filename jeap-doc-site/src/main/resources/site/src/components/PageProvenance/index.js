@@ -1,6 +1,6 @@
 import React from 'react';
 import styles from './styles.module.css';
-import {sourceText} from './model.mjs';
+import {isLinkable, sourceText, whenOf} from './model.mjs';
 
 /**
  * Where a page came from, under the page.
@@ -57,8 +57,7 @@ function Repository({name}) {
     if (!name) {
         return null;
     }
-    const linkable = name.startsWith('https://') || name.startsWith('http://');
-    return linkable ? <a href={name}><code>{name}</code></a> : <code>{name}</code>;
+    return isLinkable(name) ? <a href={name}><code>{name}</code></a> : <code>{name}</code>;
 }
 
 /**
@@ -69,16 +68,7 @@ function Repository({name}) {
  */
 function GeneratedSource({frontMatter}) {
     const environment = frontMatter.doc_environment;
-    const imported = frontMatter.doc_model_imported_at_display || frontMatter.doc_model_imported_at;
-    const generated = frontMatter.doc_generated_at_display || frontMatter.doc_generated_at;
-    // The one date this page can name: when the model it was written from was imported, or failing that when
-    // the page itself was generated. A page that names neither shows none.
-    let when = null;
-    if (imported) {
-        when = {what: 'imported', at: imported};
-    } else if (generated) {
-        when = {what: 'generated', at: generated};
-    }
+    const when = whenOf(frontMatter);
     return (
         <span className={styles.detail}>
             {sourceText(frontMatter.doc_source)}
