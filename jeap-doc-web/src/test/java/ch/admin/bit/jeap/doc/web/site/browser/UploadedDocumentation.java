@@ -99,7 +99,7 @@ final class UploadedDocumentation {
             ```
             """;
 
-    /** The chapter a group is uploaded into - see {@code GroupBrowserIT}. */
+    /** The chapter a group is uploaded into - see {@code ChapterContentsBrowserIT}. */
     static final String GROUP_CHAPTER = "9-architecture-decision-records";
 
     /** The group's own folder, and the label its uploaded landing page names. */
@@ -113,7 +113,7 @@ final class UploadedDocumentation {
     static final String GROUP_PAGE_TWO_TITLE = "Zzz message contract versioning";
 
     /**
-     * The chapter where two pages are placed around a generated item - see {@code SiblingPlacementBrowserIT}.
+     * The chapter where two pages are placed around a generated item - see {@code ChapterContentsBrowserIT}.
      * For a system no architecture model holds, the only thing generated into it is the libraries group.
      */
     static final String PLACEMENT_CHAPTER = "5-building-block-view";
