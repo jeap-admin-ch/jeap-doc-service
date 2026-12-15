@@ -52,11 +52,8 @@ class PublishedDocumentationTest {
     private PublicationProperties properties;
     private PublishedDocumentation documentation;
 
-    /**
-     * Nothing has been indexed. What the search index does to serving is
-     * {@code SearchIndexServingIT}'s question; here it only has to be answerable.
-     */
-    private final SearchIndexRepository searchIndexes = new NothingIndexed();
+    /** Nothing has been indexed, unless a test publishes an index. */
+    private final CurrentIndexOnly searchIndexes = new CurrentIndexOnly();
 
     @BeforeEach
     void setUp() {
@@ -232,6 +229,36 @@ class PublishedDocumentationTest {
         verify(storage).open(eq("default/43"), any());
     }
 
+    /**
+     * An index belongs to no part and has a prefix of its own, so it is read from there alone - with no fallback
+     * to a part's publication, because an index is whole or it is not there.
+     */
+    @Test
+    void open_whenThePathIsOfTheSearchIndex_thenItIsReadFromTheCurrentIndexAlone() {
+        published(part(SitePart.SHELL, 42L));
+        searchIndexes.current = new PublishedSearchIndex(7L, "default/search/7", 42, NOW, NOW);
+        when(storage.open(any(), any())).thenReturn(Optional.empty());
+
+        assertThat(documentation.open(SITE, "pagefind/pagefind-entry.json")).isEmpty();
+
+        verify(storage).open("default/search/7", "pagefind/pagefind-entry.json");
+        verify(storage, never()).open(eq("default/42"), any());
+    }
+
+    /**
+     * A site with no index answers nothing for it, and the search box hides itself rather than throwing - so
+     * what a reader sees is a site without a search, not a broken one.
+     */
+    @Test
+    void open_whenTheSiteHasNoSearchIndex_thenNothingAndThePagesAreStillServed() {
+        published(part(SitePart.SHELL, 42L));
+
+        assertThat(documentation.open(SITE, "pagefind/pagefind-entry.json")).isEmpty();
+        assertThat(documentation.isPublished(SITE)).isTrue();
+
+        verify(storage, never()).open(any(), any());
+    }
+
     private void published(PublishedPart... parts) {
         when(builds.publishedPartsOf(SITE)).thenReturn(List.of(parts));
     }
@@ -302,8 +329,10 @@ class PublishedDocumentationTest {
         }
     }
 
-    /** A service whose sites have never been indexed. */
-    private static final class NothingIndexed implements SearchIndexRepository {
+    /** A service whose sites have at most a current index, and none unless a test sets one. */
+    private static final class CurrentIndexOnly implements SearchIndexRepository {
+
+        private PublishedSearchIndex current;
 
         @Override
         public long start(String site, String instance, Instant startedAt) {
@@ -322,7 +351,7 @@ class PublishedDocumentationTest {
 
         @Override
         public Optional<PublishedSearchIndex> currentOf(String site) {
-            return Optional.empty();
+            return Optional.ofNullable(current);
         }
 
         @Override

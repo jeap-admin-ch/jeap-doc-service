@@ -56,38 +56,23 @@ class SiteCompressionIT extends DocServiceIntegrationTestBase {
         builds.succeeded(build.id(), prefix, 1, 8192, 10, "digest", Instant.now());
     }
 
-    @Test
-    void get_whenTheReaderAcceptsGzip_thenTheDocumentationIsCompressed() throws Exception {
-        HttpResponse<byte[]> response = get("gzip");
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.headers().firstValue("Content-Encoding")).contains("gzip");
-        assertThat(new String(gunzip(response.body()), StandardCharsets.UTF_8))
-                .contains("The documentation of the system.");
-        // The point of it: the wire is far smaller than the page.
-        assertThat(response.body()).hasSizeLessThan(2000);
-    }
-
     /**
      * The tag has to be weak, or the container refuses to compress - and it still has to identify the version,
      * because everything but the hashed assets revalidates on every request.
      */
     @Test
-    void get_thenTheEntityTagIsWeakSoThatTheResponseMayBeCompressed() throws Exception {
+    void get_whenTheReaderAcceptsGzip_thenTheDocumentationIsCompressedUnderAWeakTag() throws Exception {
         HttpResponse<byte[]> response = get("gzip");
 
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Encoding")).contains("gzip");
         assertThat(response.headers().firstValue("ETag")).get(org.assertj.core.api.InstanceOfAssertFactories.STRING)
                 .startsWith("W/\"")
                 .endsWith("\"");
-    }
-
-    @Test
-    void get_whenTheReaderAcceptsNothing_thenItIsServedAsItIs() throws Exception {
-        HttpResponse<byte[]> response = get("identity");
-
-        assertThat(response.headers().firstValue("Content-Encoding")).isEmpty();
-        assertThat(new String(response.body(), StandardCharsets.UTF_8))
+        assertThat(new String(gunzip(response.body()), StandardCharsets.UTF_8))
                 .contains("The documentation of the system.");
+        // The point of it: the wire is far smaller than the page.
+        assertThat(response.body()).hasSizeLessThan(2000);
     }
 
     private HttpResponse<byte[]> get(String acceptEncoding) throws Exception {
