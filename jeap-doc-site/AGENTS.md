@@ -20,7 +20,7 @@ Read [security](../docs/security.md), [generation](../docs/generation.md) and
 - Resolve links and frame URLs against the site's base URL, not the host root.
   Cross-part links and search hits need a page load, not client-side routing.
 - Render query-dependent attributes after mounting. Exercise these paths in light mode too.
-- Use `src/data/searchFacets.js` for Pagefind filters and counts. Preserve `any` semantics within
+- Use `src/data/searchFacets.mjs` for Pagefind filters and counts. Preserve `any` semantics within
   a group and omit fully selected groups so records without that facet remain visible.
 - On the search page, the environment switcher changes `env` in the query, not the path.
 

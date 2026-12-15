@@ -6,7 +6,7 @@ import {scopeLabelOf, useEnvironment} from '@site/src/data/environments';
 import {Excerpt, Kind, titleOf, Where} from '@site/src/components/SearchHit';
 import SearchFacets from '@site/src/components/SearchFacets';
 import {SOURCE, everything, filtersOf, toggled, writeInto}
-    from '@site/src/data/searchFacets';
+    from '@site/src/data/searchFacets.mjs';
 import styles from './styles.module.css';
 
 /**

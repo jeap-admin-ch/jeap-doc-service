@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
     FACETS, SOURCE, SUBJECT, countingFiltersOf, everything, filtersOf, isNarrowed, selectionFrom, toggled, writeInto,
-} from '../../main/resources/site/src/data/searchFacets.js';
+} from '../../main/resources/site/src/data/searchFacets.mjs';
 
 const ALL_SOURCES = ['generated', 'markdown', 'html'];
 const ALL_SUBJECTS = ['system', 'component', 'library'];
