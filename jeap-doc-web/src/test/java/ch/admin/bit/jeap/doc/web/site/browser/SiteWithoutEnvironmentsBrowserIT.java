@@ -13,6 +13,8 @@ import com.microsoft.playwright.Response;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -206,17 +208,6 @@ class SiteWithoutEnvironmentsBrowserIT extends BrowserTestBase {
         assertNothingWentWrongInTheBrowser();
     }
 
-    @Test
-    void searchPage_whenAWordOfAnUploadedPageIsSearched_thenItIsFound() {
-        open(ROOT + "/search/?q=" + ONLY_ON_THE_UPLOADED_PAGE);
-
-        Locator hits = page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Search results"))
-                .locator("li a[href]");
-        PlaywrightAssertions.assertThat(hits).hasCount(1);
-        assertThat(hits.first().getAttribute("href")).endsWith(ROOT + "/intro/why/");
-        assertNothingWentWrongInTheBrowser();
-    }
-
     /**
      * This instance serves several sites, so the header bar has a tab for each, this one marked, and the title
      * of the default site beside the logo - while the browser tab still names this site.
@@ -254,14 +245,16 @@ class SiteWithoutEnvironmentsBrowserIT extends BrowserTestBase {
         assertNothingWentWrongInTheBrowser();
     }
 
-    @Test
-    void searchPage_whenOpenedWithAQuery_thenItFindsThePage() {
-        open(ROOT + "/search/?q=" + ONLY_ON_THE_ROOT_PAGE);
+    /** The root page, which the site generates, and the uploaded page are both in the one index. */
+    @ParameterizedTest
+    @CsvSource({ONLY_ON_THE_ROOT_PAGE + ", /", ONLY_ON_THE_UPLOADED_PAGE + ", /intro/why/"})
+    void searchPage_whenOpenedWithAQuery_thenItFindsTheOnePageWithTheWord(String word, String route) {
+        open(ROOT + "/search/?q=" + word);
 
         Locator hits = page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("Search results"))
                 .locator("li a[href]");
         PlaywrightAssertions.assertThat(hits).hasCount(1);
-        assertThat(hits.first().getAttribute("href")).endsWith(ROOT + "/");
+        assertThat(hits.first().getAttribute("href")).endsWith(ROOT + route);
         assertNothingWentWrongInTheBrowser();
     }
 }
