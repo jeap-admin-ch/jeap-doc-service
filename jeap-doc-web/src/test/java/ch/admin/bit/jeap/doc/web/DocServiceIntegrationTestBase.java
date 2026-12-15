@@ -100,7 +100,7 @@ public abstract class DocServiceIntegrationTestBase {
      * <p>
      * Most tests here never generate a site - the build poller is set to an interval longer than the suite - and
      * for them the miniature fixture below is enough: the startup check compares the lockfile, which is what
-     * tells an instance that its image and its jar disagree. {@code DocumentationGenerationIT} does run the
+     * tells an instance that its image and its jar disagree. {@code LandscapeChainIT} does run the
      * generator, so when the real install is there - {@code target/site-install}, produced before the
      * integration tests by the same {@code npm ci} an image uses - that is what is used.
      */
@@ -142,7 +142,7 @@ public abstract class DocServiceIntegrationTestBase {
      * <b>A documented system is a part of its site</b>, and the Spring context - with its database - is shared
      * by every class here. So a set one class leaves behind is a further part for every later class, and a
      * class that builds a whole site then really generates that part too: in CI, where the classes run in
-     * alphabetical order, four of the seven parts {@code DocumentationGenerationIT} rebuilt sixty times over
+     * alphabetical order, four of the seven parts one class rebuilt sixty times over
      * were sets three earlier classes had left standing - an hour of site generation for documentation no
      * test was asserting anything about.
      * <p>

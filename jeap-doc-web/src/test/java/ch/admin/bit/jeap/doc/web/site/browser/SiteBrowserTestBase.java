@@ -123,7 +123,7 @@ import static org.mockito.Mockito.when;
  * <p>
  * <p>
  * The site is a fixture: it is built once for the whole test JVM, with the pages these tests need and no
- * architecture model behind it. A landscape that changes is {@link LandscapeChangeBrowserIT}.
+ * architecture model behind it. A landscape that changes is {@link LandscapeChainIT}.
  */
 @Slf4j
 public abstract class SiteBrowserTestBase extends BrowserTestBase {
@@ -548,7 +548,7 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
     /**
      * These tests drive the site template in a browser, not the documentation in it: they build a site with the
      * pages they need and nothing else. What a real build reads from the architecture repository is covered by
-     * {@code DocumentationGenerationIT}.
+     * {@link LandscapeChainIT}.
      */
     private SystemPages withoutSystemPages() {
         return new SystemPages(withoutArchitectureModel(), withoutMessageSchemas(), withoutArtifacts(),
