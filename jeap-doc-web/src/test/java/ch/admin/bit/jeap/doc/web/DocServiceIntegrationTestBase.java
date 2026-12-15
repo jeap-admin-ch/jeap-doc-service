@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.doc.web;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.custom.CustomSubject;
 import ch.admin.bit.jeap.doc.domain.port.CustomDocumentationRepository;
+import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.SemanticApplicationRole;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationToken;
 import ch.admin.bit.jeap.security.test.resource.JeapAuthenticationTestTokenBuilder;
@@ -162,6 +163,10 @@ public abstract class DocServiceIntegrationTestBase {
                 documentation.removeSubject(subject);
             }
         }
+        // A request left pending is built by the next class that runs the builder, which then pays a real site
+        // generation for parts it never asserts on: the upload tests alone leave the default shell owed.
+        DocumentationBuildRequestRepository requests = sharedContext.getBean(DocumentationBuildRequestRepository.class);
+        requests.pending().forEach(request -> requests.claim(request.part()));
     }
 
     /**
