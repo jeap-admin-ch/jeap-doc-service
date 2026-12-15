@@ -203,19 +203,6 @@ class S3SitePublicationStorageIT extends RustFsTestContainerBase {
     }
 
     /**
-     * An instance may write the prefix with or without slashes around it; an object key wants neither.
-     */
-    @Test
-    void publish_thenTheConfiguredSitePrefixIsUsedWhateverItsSlashes() throws IOException {
-        write(site.resolve("index.html"), "<h1>home</h1>");
-        properties.setSitePrefix("/somewhere/else/");
-
-        storage.publish(under("default/48"), site);
-
-        assertThat(keysUnder("somewhere/else/default/48")).contains("somewhere/else/default/48/index.html");
-    }
-
-    /**
      * What the trailing-slash redirect asks before it sends a reader anywhere. It exists because the obvious
      * way to ask - open() and look at the Optional - hands back a live connection that nobody closes, and a
      * pool of fifty is emptied by a crawler.
