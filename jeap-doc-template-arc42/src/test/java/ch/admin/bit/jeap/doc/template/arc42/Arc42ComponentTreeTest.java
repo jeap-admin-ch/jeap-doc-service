@@ -187,10 +187,11 @@ class Arc42ComponentTreeTest {
         generate();
 
         Path structure = componentDirectory.resolve("component-architecture");
-        assertThat(structure.resolve("2-constraints")).doesNotExist();
-        assertThat(structure.resolve("4-solution-strategy")).doesNotExist();
-        assertThat(structure.resolve("7-deployment-view")).doesNotExist();
-        assertThat(structure.resolve("12-glossary")).doesNotExist();
+        for (String chapter : List.of("2-constraints", "4-solution-strategy", "7-deployment-view",
+                "8-crosscutting-concepts", "9-architecture-decision-records", "10-quality-requirements",
+                "11-risks", "12-glossary")) {
+            assertThat(structure.resolve(chapter)).describedAs(chapter).doesNotExist();
+        }
     }
 
     @Test
@@ -253,7 +254,8 @@ class Arc42ComponentTreeTest {
                 .contains("mailto:blue@example.com")
                 .contains("Team Blue")
                 .contains("/systems/orders/")
-                .contains("DEPLOYMENT\\_LOG");
+                .describedAs("which importer the architecture repository knows it from")
+                .contains("| Known from | DEPLOYMENT\\_LOG |");
     }
 
     /** A component nothing has seen for a fortnight says so where a reader of its documentation will see it. */

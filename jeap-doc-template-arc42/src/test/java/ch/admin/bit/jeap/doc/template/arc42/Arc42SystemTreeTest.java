@@ -24,6 +24,8 @@ import ch.admin.bit.jeap.doc.markdown.CategoryFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -133,10 +135,11 @@ class Arc42SystemTreeTest {
         generate();
 
         Path structure = systemDirectory.resolve("system-architecture");
-        assertThat(structure.resolve("2-constraints")).doesNotExist();
-        assertThat(structure.resolve("7-deployment-view")).doesNotExist();
-        assertThat(structure.resolve("9-architecture-decision-records")).doesNotExist();
-        assertThat(structure.resolve("12-glossary")).doesNotExist();
+        for (String chapter : List.of("2-constraints", "4-solution-strategy", "7-deployment-view",
+                "8-crosscutting-concepts", "9-architecture-decision-records", "10-quality-requirements",
+                "11-risks", "12-glossary")) {
+            assertThat(structure.resolve(chapter)).describedAs(chapter).doesNotExist();
+        }
     }
 
     /**
@@ -1006,13 +1009,16 @@ class Arc42SystemTreeTest {
      * is actually there - so what this still checks is the one thing a dropped group's absence actually
      * guarantees: no folder, no page in it.
      */
-    @Test
-    void aSystemWithoutEvents_getsNeitherTheGroupNorALinkToIt() throws IOException {
+    @ParameterizedTest
+    @EnumSource(MessageKind.class)
+    void aSystemWithoutAMessageKind_getsNeitherTheGroupNorALinkToIt(MessageKind missing) throws IOException {
+        // One message of the other kind, so that the chapter is written and only the group is missing.
+        MessageKind defined = missing == MessageKind.EVENT ? MessageKind.COMMAND : MessageKind.EVENT;
         DocumentedSystem quiet = new DocumentedSystem("quiet", "quiet", null, List.of(), null,
                 List.of(), List.of(),
-                List.of(new DocumentedMessage("QuietPingCommand", "quiet-ping-command", MessageKind.COMMAND,
-                        "internal", "quiet-topic", "A command, and no event.", null, null, List.of(DocumentedMessageVersion.of("1.0.0")),
-                        List.of())));
+                List.of(new DocumentedMessage("QuietPing", "quiet-ping", defined,
+                        "internal", "quiet-topic", "One message of one kind.", null, null,
+                        List.of(DocumentedMessageVersion.of("1.0.0")), List.of())));
         GenerationContext quietContext = new GenerationContext(ArchitectureModel.of(List.of(quiet)),
                 "dev", "https://archrepo.example.com/archrepo", MODEL_IMPORTED_AT, GENERATED_AT, LIMITS,
                 "/docs/dev/");
@@ -1020,8 +1026,16 @@ class Arc42SystemTreeTest {
         template.writeSystem(Documented.of(quiet), quietContext, content.resolve("systems").resolve("quiet"));
 
         Path view = content.resolve("systems/quiet/system-architecture/5-building-block-view");
-        assertThat(view.resolve("events")).doesNotExist();
-        assertThat(view.resolve("commands/quiet-ping-command.md")).exists();
+        assertThat(view.resolve(groupOf(missing))).doesNotExist();
+        assertThat(view.resolve(groupOf(defined)).resolve("quiet-ping.md")).exists();
+    }
+
+    /** The folder of a message kind's group, spelled out rather than derived from the kind's own label. */
+    private static String groupOf(MessageKind kind) {
+        return switch (kind) {
+            case EVENT -> "events";
+            case COMMAND -> "commands";
+        };
     }
 
     /** The page is written under the slug the importer handed out, and nothing here derives one. */
@@ -1055,6 +1069,26 @@ class Arc42SystemTreeTest {
                           + "/system-architecture/building-block-view/components/orders-intake/");
         assertThat(read("system-architecture/5-building-block-view/components/orders-intake/index.md"))
                 .contains("# orders-intake");
+    }
+
+    /** The facts the architecture model holds about a component, on its page in the system's tree. */
+    @Test
+    void theComponentPage_saysWhatTheComponentIsAndWhereTheModelKnowsItFrom() throws IOException {
+        generate();
+
+        assertThat(read("system-architecture/5-building-block-view/components/orders-intake/index.md"))
+                .contains("| Type | Backend Service |")
+                .contains("| Known from | DEPLOYMENT\\_LOG |");
+    }
+
+    /** An event's contracts are named by the roles of an event, as a command's are by those of a command. */
+    @Test
+    void anEventPage_namesItsContractsByTheRolesOfAnEvent() throws IOException {
+        generate();
+
+        assertThat(read("system-architecture/5-building-block-view/events/orders-payment-accepted-event.md"))
+                .contains("## Publisher Contracts")
+                .doesNotContain("## Sender Contracts");
     }
 
     /** A component's page asks for the live excerpts of that one component, below its facts. */
