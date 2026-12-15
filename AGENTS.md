@@ -58,6 +58,10 @@ removing classes, because generated sources under `target/delombok` can be stale
 ./mvnw install -Dmaven.test.skip=true
 ```
 
+`.mvn/maven.config` builds independent modules in parallel (`-T4`), so their console output interleaves;
+the test reports under each module's `target/` stay separate. Add `-T 1` to debug a build sequentially.
+The order of `<modules>` in the root POM is the parallel schedule; keep the site generator right after the domain.
+
 Rendering and publication changes need the affected integration tests, not only model tests.
 Browser tests run against the service so its security headers apply. Read
 [the web test guidance](jeap-doc-web/AGENTS.md) when changing browser fixtures or assertions.
