@@ -4,15 +4,9 @@ import clsx from 'clsx';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import {useLocation} from '@docusaurus/router';
-import {ENVIRONMENTS, environmentById, routePrefixOf, useEnvironment, useSitePath, withoutEnvironment} from '@site/src/data/environments';
+import {ENVIRONMENTS, environmentById, useEnvironment, useSitePath, withoutEnvironment} from '@site/src/data/environments';
+import {isTheSearchPage, switcherHref} from '@site/src/data/environments.model.mjs';
 import styles from './styles.module.css';
-
-/** Where the results page is: the shell part's own, at the site root and with no environment prefix. */
-const SEARCH_PATH = '/search/';
-
-function isTheSearchPage(relativePath) {
-    return relativePath === SEARCH_PATH || relativePath === '/search';
-}
 
 /**
  * The environment switcher of the navbar.
@@ -67,16 +61,8 @@ export default function EnvironmentSwitcher({mobile, onClick}) {
     const fromThePath = useEnvironment();
     const current = onTheSearchPage ? environmentById(new URLSearchParams(search).get('env')) : fromThePath;
 
-    /** The same page in another environment, as an unchecked absolute path including the base url. */
-    const hrefFor = (environment) => {
-        const site = baseUrl.replace(/\/$/, '');
-        if (onTheSearchPage) {
-            const parameters = new URLSearchParams(search);
-            parameters.set('env', environment.id);
-            return `pathname://${site}${SEARCH_PATH}?${parameters.toString()}`;
-        }
-        return `pathname://${site}${routePrefixOf(environment)}${relative}`;
-    };
+    const hrefFor = (environment) =>
+        switcherHref(environment, {baseUrl, relativePath: relative, search, onTheSearchPage});
 
     if (ENVIRONMENTS.length < 2) {
         return null; // a site with one environment has nothing to switch between

@@ -1,6 +1,7 @@
 import React from 'react';
 import Head from '@docusaurus/Head';
 import {useEnvironment} from '@site/src/data/environments';
+import {bannerLabelOf} from '@site/src/data/environments.model.mjs';
 import styles from './styles.module.css';
 
 /**
@@ -12,9 +13,9 @@ import styles from './styles.module.css';
  */
 export default function EnvironmentBanner() {
     const environment = useEnvironment();
+    const label = bannerLabelOf(environment);
 
-    // The main tree, or the one tree of a site without environments.
-    if (!environment || environment.main) {
+    if (label === null) {
         return null;
     }
 
@@ -26,7 +27,7 @@ export default function EnvironmentBanner() {
             <div className={styles.banner} role="note">
                 <span className={styles.code}>{environment.short}</span>
                 <span>
-                    This is the documentation of the <strong>{environment.label}</strong> environment.
+                    This is the documentation of the <strong>{label}</strong> environment.
                 </span>
             </div>
         </>

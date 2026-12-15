@@ -1,6 +1,7 @@
 import {useLocation} from '@docusaurus/router';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import environments from '@site/content/environments.json';
+import * as model from './environments.model.mjs';
 
 /**
  * The environments of this site, in the order the switcher shows them. Empty for a site without environments,
@@ -8,13 +9,13 @@ import environments from '@site/content/environments.json';
  *
  * The file is written by the site generator before the build; nothing here decides what an environment is.
  */
-export const ENVIRONMENTS = [...environments.environments].sort((a, b) => a.order - b.order);
+export const ENVIRONMENTS = model.sortedEnvironments(environments.environments);
 
 /**
  * The environment served at the site root - exactly one is marked, which the generator guarantees. Null on a
  * site without environments.
  */
-export const MAIN_ENVIRONMENT = ENVIRONMENTS.find((environment) => environment.main) ?? null;
+export const MAIN_ENVIRONMENT = model.mainEnvironmentOf(ENVIRONMENTS);
 
 /**
  * What a search covers, in words: the environment the reader is in, or the documentation as a whole on a site
@@ -31,36 +32,24 @@ export function scopeLabelOf(environment) {
  * navbar's switcher has to show the same answer while the reader is on it.
  */
 export function environmentById(id) {
-    return ENVIRONMENTS.find((environment) => environment.id === id) ?? MAIN_ENVIRONMENT;
+    return model.environmentById(ENVIRONMENTS, id);
 }
 
 /** `/dev`, and the empty string for the environment served at the site root. */
-export function routePrefixOf(environment) {
-    return environment.main ? '' : `/${environment.id}`;
-}
+export const routePrefixOf = model.routePrefixOf;
 
-/** Every prefix that is not the main environment's, longest first, so the check runs prefix-first. */
-const PREFIXED = ENVIRONMENTS.filter((environment) => !environment.main)
-    .map((environment) => ({environment, prefix: routePrefixOf(environment)}))
-    .sort((a, b) => b.prefix.length - a.prefix.length);
+const PREFIXED = model.prefixedEnvironments(ENVIRONMENTS);
 
 /**
  * The environment a site-relative path belongs to. The main environment owns everything no prefix claims.
  */
 export function environmentOfPath(sitePath) {
-    const match = PREFIXED.find(({prefix}) => sitePath === prefix || sitePath.startsWith(`${prefix}/`));
-    return match ? match.environment : MAIN_ENVIRONMENT;
+    return model.environmentOfPath(ENVIRONMENTS, sitePath, PREFIXED);
 }
 
 /** Strips the environment prefix, leaving an environment-relative path. */
 export function withoutEnvironment(sitePath) {
-    const environment = environmentOfPath(sitePath);
-    const prefix = environment ? routePrefixOf(environment) : '';
-    if (!prefix) {
-        return sitePath;
-    }
-    const rest = sitePath.slice(prefix.length);
-    return rest === '' ? '/' : rest;
+    return model.withoutEnvironment(ENVIRONMENTS, sitePath, PREFIXED);
 }
 
 /** The site-relative path of the current location, with the base url removed. */
