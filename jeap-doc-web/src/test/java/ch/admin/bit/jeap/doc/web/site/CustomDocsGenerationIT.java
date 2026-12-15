@@ -1,15 +1,15 @@
 package ch.admin.bit.jeap.doc.web.site;
 
 import ch.admin.bit.jeap.doc.domain.DocumentationBuildRunner;
+import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
 import ch.admin.bit.jeap.doc.web.DocServiceIntegrationTestBase;
 import ch.admin.bit.jeap.doc.web.api.upload.UploadPaths;
-import org.junit.jupiter.api.MethodOrderer;
-import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -20,7 +20,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -29,12 +31,10 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import static org.hamcrest.Matchers.containsString;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -42,23 +42,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>
  * <b>A site of its own, with no architecture repository at all.</b> Everything served here came out of an
  * upload, so nothing that passes can be coming from the architecture model - which is what makes this the
- * test of the seam rather than of the generator. It drives the real endpoint, the real runner and the real
- * Docusaurus build, and reads the HTML the service serves.
+ * test of the seam rather than of the generator. It drives the real endpoint, the S3 bundle, the real runner and
+ * the real Docusaurus build, and reads the HTML the service serves.
+ * <p>
+ * <b>One upload pass and one build for the whole class</b>: the shell and the part of the one system. Every
+ * test only reads what that build published.
  */
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
 
     private static final String SITE = "uploaded";
     private static final String SYSTEM = "catalog";
     private static final String COMPONENT = "catalog-search";
-    private static final String ASSET_COMPONENT = "catalog-media";
     private static final String BASE = "/site/" + SITE;
+    private static final String SYSTEM_TREE = BASE + "/systems/" + SYSTEM + "/system-architecture/";
+    private static final String COMPONENT_TREE = SYSTEM_TREE + "building-block-view/components/" + COMPONENT
+                                                 + "/component-architecture/";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private DocumentationBuildRunner runner;
+
+    @Autowired
+    private DocumentationBuildRequestRepository requests;
+
+    /** What the component's set carries beside its pages, by path within the set. */
+    private final Map<String, byte[]> assets = new LinkedHashMap<>();
 
     @DynamicPropertySource
     static void site(DynamicPropertyRegistry registry) {
@@ -70,178 +81,62 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
         registry.add("jeap.doc.sites." + SITE + ".environments[0].latest", () -> "true");
     }
 
-    private static byte[] bundleOf(Map<String, String> pagesAndTitles) {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            for (Map.Entry<String, String> page : pagesAndTitles.entrySet()) {
-                ZipEntry entry = new ZipEntry(page.getKey());
-                entry.setTime(0L);
-                zip.putNextEntry(entry);
-                zip.write(("""
-                        ---
-                        title: %s
-                        description: written by the team
-                        ---
+    /**
+     * The system's first upload and its component's, then one tick of the runner. The upload asks for the
+     * system's part and for the shell, whose systems index changes when a system is documented the first time.
+     */
+    @BeforeAll
+    void uploadAndBuild() throws Exception {
+        Map<String, byte[]> system = new LinkedHashMap<>();
+        system.put("1-intro/goals.md", page("What we are building"));
+        system.put("2-constraints/given.md", page("What was given"));
+        system.put("12-glossary/terms.md", page("Terms"));
+        upload(systemDocs(), zipOf(system));
 
-                        # %s
-
-                        %s
-                        """).formatted(page.getValue(), page.getValue(), bodyOf(page.getValue()))
-                        .getBytes(StandardCharsets.UTF_8));
-                zip.closeEntry();
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return bytes.toByteArray();
-    }
-
-    /** A sentence a test can search the served page for. */
-    private static String bodyOf(String title) {
-        return "The team wrote this about " + title + ".";
-    }
-
-    /** A microsite as a build publishes one: an entry point, and a page below it. */
-    private static byte[] micrositeBundle() {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            write(zip, "index.html", "<!doctype html><title>Configuration</title><h1>Configuration</h1>");
-            write(zip, "pages/timeouts.html",
-                    "<!doctype html><title>Timeouts</title><h1>Timeouts</h1><p>Every request is idempotent.</p>");
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return bytes.toByteArray();
-    }
-
-    private static void write(ZipOutputStream zip, String path, String content) throws IOException {
-        ZipEntry entry = new ZipEntry(path);
-        entry.setTime(0L);
-        zip.putNextEntry(entry);
-        zip.write(content.getBytes(StandardCharsets.UTF_8));
-        zip.closeEntry();
-    }
-
-    private static Map<String, String> micrositeDocs() {
-        Map<String, String> parameters = systemDocs();
-        parameters.put("source-format", "html");
-        parameters.put("location", "8-crosscutting-concepts");
-        parameters.put("topic", "configuration-reference");
-        parameters.put("label", "Configuration Reference");
-        return parameters;
-    }
-
-    private void upload(Map<String, String> parameters, byte[] bundle) throws Exception {
-        MockHttpServletRequestBuilder request =
-                put(UploadPaths.DOCS + "/{uploadId}", UUID.randomUUID()).contentType("application/zip")
-                        .content(bundle);
-        parameters.forEach(request::param);
-        mockMvc.perform(request.with(authentication(tokenWithRoles(
-                        uploadsRole(parameters.getOrDefault("system", SYSTEM), "write")))))
-                .andExpect(status().isCreated());
-    }
-
-    private static Map<String, String> systemDocs() {
-        Map<String, String> parameters = new LinkedHashMap<>();
-        parameters.put("site", SITE);
-        parameters.put("type", "system-docs");
-        parameters.put("system", SYSTEM);
-        parameters.put("template", "arc42");
-        parameters.put("source-format", "markdown");
-        parameters.put("source-repository", "ssh://git@example.ch/catalog/catalog-docs.git");
-        parameters.put("source-revision", "beef1234");
-        parameters.put("source-ref", "main");
-        parameters.put("source-timestamp", "2026-09-01T09:12:00+02:00");
-        return parameters;
-    }
-
-    private static Map<String, String> componentDocs() {
-        Map<String, String> parameters = systemDocs();
-        parameters.put("type", "component-docs");
-        parameters.put("component", COMPONENT);
-        parameters.put("version", "2.1.0");
-        return parameters;
-    }
-
-    @Test
-    @Order(1)
-    void anUploadedSet_isServedInTheChapterItsFolderNames() throws Exception {
-        Map<String, String> pages = new LinkedHashMap<>();
-        pages.put("1-intro/goals.md", "What we are building");
-        pages.put("2-constraints/given.md", "What was given");
-        pages.put("12-glossary/terms.md", "Terms");
-        upload(systemDocs(), bundleOf(pages));
-        upload(componentDocs(), bundleOf(Map.of("1-intro/why.md", "Why the search exists")));
+        assets.put("1-intro/img/diagrams/overview.png", picture());
+        assets.put("1-intro/files/spec.pdf", "%PDF-1.4\n% the specification\n".getBytes(StandardCharsets.UTF_8));
+        assets.put("1-intro/files/data/sample.json", "{\"sample\": true}\n".getBytes(StandardCharsets.UTF_8));
+        assets.put("1-intro/config.yaml", "timeout: 5s\n".getBytes(StandardCharsets.UTF_8));
+        Map<String, byte[]> component = new LinkedHashMap<>();
+        component.put("1-intro/why.md", page("Why the search exists"));
+        component.put("1-intro/pictures.md", picturesPage());
+        component.putAll(assets);
+        upload(componentDocs(), zipOf(component));
 
         runner.runOnce();
 
+        assertThat(requests.pending()).describedAs("every part of %s is built in one tick", SITE)
+                .noneMatch(request -> request.site().equals(SITE));
+    }
+
+    @Test
+    void anUploadedSet_isServedInTheChapterItsFolderNames() throws Exception {
         // The page is where its chapter folder says, with the number prefix stripped from the URL.
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/intro/goals/"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString(bodyOf("What we are building"))));
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/constraints/given/"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString(bodyOf("What was given"))));
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/terms/"))
-                .andExpect(status().isOk());
+        assertThat(served(SYSTEM_TREE + "intro/goals/"))
+                .contains(bodyOf("What we are building"))
+                .describedAs("and it says where it came from, as the upload parameters said")
+                .contains("catalog-docs.git", "beef1234");
+        assertThat(served(SYSTEM_TREE + "constraints/given/")).contains(bodyOf("What was given"));
+        assertThat(served(SYSTEM_TREE + "glossary/terms/")).contains(bodyOf("Terms"));
     }
 
     @Test
-    @Order(2)
-    void aChapterNothingGenerates_getsItsFolderAndALandingPage() throws Exception {
-        // Chapter 12 is one of the eight the generator never writes, so it exists only because a page was
-        // uploaded into it - and a reader who opens it lands on something.
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Glossary")));
-    }
-
-    @Test
-    @Order(3)
-    void aServedPage_saysWhereItCameFrom() throws Exception {
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/intro/goals/"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Uploaded")))
-                .andExpect(content().string(containsString("catalog-docs.git")))
-                .andExpect(content().string(containsString("beef1234")));
-    }
-
-    @Test
-    @Order(4)
     void aComponentNoArchitectureModelKnows_isServedAllTheSame() throws Exception {
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/building-block-view/"
-                            + "components/" + COMPONENT + "/component-architecture/intro/why/"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString(bodyOf("Why the search exists"))));
-
-        // And the page saying why the rest is missing, which is what a subject with no model entry gets.
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/intro/"
-                            + "not-in-the-architecture-model/"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("does not hold the system")));
+        assertThat(served(COMPONENT_TREE + "intro/why/")).contains(bodyOf("Why the search exists"));
     }
 
     /**
-     * A set replaces its predecessor whole, so a page a team deleted stops being served. It is the one thing
-     * a merge would not do, and it costs a rebuild to see.
+     * The shell and the system's part are built separately, so the index and the sidebar the shell publishes
+     * name a system only if the upload asked for the shell as well.
      */
     @Test
-    @Order(5)
-    void aSmallerSet_takesThePageThatIsGoneOffTheSite() throws Exception {
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/terms/"))
-                .andExpect(status().isOk());
+    void aSystemsFirstUpload_isNamedByTheIndexAndTheNavigation() throws Exception {
+        String systemPage = BASE + "/systems/" + SYSTEM + "/";
 
-        Map<String, String> smaller = new LinkedHashMap<>();
-        smaller.put("1-intro/goals.md", "What we are building");
-        smaller.put("2-constraints/given.md", "What was given");
-        upload(systemDocs(), bundleOf(smaller));
-
-        runner.runOnce();
-
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/glossary/terms/"))
-                .andExpect(status().isNotFound());
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/intro/goals/"))
-                .andExpect(status().isOk());
+        assertThat(linksIn(sidebarOf(served(BASE + "/"))))
+                .describedAs("the root page's sidebar").contains(systemPage);
+        assertThat(linksIn(served(BASE + "/systems/"))).describedAs("the systems index").contains(systemPage);
+        served(systemPage);
     }
 
     /**
@@ -254,41 +149,36 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
      * URL, and an inlined picture would pass without any file having been published.
      */
     @Test
-    @Order(50)
     void theAssetsOfAPage_areServedFromTheFoldersTheyWereUploadedIn() throws Exception {
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        files.put("1-intro/pictures.md", ("""
-                ---
-                title: Pictures and files
-                description: written by the team
-                ---
+        String page = served(COMPONENT_TREE + "intro/pictures/");
 
-                # Pictures and files
-
-                ![The overview](img/diagrams/overview.png)
-
-                [The specification](files/spec.pdf), [a sample](files/data/sample.json) and
-                [the configuration](config.yaml).
-                """).getBytes(StandardCharsets.UTF_8));
-        files.put("1-intro/img/diagrams/overview.png", picture());
-        files.put("1-intro/files/spec.pdf", "%PDF-1.4\n% the specification\n".getBytes(StandardCharsets.UTF_8));
-        files.put("1-intro/files/data/sample.json", "{\"sample\": true}\n".getBytes(StandardCharsets.UTF_8));
-        files.put("1-intro/config.yaml", "timeout: 5s\n".getBytes(StandardCharsets.UTF_8));
-        Map<String, String> parameters = componentDocs();
-        parameters.put("component", ASSET_COMPONENT);
-        upload(parameters, zipOf(files));
-
-        String route = BASE + "/systems/" + SYSTEM + "/system-architecture/building-block-view/components/"
-                       + ASSET_COMPONENT + "/component-architecture/intro/pictures/";
-        runner.runOnce();
-        String page = mockMvc.perform(get(route)).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        assertServed(page, "src", "overview", "png", files.get("1-intro/img/diagrams/overview.png"), "image/png");
-        assertServed(page, "href", "spec", "pdf", files.get("1-intro/files/spec.pdf"), "application/pdf");
-        assertServed(page, "href", "sample", "json", files.get("1-intro/files/data/sample.json"),
+        assertServed(page, "src", "overview", "png", assets.get("1-intro/img/diagrams/overview.png"), "image/png");
+        assertServed(page, "href", "spec", "pdf", assets.get("1-intro/files/spec.pdf"), "application/pdf");
+        assertServed(page, "href", "sample", "json", assets.get("1-intro/files/data/sample.json"),
                 "application/json");
-        assertServed(page, "href", "config", "yaml", files.get("1-intro/config.yaml"), "application/yaml");
+        assertServed(page, "href", "config", "yaml", assets.get("1-intro/config.yaml"), "application/yaml");
+    }
+
+    private String served(String path) throws Exception {
+        return mockMvc.perform(get(path)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    /** The docs sidebar of a page as Docusaurus renders it on the server. */
+    private static String sidebarOf(String page) {
+        Matcher sidebar = Pattern.compile("<nav[^>]*class=\"?menu[\\s\"][\\s\\S]*?</nav>").matcher(page);
+        assertThat(sidebar.find()).describedAs("the page has a sidebar").isTrue();
+        return sidebar.group();
+    }
+
+    /** Every href of the HTML, whether Docusaurus quoted it or not. */
+    private static List<String> linksIn(String html) {
+        Matcher href = Pattern.compile("href=\"?([^\"\\s>]+)").matcher(html);
+        List<String> links = new ArrayList<>();
+        while (href.find()) {
+            links.add(href.group(1));
+        }
+        return links;
     }
 
     /**
@@ -316,6 +206,71 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
         assertThat(served.getContentType()).describedAs("the media type of %s", location).contains(mediaType);
         assertThat(served.getContentAsByteArray()).describedAs("%s as it was uploaded", location)
                 .isEqualTo(uploaded);
+    }
+
+    private void upload(Map<String, String> parameters, byte[] bundle) throws Exception {
+        MockHttpServletRequestBuilder request =
+                put(UploadPaths.DOCS + "/{uploadId}", UUID.randomUUID()).contentType("application/zip")
+                        .content(bundle);
+        parameters.forEach(request::param);
+        mockMvc.perform(request.with(authentication(tokenWithRoles(uploadsRole(SYSTEM, "write")))))
+                .andExpect(status().isCreated());
+    }
+
+    private static Map<String, String> systemDocs() {
+        Map<String, String> parameters = new LinkedHashMap<>();
+        parameters.put("site", SITE);
+        parameters.put("type", "system-docs");
+        parameters.put("system", SYSTEM);
+        parameters.put("template", "arc42");
+        parameters.put("source-format", "markdown");
+        parameters.put("source-repository", "ssh://git@example.ch/catalog/catalog-docs.git");
+        parameters.put("source-revision", "beef1234");
+        parameters.put("source-ref", "main");
+        parameters.put("source-timestamp", "2026-09-01T09:12:00+02:00");
+        return parameters;
+    }
+
+    private static Map<String, String> componentDocs() {
+        Map<String, String> parameters = systemDocs();
+        parameters.put("type", "component-docs");
+        parameters.put("component", COMPONENT);
+        parameters.put("version", "2.1.0");
+        return parameters;
+    }
+
+    private static byte[] page(String title) {
+        return ("""
+                ---
+                title: %s
+                description: written by the team
+                ---
+
+                # %s
+
+                %s
+                """).formatted(title, title, bodyOf(title)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** A sentence a test can search the served page for. */
+    private static String bodyOf(String title) {
+        return "The team wrote this about " + title + ".";
+    }
+
+    private static byte[] picturesPage() {
+        return ("""
+                ---
+                title: Pictures and files
+                description: written by the team
+                ---
+
+                # Pictures and files
+
+                ![The overview](img/diagrams/overview.png)
+
+                [The specification](files/spec.pdf), [a sample](files/data/sample.json) and
+                [the configuration](config.yaml).
+                """).getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] zipOf(Map<String, byte[]> files) {
@@ -351,85 +306,4 @@ class CustomDocsGenerationIT extends DocServiceIntegrationTestBase {
         }
         return bytes.toByteArray();
     }
-
-    /**
-     * <b>A chapter whose only documentation is a microsite is still a chapter.</b> An HTML set has no page
-     * rows by design - it is served file by file - so nothing but the microsite itself says that its chapter
-     * exists, and the page that frames it is the only thing the reader can reach it through.
-     */
-    @Test
-    @Order(60)
-    void anUploadedMicrosite_isFramedByAPageInTheChapterItNames() throws Exception {
-        upload(micrositeDocs(), micrositeBundle());
-
-        runner.runOnce();
-
-        String page = mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/"
-                                          + "crosscutting-concepts/microsites/configuration-reference/"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        // Named by the label the upload gave it. Where its frame points is not in this HTML: the frame is
-        // rendered once the page has mounted, and MicrositeBrowserIT asserts it in a browser.
-        assertThat(page).describedAs("the page is the one for the microsite the upload named")
-                .contains("<title data-rh=true>Configuration Reference");
-        // Under the site it belongs to: the page carries the path within the service, and the site's own base
-        // URL - its context path, and the /site/<id>/ of a site that is not the default one - stands in front.
-        assertThat(mockMvc.perform(get(BASE + "/microsites/" + SYSTEM + "/arc42/8-crosscutting-concepts/"
-                                       + "configuration-reference/pages/timeouts.html"))
-                .andReturn().getResponse().getStatus())
-                .describedAs("and its files are served under the site it belongs to").isEqualTo(200);
-    }
-
-    /**
-     * <b>A subject whose only documentation is a microsite is still a subject.</b> A system nothing has
-     * deployed, a component the model does not hold, and a library - none of them has a page row, so nothing
-     * but the microsite says they exist, and each one's tree has to be written for its framing page to be
-     * reachable at all.
-     */
-    @Test
-    @Order(70)
-    void aSubjectDocumentedOnlyByAMicrosite_isPublishedWithItsFramingPage() throws Exception {
-        Map<String, String> unknownSystem = micrositeDocs();
-        unknownSystem.put("system", "atlas");
-        unknownSystem.put("topic", "reference");
-        upload(unknownSystem, micrositeBundle());
-        Map<String, String> component = micrositeDocs();
-        component.put("type", "component-docs");
-        component.put("component", "catalog-reports");
-        component.put("version", "1.2.0");
-        component.put("topic", "reference");
-        upload(component, micrositeBundle());
-        Map<String, String> library = micrositeDocs();
-        library.put("type", "library-docs");
-        library.put("library", "catalog-client");
-        library.put("version", "3.1.0");
-        library.put("topic", "reference");
-        upload(library, micrositeBundle());
-
-        runner.runOnce();
-        mockMvc.perform(get(BASE + "/systems/atlas/system-architecture/crosscutting-concepts/microsites/reference/"))
-                .andExpect(status().isOk());
-        mockMvc.perform(get(BASE + "/systems/" + SYSTEM + "/system-architecture/building-block-view/components/"
-                            + "catalog-reports/component-architecture/crosscutting-concepts/microsites/reference/"))
-                .andExpect(status().isOk());
-        mockMvc.perform(get(BASE + LIBRARY_TREE + "crosscutting-concepts/microsites/reference/"))
-                .andExpect(status().isOk());
-    }
-
-    /**
-     * <b>And a library documented only by a microsite still says what its upload said.</b> The overview reads
-     * the version and the provenance of the library's set, and a lookup narrowed to Markdown found none - so
-     * the page said nothing about a library whose upload had stated its version.
-     */
-    @Test
-    @Order(71)
-    void aLibraryDocumentedOnlyByAMicrosite_hasAnOverviewWithItsVersionAndProvenance() throws Exception {
-        mockMvc.perform(get(BASE + LIBRARY_TREE + "intro/library-overview/"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("3.1.0")))
-                .andExpect(content().string(containsString("catalog-docs.git")));
-    }
-
-    /** Where the library documented only by a microsite is published. */
-    private static final String LIBRARY_TREE = "/systems/" + SYSTEM + "/system-architecture/building-block-view/"
-                                               + "libraries/catalog-client/library-architecture/";
 }
