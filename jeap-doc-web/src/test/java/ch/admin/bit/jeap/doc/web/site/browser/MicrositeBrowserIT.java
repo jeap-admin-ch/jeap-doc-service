@@ -97,11 +97,22 @@ class MicrositeBrowserIT extends SiteBrowserTestBase {
     }
 
     /**
-     * <b>The reader never leaves the documentation.</b> The navbar and the sidebar of the site are around the
-     * frame, which is the whole point of publishing a microsite into a page rather than linking away to it.
+     * <b>The reader never leaves the documentation, and the documentation cannot reach the page around it.</b>
+     * <p>
+     * The navbar and the sidebar of the site are around the frame, which is the whole point of publishing a
+     * microsite into a page rather than linking away to it. The document in the frame has an <b>opaque
+     * origin</b> - what the sandbox is for, and the thing no unit test can show - and storage works all the same:
+     * an opaque origin refuses {@code localStorage}, and an application that reads it while it loads never
+     * starts, so the service injects one script that gives the document an in-memory one.
+     * <p>
+     * <b>And a link into a microsite opens the page it names.</b> A deep link is the page's own route plus
+     * {@code ?path=} - what a search result will be - and the reader arrives at the file it names, with the
+     * navigation around it. Every request of the chain is the doc service's: the page, the file the frame points
+     * at, and the stylesheet that file names relative to itself. The team that uploaded it wrote no part of the
+     * URL. Which paths are let through is {@code microsite-frame.test.mjs}.
      */
     @Test
-    void theMicrositePage_showsTheFrameInsideTheSitesOwnNavigation() {
+    void theMicrosite_isFramedInsideTheSiteSandboxedWithStorage_andAPathInTheQueryOpensThatPageWithItsAssets() {
         Response response = open("/" + ROUTE + "/");
 
         assertThat(response.status()).isEqualTo(200);
@@ -112,23 +123,18 @@ class MicrositeBrowserIT extends SiteBrowserTestBase {
         assertThat(frame.getAttribute("sandbox"))
                 .describedAs("never allow-same-origin: with it the frame could remove this and reload")
                 .contains("allow-scripts").doesNotContain("allow-same-origin");
-    }
+        Frame entryPoint = micrositeFrame();
+        PlaywrightAssertions.assertThat(entryPoint.locator("h1")).hasText(HEADING);
+        assertThat(entryPoint.evaluate("() => window.ORIGIN")).isEqualTo("null");
+        assertThat(entryPoint.evaluate("() => window.REACHED_PARENT")).isEqualTo(false);
+        assertThat(entryPoint.evaluate("() => window.STORAGE_WORKED"))
+                .describedAs("the shim ran before the microsite's own script")
+                .isEqualTo(true);
+        assertThat(entryPoint.evaluate("() => { sessionStorage.setItem('a', 'b'); "
+                                       + "return sessionStorage.getItem('a'); }")).isEqualTo("b");
+        assertThat(entryPoint.evaluate("() => { document.cookie = 'a=b'; return document.cookie; }"))
+                .describedAs("and the cookie jar with it").isEqualTo("a=b");
 
-    @Test
-    void theMicrosite_isTheDocumentationThatWasUploaded() {
-        open("/" + ROUTE + "/");
-
-        PlaywrightAssertions.assertThat(micrositeFrame().locator("h1")).hasText(HEADING);
-    }
-
-    /**
-     * <b>What a link into a microsite opens.</b> A deep link is the page's own route plus {@code ?path=} -
-     * what a search result will be - and the reader arrives at the file it names, with the navigation around
-     * it. Every request of the chain is the doc service's: the page, the file the frame points at, and the
-     * stylesheet that file names relative to itself. The team that uploaded it wrote no part of the URL.
-     */
-    @Test
-    void aPathInTheQuery_opensThatPageInTheFrameWithItsOwnAssets() {
         open("/" + ROUTE + "/?path=" + NESTED_PAGE);
         Frame microsite = micrositeFrame();
 
@@ -157,45 +163,5 @@ class MicrositeBrowserIT extends SiteBrowserTestBase {
         assertThat(page.getByText("Open in a new tab").getAttribute("href"))
                 .describedAs("the link to the page on its own opens the same page the frame shows")
                 .endsWith("/" + NESTED_PAGE);
-    }
-
-    /** A path edited into one that leaves the microsite opens the entry point instead. */
-    @Test
-    void aPathThatLeavesTheMicrosite_fallsBackToTheEntryPoint() {
-        open("/" + ROUTE + "/?path=../../somewhere-else.html");
-
-        PlaywrightAssertions.assertThat(micrositeFrame().locator("h1")).hasText(HEADING);
-    }
-
-    /**
-     * <b>The document has an origin of its own and cannot reach the page around it.</b> That is what the
-     * sandbox is for, and it is the thing no unit test can show.
-     */
-    @Test
-    void theFramedDocument_hasAnOpaqueOriginAndCannotReachThePage() {
-        open("/" + ROUTE + "/");
-        Frame microsite = micrositeFrame();
-
-        assertThat(microsite.evaluate("() => window.ORIGIN")).isEqualTo("null");
-        assertThat(microsite.evaluate("() => window.REACHED_PARENT")).isEqualTo(false);
-    }
-
-    /**
-     * <b>And storage works all the same.</b> An opaque origin refuses {@code localStorage} - an application
-     * that reads it while it loads never starts - so the service injects one script that gives the document
-     * an in-memory one. This is the assertion that says the injection reached the page and ran first.
-     */
-    @Test
-    void theFramedDocument_hasTheStorageTheShimGivesIt() {
-        open("/" + ROUTE + "/");
-        Frame microsite = micrositeFrame();
-
-        assertThat(microsite.evaluate("() => window.STORAGE_WORKED"))
-                .describedAs("the shim ran before the microsite's own script")
-                .isEqualTo(true);
-        assertThat(microsite.evaluate("() => { sessionStorage.setItem('a', 'b'); "
-                                      + "return sessionStorage.getItem('a'); }")).isEqualTo("b");
-        assertThat(microsite.evaluate("() => { document.cookie = 'a=b'; return document.cookie; }"))
-                .describedAs("and the cookie jar with it").isEqualTo("a=b");
     }
 }
