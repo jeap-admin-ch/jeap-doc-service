@@ -8,6 +8,7 @@ import {Excerpt, Kind, titleOf, Where} from '@site/src/components/SearchHit';
 import SearchFacets from '@site/src/components/SearchFacets';
 import {FACETS, countingFiltersOf, everything, filtersOf, isNarrowed, selectionFrom, toggled, writeInto}
     from '@site/src/data/searchFacets';
+import {runSearch} from './search.mjs';
 import styles from './styles.module.css';
 
 /**
@@ -79,42 +80,20 @@ function Results() {
         const run = ++latest.current;
         setResults(null);
         setState('searching');
-        try {
-            const module = await import(/* webpackIgnore: true */ `${baseUrl}pagefind/pagefind.js`);
-            await module.options({baseUrl});
-            const found = await module.search(query, {filters: filtersOf(selection, environmentId)});
-            if (run !== latest.current) {
-                return;
-            }
-            const shown = await Promise.all(found.results.map((result) => result.data()));
-            if (run !== latest.current) {
-                return;
-            }
-            setResults(shown);
-            setState('done');
-        } catch {
-            if (run === latest.current) {
-                setState('unavailable');
-            }
-            return;
-        }
-
-        // What each chip would bring, from a second search that narrows by nothing but the environment: the one
-        // before it counts only within what it narrowed to, so a chip the reader has turned off would read zero -
-        // and the index answers no counts at all for a group a query never names.
-        // Its own try: the results are already on the page, and a count that could not be had is chips without
-        // numbers, not documentation that was never indexed.
-        try {
-            const module = await import(/* webpackIgnore: true */ `${baseUrl}pagefind/pagefind.js`);
-            const counted = await module.search(query, {filters: countingFiltersOf(environmentId)});
-            if (run === latest.current) {
-                setCounts(counted.filters);
-            }
-        } catch {
-            if (run === latest.current) {
-                setCounts(null);
-            }
-        }
+        await runSearch({
+            pagefind: () => import(/* webpackIgnore: true */ `${baseUrl}pagefind/pagefind.js`),
+            baseUrl,
+            query,
+            filters: filtersOf(selection, environmentId),
+            countingFilters: countingFiltersOf(environmentId),
+            isCurrent: () => run === latest.current,
+            onResults: (shown) => {
+                setResults(shown);
+                setState('done');
+            },
+            onUnavailable: () => setState('unavailable'),
+            onCounts: setCounts,
+        });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [baseUrl, query, environmentId, JSON.stringify(selection)]);
 
