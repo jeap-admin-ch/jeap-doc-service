@@ -28,6 +28,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -43,13 +45,14 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * <b>The whole chain, for one landscape that changes once.</b> The architecture repository answers over HTTP,
- * the import stores the model and its artifacts and asks for every part of the site, the runner generates the
- * parts with Docusaurus, the result is published to the object storage, and the service serves it to MockMvc
- * and to Chrome.
+ * <b>The whole chain, for one landscape that changes once.</b> The architecture repository and the reaction
+ * observer answer over HTTP, the import stores the model, its artifacts and the reaction graph and asks for
+ * every part of the site, the runner generates the parts with Docusaurus, the result is published to the object
+ * storage, and the service serves it to MockMvc and to Chrome.
  * <p>
  * Every other test proves one seam and fakes the rest. This one exists because each seam can be green while
  * the site is empty or wrong: a mapper that drops the systems, a tree written one folder too deep, a part that
@@ -60,7 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>
  * <b>Six site generations, and no more.</b> The landscape is published once - a shell and three systems - and
  * every read below runs on that publication. The last case changes one system while the architecture
- * repository is down, and only that system and the shell are generated again.
+ * repository and the reaction observer are down, and only that system and the shell are generated again.
  * <p>
  * <b>The cases are ordered</b> so that the change comes last. The reads before it do not depend on their order
  * among themselves, and none of them reads what the change moves.
@@ -151,6 +154,10 @@ class LandscapeChainIT extends BrowserTestBase {
         registry.add("spring.security.oauth2.client.registration.archrepo.provider", () -> "archrepo");
         registry.add("spring.security.oauth2.client.provider.archrepo.token-uri",
                 () -> "http://localhost/auth/realms/test/protocol/openid-connect/token");
+        // The reaction observer answers from the same stub server: its path is its own.
+        registry.add("jeap.doc.reactions.enabled", () -> "true");
+        registry.add("jeap.doc.reactions.environments." + ENVIRONMENT + ".url", ARCH_REPO::baseUrl);
+        registry.add("jeap.doc.reactions.environments." + ENVIRONMENT + ".client-registration", () -> "archrepo");
         registry.add("jeap.doc.sites." + SITE + ".title", () -> "The Landscape");
         registry.add("jeap.doc.sites." + SITE + ".environments[0].id", () -> ENVIRONMENT);
         registry.add("jeap.doc.sites." + SITE + ".environments[0].short-name", () -> "LAB");
@@ -219,6 +226,7 @@ class LandscapeChainIT extends BrowserTestBase {
             /systems/orders/system-architecture/building-block-view/events/                               | Events
             /systems/orders/system-architecture/building-block-view/events/orders-payment-accepted-event/ | OrdersPaymentAcceptedEvent
             /systems/orders/system-architecture/building-block-view/components/orders-quiet/component-architecture/ | Component Architecture
+            /systems/orders/system-architecture/runtime-view/system-reactions/                            | System Reactions
             /systems/shipping/                                                                            | Sends the goods out
             /systems/tariffs/                                                                             | Knows what things cost
             /systems/orders/system-architecture/building-block-view/components/orders-intake/component-architecture/                                    | Component Architecture
@@ -292,8 +300,30 @@ class LandscapeChainIT extends BrowserTestBase {
      * a Markdown link on a page, the way out of a part in its sidebar, and the footer and logo the
      * configuration sets.
      */
+    /**
+     * The reaction graph the observer answered, stored, written into the shell and served from the object
+     * storage. How a snapshot is serialized is asserted in {@code ReactionGraphJsonTest} and
+     * {@code ReactionNetworkFilesTest}; this is the one test that follows a graph from the upstream to a reader.
+     */
     @Test
     @Order(6)
+    void theObservedReactionGraphIsServedWithTheSite() throws Exception {
+        JsonNode served = reactionGraph();
+
+        assertThat(served.path("environment").asString()).isEqualTo(ENVIRONMENT);
+        assertThat(served.path("available").asBoolean()).isTrue();
+        assertThat(served.path("identityScheme").asString()).isEqualTo("observer-v2");
+        assertThat(served.at("/graph/nodes/0/interfaceDetails/http/path").asString()).isEqualTo("/prices");
+        assertThat(served.at("/graph/nodes/1/reaction/component").asString()).isEqualTo("orders-intake");
+        assertThat(served.at("/graph/nodes/2/reaction/status").asString()).isEqualTo("SUPERSEDED");
+        assertThat(served.at("/graph/edges/1/edgeType").asString()).isEqualTo("PREDECESSOR");
+        assertThat(served.at("/ownership/0/system").asString())
+                .describedAs("the reaction is owned by the system the landscape says its component is in")
+                .isEqualTo("orders");
+    }
+
+    @Test
+    @Order(7)
     void crossingBetweenPartsStaysInTheReadersTab() {
         int tabs = page.context().pages().size();
 
@@ -345,10 +375,11 @@ class LandscapeChainIT extends BrowserTestBase {
      * keeps serving and the changed one serves its new route.
      */
     @Test
-    @Order(7)
+    @Order(8)
     void whenASystemChangesAndTheRepositoryGoesDown_thenOnlyItsOwnPagesAreRepublishedFromWhatWasImported()
             throws Exception {
         Map<String, String> before = publishedParts();
+        String graphBefore = reactionGraph().path("snapshot").asString();
 
         tariffsHas("""
                 {"name": "tariffs-table", "type": "BACKEND_SERVICE"},
@@ -359,6 +390,9 @@ class LandscapeChainIT extends BrowserTestBase {
         importJob.importEnvironment(ENVIRONMENT);
         assertThat(imports.state(ENVIRONMENT, ArchitectureImportKind.MODEL).lastOutcome())
                 .describedAs("the import while the repository is down fails, and leaves the landscape alone")
+                .isEqualTo(ImportOutcome.FAILED);
+        assertThat(imports.state(ENVIRONMENT, ArchitectureImportKind.FULL_REACTIONS).lastOutcome())
+                .describedAs("and so does the import of the reactions")
                 .isEqualTo(ImportOutcome.FAILED);
         buildWhatIsOwed();
 
@@ -374,6 +408,9 @@ class LandscapeChainIT extends BrowserTestBase {
         assertThat(page(ROOT + "/systems/orders/system-architecture/building-block-view/whitebox-view/"))
                 .describedAs("a part that was skipped serves on from its earlier publication")
                 .contains("orders-intake");
+        assertThat(reactionGraph().path("snapshot").asString())
+                .describedAs("the republished shell carries the graph that was stored before the observer went down")
+                .isEqualTo(graphBefore);
 
         // The component has a page of its own, which is a route that did not exist until this import.
         open(ROOT + "/systems/tariffs/system-architecture/building-block-view/whitebox-view/");
@@ -398,7 +435,7 @@ class LandscapeChainIT extends BrowserTestBase {
             return;
         }
         // The catch-up import at startup may already have stored the landscape, or may hold the import lock
-        // right now - so the import is asked for until the model and both artifacts have been read.
+        // right now - so the import is asked for until the model, both artifacts and the reactions have been read.
         importUntil(this::everythingWasImportedOnce, "the landscape and its artifacts are imported");
         // Asked for outright rather than left to the import: an import that finds the landscape it already
         // stored asks for nothing.
@@ -409,7 +446,7 @@ class LandscapeChainIT extends BrowserTestBase {
 
     private boolean everythingWasImportedOnce() {
         return List.of(ArchitectureImportKind.MODEL, ArchitectureImportKind.OPENAPI_SPEC,
-                        ArchitectureImportKind.DATABASE_SCHEMA).stream()
+                        ArchitectureImportKind.DATABASE_SCHEMA, ArchitectureImportKind.FULL_REACTIONS).stream()
                 .allMatch(kind -> imports.state(ENVIRONMENT, kind).hasEverSucceeded());
     }
 
@@ -471,6 +508,15 @@ class LandscapeChainIT extends BrowserTestBase {
                 .filter(published -> !published.getValue().equals(before.get(published.getKey())))
                 .map(Map.Entry::getKey)
                 .toList();
+    }
+
+    /** The reaction graph of the main environment, as the site serves it. */
+    private JsonNode reactionGraph() throws Exception {
+        String body = mockMvc.perform(get(ROOT + "/reaction-graph.json"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andReturn().getResponse().getContentAsString();
+        return JsonMapper.builder().build().readTree(body);
     }
 
     /** Fetched from the service, where the security headers and the resolution to {@code index.html} apply. */
@@ -549,6 +595,7 @@ class LandscapeChainIT extends BrowserTestBase {
         tariffsHas("""
                 {"name": "tariffs-table", "type": "BACKEND_SERVICE"}""");
         stub("/docs-api/systems/tariffs/messages", "{\"messages\": []}");
+        tagged("/api/v2/graphs", "\"graph-1\"", REACTION_GRAPH);
     }
 
     private static void tariffsHas(String components) {
@@ -563,6 +610,22 @@ class LandscapeChainIT extends BrowserTestBase {
         ARCH_REPO.resetAll();
         ARCH_REPO.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(503)));
     }
+
+    /**
+     * What the reaction observer saw: orders-intake calling tariffs, and the reaction it replaced. The
+     * observer-v2 fields a reader's viewer needs are all in it, so that they are seen to survive the chain.
+     */
+    private static final String REACTION_GRAPH = """
+            {"fingerprint": "graph-1", "graph": {"nodes": [
+              {"nodeType": "HTTP_OPERATION", "id": "I1", "interfaceType": "http_request",
+               "fqn": "tariffs GET /prices", "provider": "tariffs", "method": "GET", "path": "/prices"},
+              {"nodeType": "REACTION", "id": "R1", "system": "orders", "component": "orders-intake", "median": 4,
+               "status": "ACTIVE", "reactionModelVersion": 3, "unidentifiedActionsRatio": 0.25,
+               "lastObserved": "2026-11-30"},
+              {"nodeType": "REACTION", "id": "R0", "system": "orders", "component": "orders-intake", "median": 1,
+               "status": "SUPERSEDED", "reactionModelVersion": 2, "unidentifiedActionsRatio": 1}],
+             "edges": [{"edgeType": "ACTION", "sourceId": "R1", "targetId": "I1"},
+                       {"edgeType": "PREDECESSOR", "sourceId": "R1", "targetId": "R0"}]}}""";
 
     /**
      * The specification of {@code orders-intake}: two tags, one of which nothing uses, and a deprecated
