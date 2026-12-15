@@ -10,11 +10,10 @@
  * belong together, and sorting them one by one would tear a group apart.
  */
 
-/** How many body rows a table has before it gets a filter. */
-const FILTER_THRESHOLD = 15;
-
-/** How many comma-separated items a cell shows before the rest go behind the chip. */
-const CELL_THRESHOLD = 3;
+import {
+    CELL_THRESHOLD, collapsedLabel, compareCells, emptyMessage, isCandidateShape, isNumericColumn, markPattern,
+    needsFilter, nextDirection, rowMatches, splitItems, wordsOf,
+} from './tableControls.model.mjs';
 
 /** Marks a cell this module has collapsed, so a route update on the same page does not collapse it twice. */
 const COLLAPSED = 'data-jeap-doc-cell-collapsed';
@@ -24,11 +23,6 @@ const OPENED_BY_FILTER = 'data-jeap-doc-opened-by-filter';
 
 /** Marks a table this module has enhanced, so a route update on the same page does not enhance it twice. */
 const ENHANCED = 'data-jeap-doc-table-controls';
-
-const COLLATOR = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
-
-/** Digits, separators and whitespace, with at least one digit. */
-const NUMERIC = /^[\d\s'’.,]*\d[\d\s'’.,]*$/;
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -62,39 +56,19 @@ function searchIcon() {
                               + '1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z', null]], 'jeapTableFilterIcon');
 }
 
-function comparable(text) {
-    return text.replaceAll(/['’]/g, '').trim();
-}
-
 function isCandidate(table) {
-    if (table.hasAttribute(ENHANCED) || !table.tHead || table.tBodies.length !== 1) {
-        return false;
-    }
-    const header = table.tHead.rows[0];
-    if (!header || ![...header.cells].some((cell) => cell.textContent.trim())) {
-        return false;
-    }
-    return !table.tBodies[0].querySelector('[rowspan], [colspan]');
-}
-
-function escapeForPattern(word) {
-    return word.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-}
-
-/**
- * The direction a click on a column header moves to: ascending, then descending, then back to the order the
- * page was written in. A click on another column starts that cycle over.
- */
-function nextDirection(sorted, column) {
-    if (sorted.column !== column || sorted.direction === 'none') {
-        return 'ascending';
-    }
-    return sorted.direction === 'ascending' ? 'descending' : 'none';
+    const header = table.tHead?.rows[0];
+    return isCandidateShape({
+        enhanced: table.hasAttribute(ENHANCED),
+        bodies: table.tBodies.length,
+        headerTexts: header ? [...header.cells].map((cell) => cell.textContent) : null,
+        mergedBodyCell: table.tBodies.length === 1 && Boolean(table.tBodies[0].querySelector('[rowspan], [colspan]')),
+    });
 }
 
 /** Wraps every match of the words in a `mark`, on text nodes only. */
 function mark(row, words) {
-    const pattern = new RegExp(words.map(escapeForPattern).join('|'), 'gi');
+    const pattern = markPattern(words);
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
     const texts = [];
     while (walker.nextNode()) {
@@ -130,35 +104,6 @@ function unmark(body) {
     }
 }
 
-/**
- * The cell's children as items, split at the commas between them.
- * <p>
- * <b>A separator is a child of the cell that is nothing but a comma</b>, which is what a generated list of
- * links or code spans leaves between two items. A comma inside a longer text node is prose - a description
- * reading "orders, invoices and returns" is one item, not three - so nothing is split there, and a cell of
- * prose is never collapsed however many commas it has.
- * <p>
- * A separator belongs to the item that follows it, so hiding the items after the third hides their commas
- * with them.
- */
-function itemsOf(cell) {
-    const items = [];
-    let current = null;
-    for (const node of cell.childNodes) {
-        if (node.nodeType === Node.TEXT_NODE && node.nodeValue.trim() === ',') {
-            current = [node];
-            items.push(current);
-            continue;
-        }
-        if (current === null) {
-            current = [];
-            items.push(current);
-        }
-        current.push(node);
-    }
-    return items;
-}
-
 /** Shows or hides what a collapsed cell holds behind its chip. */
 function setExpanded(cell, expanded) {
     const rest = cell.querySelector(':scope > .jeapCellRest');
@@ -168,7 +113,7 @@ function setExpanded(cell, expanded) {
     }
     rest.hidden = !expanded;
     more.setAttribute('aria-expanded', String(expanded));
-    more.textContent = expanded ? 'show fewer' : `+${more.dataset.rest} more`;
+    more.textContent = collapsedLabel(expanded, more.dataset.rest);
 }
 
 /**
@@ -181,7 +126,7 @@ function collapseCells(table) {
             if (cell.hasAttribute(COLLAPSED)) {
                 continue;
             }
-            const items = itemsOf(cell);
+            const items = splitItems(cell.childNodes);
             if (items.length <= CELL_THRESHOLD) {
                 continue;
             }
@@ -194,7 +139,7 @@ function collapseCells(table) {
             more.className = 'jeapCellMore';
             more.dataset.rest = String(items.length - CELL_THRESHOLD);
             more.setAttribute('aria-expanded', 'false');
-            more.textContent = `+${more.dataset.rest} more`;
+            more.textContent = collapsedLabel(false, more.dataset.rest);
             more.addEventListener('click', () => setExpanded(cell, rest.hidden));
             cell.append(rest, more);
             cell.setAttribute(COLLAPSED, 'true');
@@ -242,7 +187,7 @@ function enhance(table) {
             headers[column].setAttribute('aria-sort', next);
         }
         const order = next === 'none' ? written : [...written].sort((a, b) => {
-            const compared = COLLATOR.compare(comparable(cellText(a, column)), comparable(cellText(b, column)));
+            const compared = compareCells(cellText(a, column), cellText(b, column));
             return next === 'descending' ? -compared : compared;
         });
         body.append(...order);
@@ -256,7 +201,7 @@ function enhance(table) {
         if (!title) {
             return;
         }
-        const numeric = written.length > 0 && written.every((row) => NUMERIC.test(cellText(row, column).trim()));
+        const numeric = isNumericColumn(written.map((row) => cellText(row, column)));
         if (numeric) {
             header.classList.add('jeapTableNumeric');
             written.forEach((row) => row.cells[column]?.classList.add('jeapTableNumeric'));
@@ -274,7 +219,7 @@ function enhance(table) {
         header.append(button);
     });
 
-    if (written.length <= FILTER_THRESHOLD) {
+    if (!needsFilter(written.length)) {
         return;
     }
 
@@ -302,14 +247,14 @@ function enhance(table) {
     table.before(bar);
 
     function filter(query) {
-        const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+        const words = wordsOf(query);
         closeWhatTheFilterOpened(body);
         unmark(body);
         emptyRow?.remove();
         emptyRow = null;
         let shown = 0;
         for (const row of written) {
-            const matches = words.every((word) => rowText.get(row).includes(word));
+            const matches = rowMatches(rowText.get(row), words);
             row.hidden = !matches;
             if (matches) {
                 shown++;
@@ -332,7 +277,7 @@ function enhance(table) {
             emptyRow.className = 'jeapTableEmpty';
             const cell = document.createElement('td');
             cell.colSpan = headers.length;
-            cell.textContent = `No row contains “${query.trim()}”.`;
+            cell.textContent = emptyMessage(query);
             emptyRow.append(cell);
             body.append(emptyRow);
         }
