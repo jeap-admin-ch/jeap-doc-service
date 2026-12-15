@@ -7,7 +7,6 @@ import ch.admin.bit.jeap.doc.domain.port.SchemaFetch;
 import java.util.List;
 import ch.admin.bit.jeap.doc.persistence.DocPostgresTestContainer;
 
-import ch.admin.bit.jeap.doc.domain.DocumentationBuildRunner;
 import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
 import ch.admin.bit.jeap.doc.domain.port.PublishedSite;
 import ch.admin.bit.jeap.doc.domain.port.SiteBuildException;
@@ -27,49 +26,47 @@ import java.sql.ResultSet;
 import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * What a stopping instance leaves in the database, asserted against the real one after the context has closed.
+ * That a requested build starts without waiting for a poll, and what a stopping instance leaves in the database,
+ * asserted against the real one after the context has closed.
  * <p>
- * This is the test that would have caught the behaviour the shutdown handling replaced: a build interrupted
- * while the singletons are destroyed writes its terminal state against a connection pool that may already be
- * closing, and what is left behind is a row that reads as running and a lock nobody can take. Stopping in the
- * lifecycle phase - before the pool is destroyed - is the claim, and the only way to check it is to close a real
- * context over a real database and then look, through a connection of this test's own.
+ * The unit tests say the trigger asks the pickup and the pickup runs a pass. What only a real context can say
+ * is that the two are wired to each other and to the runner, and that nothing in between needs the poll: the
+ * poll interval here is an hour, the one poll at startup happens before the request exists, and this test runs
+ * no tick of its own. So the build that starts was started by the trigger.
+ * <p>
+ * That build is then the one interrupted. This is the test that would have caught the behaviour the shutdown
+ * handling replaced: a build interrupted while the singletons are destroyed writes its terminal state against
+ * a connection pool that may already be closing, and what is left behind is a row that reads as running and a
+ * lock nobody can take. Stopping in the lifecycle phase - before the pool is destroyed - is the claim, and the
+ * only way to check it is to close a real context over a real database and then look, through a connection of
+ * this test's own. The context is started here rather than shared, because closing it is the subject.
  */
 class BuildShutdownIT {
 
-    /** The default site. {@link BuildPickupIT} shares this database and deliberately uses another one. */
-    private static final String SITE = "default";
+    /** A site of this class alone: the module's tests share one database, and the states are read per site. */
+    private static final String SITE = "shutdown-it";
 
     @Test
-    void closingTheContextMidBuild_thenNothingIsLeftRunningAndTheBuildIsAskedForAgain() throws Exception {
-        ExecutorService ticking = Executors.newSingleThreadExecutor();
+    void requestingABuild_thenItStartsWithoutAPoll_andClosingTheContextMidBuild_leavesNothingRunning()
+            throws Exception {
         ConfigurableApplicationContext context = start();
         try {
             BlockingSiteBuilder siteBuilder = context.getBean(BlockingSiteBuilder.class);
-            DocumentationBuildRunner runner = context.getBean(DocumentationBuildRunner.class);
+
             requestABuild(context);
 
-            // A tick of this test's own, beside the one the scheduler runs when the context starts. Which of the
-            // two picks the build up is a race and does not matter - what matters is that one of them is in the
-            // middle of a build when the context closes, and the latch below is what says so.
-            Future<Boolean> tick = ticking.submit(runner::runOnce);
             assertThat(siteBuilder.started.await(20, TimeUnit.SECONDS))
-                    .describedAs("a build should have started").isTrue();
+                    .describedAs("the trigger should have started a build pass on this instance")
+                    .isTrue();
 
+            // Returns once the lifecycle has stopped the runner, which waits for the build it gave up on.
             context.close();
-
-            // Whichever thread built it, this one is finished: the runner serialises its ticks.
-            tick.get(20, TimeUnit.SECONDS);
         } finally {
-            ticking.shutdownNow();
             if (context.isActive()) {
                 context.close();
             }
@@ -92,9 +89,9 @@ class BuildShutdownIT {
                         "spring.datasource.url=" + DocPostgresTestContainer.container().getJdbcUrl(),
                         "spring.datasource.username=" + DocPostgresTestContainer.container().getUsername(),
                         "spring.datasource.password=" + DocPostgresTestContainer.container().getPassword(),
-                        // Long enough that the scheduler never fires by itself: the tick under test is the one
-                        // this test starts, so that what is asserted is the shutdown and not a race with it.
                         "jeap.doc.publication.url=https://doc.example.ch",
+                        "jeap.doc.sites." + SITE + ".title=Shutdown",
+                        // An hour, so that a poll cannot be what picks the build up.
                         "jeap.doc.build.poll-interval=1h",
                         "jeap.doc.build.shutdown-timeout=15s",
                         "spring.lifecycle.timeout-per-shutdown-phase=20s",
@@ -513,7 +510,6 @@ class BuildShutdownIT {
             // What the run cost is not what this test is about.
         }
 
-        // Package-private: BuildPickupIT waits on the same latch, from the same harness.
         final CountDownLatch started = new CountDownLatch(1);
         final CountDownLatch aborted = new CountDownLatch(1);
 

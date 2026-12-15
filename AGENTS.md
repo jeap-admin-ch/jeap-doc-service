@@ -94,7 +94,7 @@ Regenerate the third-party license list after changing dependencies. Build the w
 
 When adding a driven port, account for both the full application context and partial test contexts.
 `DocServiceWiringIT` discovers public, non-sealed port interfaces automatically. Add required stubs
-to the test application shared by the persistence shutdown tests; do not add a manual port list.
+to the test application of the persistence shutdown test; do not add a manual port list.
 
 ## Cross-cutting safety rules
 

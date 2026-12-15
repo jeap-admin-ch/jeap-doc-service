@@ -31,8 +31,8 @@ and [uploads](../docs/uploads.md) for the persistence contracts.
 ## Tests
 
 - Adapter integration tests use `PostgresTestContainerBase`.
-- The shutdown tests deliberately start a partial application without upstream adapters.
-  Keep required domain-port stubs in their shared test application in `BuildShutdownIT`.
+- `BuildShutdownIT` deliberately starts a partial application without upstream adapters.
+  Keep required domain-port stubs in its test application.
 - Changes to replica routing must cover every `DisplayReads` method in `DisplayReadsAdapterIT`.
 - Run the full reactor verification when a domain dependency or migration affects application
   startup, not only this module's repository tests.

@@ -12,8 +12,7 @@ include a domain-only test command that builds dependencies from this checkout.
 - Public, non-sealed interfaces directly in `domain.port` are discovered as driven ports by
   `DocServiceWiringIT`. Nest resource handles inside their port, or use an appropriate sealed value
   type; do not accidentally declare another driven port.
-- A new required port also needs a stub in the test application shared by `BuildShutdownIT` and
-  the other persistence shutdown tests.
+- A new required port also needs a stub in the test application of `BuildShutdownIT`.
 - When changing `DisplayReads`, update its persistence adapter and both `DisplayReadsUsageTest`
   and `DisplayReadsAdapterIT`. It must not be used by work that decides a write.
 - Use `ObjectProvider` where plugin discovery permits no implementations. Do not make an optional
