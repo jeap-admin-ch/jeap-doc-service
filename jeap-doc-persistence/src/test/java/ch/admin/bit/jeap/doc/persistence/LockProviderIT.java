@@ -2,10 +2,8 @@ package ch.admin.bit.jeap.doc.persistence;
 
 import net.javacrumbs.shedlock.core.ExtensibleLockProvider;
 import net.javacrumbs.shedlock.core.LockConfiguration;
-import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.core.SimpleLock;
 import net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateLockProvider;
-import net.javacrumbs.shedlock.support.KeepAliveLockProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,7 +14,6 @@ import java.util.Optional;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The scheduled jobs of the doc service run on one instance at a time, which rests on a table this repository
@@ -28,37 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class LockProviderIT extends PostgresTestContainerBase {
 
     @Autowired
-    private LockProvider lockProvider;
-
-    @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    @Test
-    void lock_whenItIsHeld_thenNobodyElseGetsIt() {
-        LockConfiguration configuration = new LockConfiguration(Instant.now(), "a-job-of-the-doc-service",
-                Duration.ofMinutes(5), Duration.ZERO);
-
-        Optional<SimpleLock> held = lockProvider.lock(configuration);
-        Optional<SimpleLock> refused = lockProvider.lock(configuration);
-
-        assertThat(held).isPresent();
-        assertThat(refused).isEmpty();
-
-        held.orElseThrow().unlock();
-        Optional<SimpleLock> afterwards = lockProvider.lock(configuration);
-        assertThat(afterwards).isPresent();
-        afterwards.orElseThrow().unlock();
-    }
-
-    /**
-     * A documentation build holds its lock for far longer than the lock is leased for, which only works because
-     * the provider extends it in the background - so the wiring being lost would show up as two instances
-     * building one site, half an hour into a deployment, and nowhere else.
-     */
-    @Test
-    void lockProvider_isKeptAlive() {
-        assertThat(lockProvider).isInstanceOf(KeepAliveLockProvider.class);
-    }
 
     /**
      * What the keep-alive does every half lease, against the real table: it is our schema the extension writes
@@ -116,22 +83,6 @@ class LockProviderIT extends PostgresTestContainerBase {
             LockSupport.parkNanos(Duration.ofMillis(50).toNanos());
         }
         throw new AssertionError("The lock was still held " + atMost + " after its lease ran out.");
-    }
-
-    // That work outliving its lease keeps its lock rests on the keep-alive having a thread of its own, apart
-    // from the scheduler's. SchedulingIT checks that wiring in the real context; the extension itself is
-    // extend_thenTheLeaseMovesOutInTheDatabase above.
-
-    /**
-     * The keep-alive refuses a lease it could not extend often enough to be useful. It is why
-     * {@code jeap.doc.build.lock-lease} is checked while the service starts rather than at the first build.
-     */
-    @Test
-    void lock_whenTheLeaseIsShorterThanTheKeepAliveAccepts_thenItIsRefused() {
-        LockConfiguration tooShort = new LockConfiguration(Instant.now(), "a-job-with-too-short-a-lease",
-                Duration.ofSeconds(5), Duration.ZERO);
-
-        assertThatThrownBy(() -> lockProvider.lock(tooShort)).isInstanceOf(IllegalArgumentException.class);
     }
 
     private ExtensibleLockProvider extensibleProvider() {

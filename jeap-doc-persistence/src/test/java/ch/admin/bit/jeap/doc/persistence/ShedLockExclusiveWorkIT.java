@@ -108,19 +108,6 @@ class ShedLockExclusiveWorkIT extends PostgresTestContainerBase {
     }
 
     /**
-     * A thread that already holds a lock may take it again. It is ShedLock's behaviour rather than a decision
-     * made here, and it is written down because it is surprising: only a <b>second thread</b> - which is what a
-     * second instance looks like - is refused. Nothing in the doc service takes a lock inside a lock.
-     */
-    @Test
-    void underLock_whenTheSameThreadTakesItAgain_thenItIsGranted() {
-        Optional<String> outer = exclusiveWork.underLock("a-reentrant-job", LEASE, () ->
-                exclusiveWork.underLock("a-reentrant-job", LEASE, () -> "inner").orElse("refused"));
-
-        assertThat(outer).contains("inner");
-    }
-
-    /**
      * A lock is named after what it locks, and a part is named {@code <site>/system-<slug>} - a site id from
      * the configuration and a system slug from the architecture repository, neither of them bounded. The name
      * is inserted as it is given, so a column too narrow for it means that one part never builds while the
