@@ -116,7 +116,7 @@ class ShedLockExclusiveWorkIT extends PostgresTestContainerBase {
     @Test
     void underLock_whenTheNameIsLongerThanTheColumnUsedToBe_thenTheLockIsStillTaken() {
         // The prefix DocumentationBuildRunner uses, spelled out: it is package private in the domain.
-        String name = "documentationBuild-applicationplatform/system-zollanmeldung-warenverkehr-import";
+        String name = "documentationBuild-landscape-documentation/system-orders-and-shipments-history-import";
         assertThat(name.length())
                 .describedAs("a name that fits in 64 characters would prove nothing")
                 .isGreaterThan(64);
