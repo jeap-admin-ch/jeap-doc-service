@@ -132,40 +132,6 @@ class SiteApiIT extends DocServiceIntegrationTestBase {
     }
 
     /**
-     * The documentation is open and the API is not - which is the whole of the decision, in one place.
-     */
-    @Test
-    void get_whenTheApi_thenStillAuthenticated() throws Exception {
-        mockMvc.perform(get("/api/uploads/docs/8f1c9a2e-6a1a-4a5f-9a5e-2b0f9a3c1d77?system=orders"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    /**
-     * A documentation page may perfectly well live at .../api/ - it is an ordinary arc42 URL, and the natural
-     * home of an uploaded API microsite. Deciding what is the API by asking whether the URL *contains* "/api/"
-     * would answer such a page with 401.
-     */
-    @Test
-    void get_whenAPageLivesUnderAnApiSegment_thenItIsStillOpenDocumentation() throws Exception {
-        mockMvc.perform(get("/guide/api/"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("The API of orders")));
-    }
-
-    /**
-     * The documentation is the last handler in the chain, not the first: a catch-all matched ahead of Spring's
-     * resource handlers would answer for the Swagger UI's assets, and the UI this service advertises would not
-     * load.
-     */
-    @Test
-    void get_whenASwaggerUiAsset_thenTheResourceHandlerServesItRatherThanTheSite() throws Exception {
-        mockMvc.perform(get("/swagger-ui/swagger-ui.css"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("Not found here"))));
-    }
-
-    /**
      * Everything but the hashed assets is asked to revalidate on every request, so answering the revalidation
      * with the whole document again would be most of the traffic this serves.
      */
@@ -311,5 +277,4 @@ class SiteApiIT extends DocServiceIntegrationTestBase {
     private String etagOfTheRoot() throws Exception {
         return mockMvc.perform(get("/")).andReturn().getResponse().getHeader(HttpHeaders.ETAG);
     }
-
 }

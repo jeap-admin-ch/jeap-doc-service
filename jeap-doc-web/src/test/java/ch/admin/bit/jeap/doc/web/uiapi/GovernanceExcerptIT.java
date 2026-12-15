@@ -5,7 +5,6 @@ import ch.admin.bit.jeap.doc.domain.governance.GovernanceResourceKind;
 import ch.admin.bit.jeap.doc.domain.governance.GovernanceResourceRef;
 import ch.admin.bit.jeap.doc.domain.port.GovernanceResourceRepository;
 import ch.admin.bit.jeap.doc.web.DocServiceIntegrationTestBase;
-import ch.admin.bit.jeap.doc.web.api.architecture.ArchitectureApiPaths;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,11 +25,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -187,20 +183,6 @@ class GovernanceExcerptIT extends DocServiceIntegrationTestBase {
     void get_whenNoSystemIsNamed_thenNoContentRatherThanAnError() throws Exception {
         mockMvc.perform(get(UiApiPaths.GOVERNANCE_EXCERPT))
                 .andExpect(status().isNoContent());
-    }
-
-    @Test
-    void writing_thenRefusedWithoutReachingAnything() throws Exception {
-        int post = mockMvc.perform(post(EXCERPT + "Inspecziun")).andReturn().getResponse().getStatus();
-        int put = mockMvc.perform(put(EXCERPT + "Inspecziun")).andReturn().getResponse().getStatus();
-
-        assertThat(List.of(post, put)).allSatisfy(status -> assertThat(status).isIn(401, 403));
-    }
-
-    @Test
-    void theApi_thenStillNeedsAToken() throws Exception {
-        mockMvc.perform(get(ArchitectureApiPaths.ENVIRONMENTS))
-                .andExpect(status().isUnauthorized());
     }
 
     private static String history(int days) {

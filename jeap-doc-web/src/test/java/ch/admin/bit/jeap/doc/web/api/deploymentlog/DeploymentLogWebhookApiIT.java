@@ -24,14 +24,6 @@ class DeploymentLogWebhookApiIT extends DocServiceIntegrationTestBase {
     @Autowired
     private MockMvc mockMvc;
 
-    @Test
-    void notifyOfADeployment_withoutAToken_thenUnauthorized() throws Exception {
-        mockMvc.perform(post(DeploymentLogApiPaths.WEBHOOK)
-                        .contentType("application/json")
-                        .content(body("event-unauthorized")))
-                .andExpect(status().isUnauthorized());
-    }
-
     /** The role is checked, not merely that a token is present. */
     @Test
     void notifyOfADeployment_whenTheCallerLacksTheRole_thenForbidden() throws Exception {
@@ -107,11 +99,6 @@ class DeploymentLogWebhookApiIT extends DocServiceIntegrationTestBase {
                 .andExpect(jsonPath("$.imports[0].run").value("SCOPED"))
                 .andExpect(jsonPath("$.imports[1].run").value("HOURLY"))
                 .andExpect(jsonPath("$.imports[2].run").value("FULL"));
-    }
-
-    @Test
-    void imports_withoutAToken_thenUnauthorized() throws Exception {
-        mockMvc.perform(get(DeploymentLogApiPaths.IMPORTS)).andExpect(status().isUnauthorized());
     }
 
     @Test

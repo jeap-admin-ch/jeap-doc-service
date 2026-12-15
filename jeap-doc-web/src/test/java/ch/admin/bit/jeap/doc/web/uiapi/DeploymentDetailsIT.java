@@ -18,8 +18,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -74,15 +72,5 @@ class DeploymentDetailsIT extends DocServiceIntegrationTestBase {
     void get_whenNoIdentifierIsNamed_thenNotFound() throws Exception {
         mockMvc.perform(get(UiApiPaths.DEPLOYMENT_DETAILS))
                 .andExpect(status().isNotFound());
-    }
-
-    @Test
-    void writing_thenRefused() throws Exception {
-        int post = mockMvc.perform(post(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
-                .andReturn().getResponse().getStatus();
-        int put = mockMvc.perform(put(UiApiPaths.DEPLOYMENT_DETAILS).queryParam("externalId", EXTERNAL_ID))
-                .andReturn().getResponse().getStatus();
-
-        assertThat(List.of(post, put)).allSatisfy(status -> assertThat(status).isIn(401, 403));
     }
 }

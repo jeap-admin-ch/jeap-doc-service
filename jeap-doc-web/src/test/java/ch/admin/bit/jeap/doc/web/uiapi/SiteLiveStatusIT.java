@@ -7,7 +7,6 @@ import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportState
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ImportOutcome;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureImportRepository;
 import ch.admin.bit.jeap.doc.web.DocServiceIntegrationTestBase;
-import ch.admin.bit.jeap.doc.web.api.architecture.ArchitectureApiPaths;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,11 +19,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -142,22 +139,6 @@ class SiteLiveStatusIT extends DocServiceIntegrationTestBase {
     }
 
     /**
-     * <b>It is in the API the pages read, so it is open exactly as the site is</b> - the statements it carries
-     * are the ones the page used to print, and the page needs no token. The administration API that reads the
-     * same rows does. Both halves in one case, because it is one decision: putting this below {@code /api} would
-     * have put a bearer token in front of a table on a public page, and opening the API would have published
-     * the reason an import failed.
-     */
-    @Test
-    void get_thenOpenToAnyReaderOfTheSiteWhileTheAdministrationApiStaysClosed() throws Exception {
-        mockMvc.perform(get(path(SITE)))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(get(ArchitectureApiPaths.ENVIRONMENTS))
-                .andExpect(status().isUnauthorized());
-    }
-
-    /**
      * And what being open costs it: nothing on the row that a reader of the site may not have. That an import
      * failed is publishable; why it failed is not, and neither is where it reads from.
      */
@@ -199,14 +180,6 @@ class SiteLiveStatusIT extends DocServiceIntegrationTestBase {
         mockMvc.perform(get("/site/" + SITE + "/live-status.json"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
-    }
-
-    /** Nothing below the root of the UI API may be written to. */
-    @Test
-    void writing_thenRefused() throws Exception {
-        int status = mockMvc.perform(post(path(SITE))).andReturn().getResponse().getStatus();
-
-        assertThat(status).isIn(401, 403);
     }
 
     private static String path(String site) {

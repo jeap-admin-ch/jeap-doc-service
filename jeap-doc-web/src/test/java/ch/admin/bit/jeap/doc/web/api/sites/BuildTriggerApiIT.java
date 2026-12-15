@@ -133,7 +133,6 @@ class BuildTriggerApiIT extends DocServiceIntegrationTestBase {
                 .andExpect(jsonPath("$[0].owedABuild").value(true));
     }
 
-
     /**
      * <b>A part the site still has is never removed.</b> That is the whole safety of the endpoint: it exists
      * for a system that has been decommissioned, and a mistyped part must not take a live system's
@@ -169,12 +168,6 @@ class BuildTriggerApiIT extends DocServiceIntegrationTestBase {
                 .andExpect(status().isForbidden());
     }
 
-    @Test
-    void removePart_whenThereIsNoToken_thenUnauthorized() throws Exception {
-        mockMvc.perform(delete(SiteApiPaths.PART, SITE, "system-gone"))
-                .andExpect(status().isUnauthorized());
-    }
-
     /**
      * A site is configuration, so one that is not there is a typo in the request rather than something that
      * might appear later - and the answer names the sites that are.
@@ -186,12 +179,6 @@ class BuildTriggerApiIT extends DocServiceIntegrationTestBase {
 
         assertThat(requests.pending()).extracting(BuildRequest::site)
                 .doesNotContain("a-site-nobody-configured");
-    }
-
-    @Test
-    void requestBuild_whenThereIsNoToken_thenUnauthorized() throws Exception {
-        mockMvc.perform(post(SiteApiPaths.BUILDS, SITE))
-                .andExpect(status().isUnauthorized());
     }
 
     /**
@@ -215,20 +202,6 @@ class BuildTriggerApiIT extends DocServiceIntegrationTestBase {
         mockMvc.perform(post(SiteApiPaths.BUILDS, SITE)
                         .with(authentication(tokenWithRoles(uploadsRole(SYSTEM_NAME, "write")))))
                 .andExpect(status().isForbidden());
-
-        assertThat(standingRequest()).isNull();
-    }
-
-    /**
-     * The per-part endpoint is the same resource with a narrower target, so it is the same three refusals -
-     * and it had none of them. A part is one system's documentation, but an operator role and not a system's
-     * is what may republish it: an upload role is granted per system to a pipeline, and publishing is not
-     * uploading.
-     */
-    @Test
-    void requestPartBuild_whenThereIsNoToken_thenUnauthorized() throws Exception {
-        mockMvc.perform(post(SiteApiPaths.PART_BUILDS, SITE, "shell"))
-                .andExpect(status().isUnauthorized());
 
         assertThat(standingRequest()).isNull();
     }

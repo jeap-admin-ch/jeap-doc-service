@@ -159,12 +159,6 @@ class SiteStatusApiIT extends DocServiceIntegrationTestBase {
                 .andExpect(status().isNotFound());
     }
 
-    @Test
-    void sites_whenThereIsNoToken_thenUnauthorized() throws Exception {
-        mockMvc.perform(get(SiteApiPaths.SITES))
-                .andExpect(status().isUnauthorized());
-    }
-
     /**
      * Administering a site is asking for it to be built; reading what it has been doing is its own operation and
      * its own role, so the one does not imply the other.

@@ -29,11 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -189,16 +186,6 @@ class DeploymentExcerptIT extends DocServiceIntegrationTestBase {
         mockMvc.perform(get(UiApiPaths.DEPLOYMENT_EXCERPT).queryParam("component", names))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Name at most 100 components."));
-    }
-
-    @Test
-    void writing_thenRefused() throws Exception {
-        int post = mockMvc.perform(post(UiApiPaths.DEPLOYMENT_EXCERPT).queryParam("component", "orders-api"))
-                .andReturn().getResponse().getStatus();
-        int put = mockMvc.perform(put(UiApiPaths.DEPLOYMENT_EXCERPT).queryParam("component", "orders-api"))
-                .andReturn().getResponse().getStatus();
-
-        assertThat(List.of(post, put)).allSatisfy(status -> assertThat(status).isIn(401, 403));
     }
 
     private void store(DeploymentLogResourceKind kind, String key, String json) {

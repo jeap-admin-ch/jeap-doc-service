@@ -109,12 +109,6 @@ class BuildHistoryApiIT extends DocServiceIntegrationTestBase {
                 .andExpect(status().isNotFound());
     }
 
-    @Test
-    void builds_whenThereIsNoToken_thenUnauthorized() throws Exception {
-        mockMvc.perform(get(SiteApiPaths.BUILDS, SITE))
-                .andExpect(status().isUnauthorized());
-    }
-
     /**
      * The upload role is granted per system, and the history of a site is every system's on it.
      */

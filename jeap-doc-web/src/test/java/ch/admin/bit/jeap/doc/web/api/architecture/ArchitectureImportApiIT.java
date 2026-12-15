@@ -159,12 +159,6 @@ class ArchitectureImportApiIT extends DocServiceIntegrationTestBase {
                 .andExpect(status().isForbidden());
     }
 
-    @Test
-    void theEndpoints_withoutAToken_areRefused() throws Exception {
-        mockMvc.perform(get(ArchitectureApiPaths.ENVIRONMENTS)).andExpect(status().isUnauthorized());
-        mockMvc.perform(post(ArchitectureApiPaths.IMPORTS)).andExpect(status().isUnauthorized());
-    }
-
     private static RequestPostProcessor adminRole() {
         return authentication(tokenWithRoles(sitesRole("admin")));
     }

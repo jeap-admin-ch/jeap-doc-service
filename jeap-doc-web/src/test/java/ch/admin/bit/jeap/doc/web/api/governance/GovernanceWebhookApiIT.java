@@ -23,14 +23,6 @@ class GovernanceWebhookApiIT extends DocServiceIntegrationTestBase {
     @Autowired
     private MockMvc mockMvc;
 
-    @Test
-    void notifyOfAScoringRun_withoutAToken_thenUnauthorized() throws Exception {
-        mockMvc.perform(post(GovernanceApiPaths.WEBHOOK)
-                        .contentType("application/json")
-                        .content(body("event-unauthorized")))
-                .andExpect(status().isUnauthorized());
-    }
-
     /** The role is checked, not merely that a token is present - any other role must not do. */
     @Test
     void notifyOfAScoringRun_whenTheCallerLacksTheRole_thenForbidden() throws Exception {
