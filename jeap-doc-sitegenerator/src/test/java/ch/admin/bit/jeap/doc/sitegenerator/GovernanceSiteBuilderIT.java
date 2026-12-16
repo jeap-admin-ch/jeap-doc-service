@@ -63,6 +63,9 @@ class GovernanceSiteBuilderIT {
         BuildProperties properties = new BuildProperties();
         properties.setWorkspaceDirectory(workspaceRoot);
         properties.setNodeModulesDirectory(Path.of("target/site-install/node_modules").toAbsolutePath());
+        // Test-speed switches: neither changes the HTML asserted here. DocusaurusSiteBuilderIT's shell keeps both.
+        properties.setPerfLog(false);
+        properties.setMinify(false);
         PublicationProperties publication = new PublicationProperties();
         publication.setUrl("https://doc.example.ch");
 

@@ -60,3 +60,6 @@ Read [reaction graphs](../docs/reaction-graphs.md) before changing this contract
 Use the affected site-builder integration tests for generated output. Rendering and serving changes
 also need the [web browser tests](../jeap-doc-web/AGENTS.md); a generated file alone does not prove
 that a browser can use it. Reinstall reactor dependencies before running module-only tests.
+
+Other test builds switch off `perf-log` and `minify` for speed. Keep both on for the shell build of
+`DocusaurusSiteBuilderIT`: it is the build that proves the production options still produce a site.

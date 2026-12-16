@@ -53,9 +53,11 @@ import static org.mockito.Mockito.when;
  * <b>Two builds, shared by every test</b>, because a build takes many seconds and what each test asks of it
  * does not get in another's way: the shell of a landscape with one system in it, and that system's own part.
  * The shell is built the way the most demanding instance builds it - worker threads, a logo of its own,
- * reactions in one environment only, and a page with links and one with diagrams. What the configuration does
- * without a build - the Explorer routes for any base URL, a site without environments, the header bar of
- * several sites, the sidebar - is {@link DocusaurusConfigTest}'s.
+ * reactions in one environment only, and a page with links and one with diagrams. <b>It keeps the production
+ * build options</b>, minification and the performance log included: other site builds in the tests switch them
+ * off for speed, the system part here among them, so the shell is the build that proves an instance's options
+ * still produce a site. What the configuration does without a build - the Explorer routes for any base URL, a
+ * site without environments, the header bar of several sites, the sidebar - is {@link DocusaurusConfigTest}'s.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DocusaurusSiteBuilderIT {
@@ -97,6 +99,9 @@ class DocusaurusSiteBuilderIT {
                 new SiteTemplate(), new NodeProcess(properties), sourcesReadingALandscape(urls, properties));
 
         shell = builder.generate(builder.prepare(SHELL_BUILD, site, wholeSiteOf(site), GENERATED_AT));
+        // The shell has proven the production options; the system part's assertions do not depend on them.
+        properties.setPerfLog(false);
+        properties.setMinify(false);
         ofOneSystem = builder.generate(builder.prepare(SYSTEM_BUILD, site, systemPartOf(site, "orders"),
                 GENERATED_AT));
     }

@@ -57,6 +57,8 @@ Read the root build instructions before module-only runs: the site and domain ja
 the current checkout. Node 24, Docker and Chrome are prerequisites, not reasons to skip a suite.
 
 - Run against the service, not a separate static server, so CSP and serving headers apply.
+- Keep minification on for the `SiteBrowserTestBase` fixture, so the browser runs the scripts an instance
+  serves. Runner builds in tests switch it and `perf-log` off in the test `application.yml`.
 - Use installed Chrome with `setChannel("chrome")` and `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`.
 - Keep fixtures in `SiteBrowserTestBase` aligned with generated syntax.
   Test new diagram constructs in `SiteTemplateBrowserIT`, including a deliberately invalid control.

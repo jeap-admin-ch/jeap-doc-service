@@ -44,3 +44,8 @@ jeap:
       # And nothing may start a pass behind a test's back either: these tests trigger builds and then assert
       # what that produced, so a pass on the pickup thread would be a second builder of the same parts.
       pick-up-on-trigger: false
+      # Test-speed switches for the builds the runner starts. The performance log collects garbage around every
+      # phase, a third of a small build, and only an operator reads it. Minifying JavaScript and CSS is another
+      # fifth; the browser fixture in SiteBrowserTestBase keeps it, so the browser tests run minified scripts.
+      perf-log: false
+      minify: false

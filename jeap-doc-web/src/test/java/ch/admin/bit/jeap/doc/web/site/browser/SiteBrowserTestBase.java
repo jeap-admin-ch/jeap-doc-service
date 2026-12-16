@@ -1273,6 +1273,9 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
     private BuiltSite buildTheSite(Site site) {
         BuildProperties properties = new BuildProperties();
         properties.setNodeModulesDirectory(NODE_MODULES);
+        // The performance log changes nothing the browser sees, and costs a third of the build. Minification
+        // stays on: this is the site the browser tests run, and they have to run the scripts an instance serves.
+        properties.setPerfLog(false);
         try {
             workspaceRoot = Files.createTempDirectory("jeap-doc-browser-test");
         } catch (IOException e) {
