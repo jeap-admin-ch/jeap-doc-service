@@ -165,7 +165,7 @@ final class ImportedData {
      * asked; anything else owed here would be a site generation no test reads, so it is taken off the queue.
      */
     private void buildTheDeploymentSite() {
-        trigger.requestBecauseTheDeploymentLogWasImported(null);
+        trigger.requestBecauseTheDeploymentLogWasReconciled();
         requests.pending().stream()
                 .filter(request -> !request.site().equals(DEPLOYMENT_SITE))
                 .forEach(request -> requests.claim(request.part()));

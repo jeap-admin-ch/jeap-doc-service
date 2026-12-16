@@ -76,8 +76,8 @@ public class DeploymentLogPages {
     }
 
     /**
-     * The plan of the site as of the given time. A build asks for it once, with the time it is generated at, and
-     * writes every page from it.
+     * The plan of the site as of the given time. A build writes every page from one plan, which the builds of the
+     * other parts share while it stays current ({@link DeploymentLogPlans}).
      */
     public DeploymentLogSitePlan plan(Instant now) {
         Instant since = back(now, properties.getMaxAge());
@@ -94,11 +94,13 @@ public class DeploymentLogPages {
                     .add(activity);
         }
 
+        // The slugs the partition names the parts by, so that every system and project the plan has is a part.
+        Map<String, String> systemSlugs = DeploymentLogSlugs.ofSystems(index);
         Map<String, DeploymentLogSystems.SystemEntry> systemsByKey = new LinkedHashMap<>();
         index.systems().stream()
+                .filter(system -> systemSlugs.containsKey(DeploymentLogSlugs.keyOf(system.name())))
                 .sorted(Comparator.comparing(system -> DeploymentLogSlugs.keyOf(system.name())))
                 .forEach(system -> systemsByKey.putIfAbsent(DeploymentLogSlugs.keyOf(system.name()), system));
-        Map<String, String> systemSlugs = DeploymentLogSlugs.of(systemsByKey.keySet());
         List<PlannedSystem> systems = systemsByKey.entrySet().stream()
                 .map(entry -> planned(entry.getValue(), systemSlugs.get(entry.getKey()),
                         activityBySystem.getOrDefault(entry.getKey(), List.of())))
@@ -106,7 +108,7 @@ public class DeploymentLogPages {
 
         List<String> projectKeys = read(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null, content::jiraProjects)
                 .orElse(List.of());
-        Map<String, String> projectSlugs = DeploymentLogSlugs.of(projectKeys);
+        Map<String, String> projectSlugs = DeploymentLogSlugs.ofProjects(projectKeys);
         List<PlannedProject> projects = projectSlugs.entrySet().stream()
                 .map(entry -> new PlannedProject(projectKeyOf(projectKeys, entry.getKey()), entry.getValue()))
                 .toList();

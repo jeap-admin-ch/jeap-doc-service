@@ -18,6 +18,7 @@ import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportKind;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportState;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ImportOutcome;
+import ch.admin.bit.jeap.doc.domain.content.DeploymentLogContent;
 import ch.admin.bit.jeap.doc.domain.content.StaticSiteContent;
 import ch.admin.bit.jeap.doc.domain.custom.CustomProperties;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
@@ -772,6 +773,50 @@ class SiteSourcesTest {
 
         assertThat(siteJson().get("navigation").get("title").asString()).isEqualTo("Example Documentation");
         assertThat(siteJson().get("navigation").get("tabs")).isEmpty();
+    }
+
+    /**
+     * A site that is not cut on the architecture models has its parts named by its content writer. The shell's
+     * link into one of them leaves the link check, and its links to its own pages stay inside it.
+     */
+    @Test
+    void write_whenTheWriterNamesTheOtherParts_thenTheShellsLinksIntoThemLeaveTheCheck() throws IOException {
+        SiteProperties configured = new SiteProperties();
+        SiteProperties.Site deployments = new SiteProperties.Site();
+        deployments.setPerEnvironment(false);
+        deployments.setContent(DeploymentLogContent.SOURCE_ID);
+        configured.getSites().put("deployments", deployments);
+        DocumentationSites sites = new DocumentationSites(configured);
+        Site site = sites.find("deployments").orElseThrow();
+        SitePart shell = new SitePart(PartKey.shellOf("deployments"), "the site itself", "", false, List.of(),
+                List.of());
+        SitePart orders = new SitePart(PartKey.of("deployments", "system-orders"), "the system orders",
+                "systems/orders", true, List.of(), List.of("/systems/orders/"));
+        ContentWriter naming = new ContentWriter() {
+            @Override
+            public String contentSource() {
+                return DeploymentLogContent.SOURCE_ID;
+            }
+
+            @Override
+            public WrittenContent write(Site written, SitePart part, Path contentDirectory, Instant generatedAt)
+                    throws IOException {
+                Path tree = Files.createDirectories(contentDirectory.resolve(SiteSources.SINGLE_TREE));
+                Files.writeString(tree.resolve("index.md"), "The [systems](/systems/) and [orders](/systems/orders/).");
+                return new WrittenContent(Map.of(), new LinkedHashSet<>(), Map.of(), null, List.of(shell, orders));
+            }
+        };
+        PublicationProperties publication = publication();
+
+        WrittenContent written = new SiteSources(new SiteUrls(publication, ""), new DefaultResourceLoader(),
+                List.of(naming), sites, new SystemSitePartition(NO_MODEL, new NoCustomDocumentation()),
+                buildProperties, TestProvenance.of(configured, NoArchitectureModel.INSTANCE,
+                new StructureTemplates(List.of())), new AboutThisDocumentation(), publication)
+                .write(1L, site, shell, content, GENERATED_AT);
+
+        assertThat(Files.readString(content.resolve(SiteSources.SINGLE_TREE).resolve("index.md")))
+                .isEqualTo("The [systems](/systems/) and [orders](pathname:///site/deployments/systems/orders/).");
+        assertThat(written.otherParts()).containsExactly(shell, orders);
     }
 
     private static PublicationProperties publication() {

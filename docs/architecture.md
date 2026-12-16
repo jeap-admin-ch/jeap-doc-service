@@ -182,7 +182,7 @@ The other half runs on its own: nothing calls it, and it calls nothing back.
 
 **A site is published as several builds, one per part**, because one build of a whole landscape no longer fits -
 see [Generating the documentation](generation.md). A part is a set of whole URL subtrees of the site: a part per
-system, and a shell part for the site's own pages. Which parts a site has is one implementation of
+system - on a deployment site also a part per Jira project - and a shell part for the site's own pages. Which parts a site has is one implementation of
 `SitePartition` and nothing else knows the axis.
 
 1. Something asks for a **part** to be published - an upload of that system's documents, the architecture import

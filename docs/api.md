@@ -468,7 +468,7 @@ GET /api/sites/{site}/parts
 ```
 
 What the site is published as: the shell, which carries the site's own pages and whatever no other part claims,
-and one part per system. `routePrefixes` is what each of them answers for, and `contentDigest` is what its
+and one part per system - and on a [deployment site](deployment-site.md#its-parts) one per Jira project too. `routePrefixes` is what each of them answers for, and `contentDigest` is what its
 content hashed to - a build of that part publishes nothing unless its own content hashes to something else.
 
 **`ageSeconds` is the number to read.** A part nobody has rebuilt for a week either has not changed for a week
@@ -490,7 +490,7 @@ Removes what a part the site no longer has is still publishing: its objects and 
 with no body.
 
 A part exists because the site's partition says so, and on the system axis that is read from the architecture
-model - so a decommissioned system takes its part with it, and nothing else follows on its own. No build is
+model - on a deployment site from the systems and Jira projects indexes of the import - so a decommissioned system takes its part with it, and nothing else follows on its own. No build is
 asked for, none runs, and the site would go on serving that system's pages while its index no longer lists them.
 The nightly clean-up removes such a part after `jeap.doc.build.departed-part-retention`; this is how to have it
 happen today.
@@ -881,9 +881,10 @@ Log Service**.
   component of the same name.
 - Times carry the offset of this service's time zone, as for the governance excerpt.
 - Links are paths including the context path, into the site with `content: deployment-log` - the one
-  `jeap.doc.deploymentlog.excerpts.site` names where there are several. They lead to the pages of **that
-  site's newest publication**, and are `null` where that publication has no such page. Before that site is first
-  published, every link is `null`, the details pages included - also where another site was published.
+  `jeap.doc.deploymentlog.excerpts.site` names where there are several. They lead to the pages of **the newest
+  publication of each part of that site**, and are `null` where no published part has such a page. Before a
+  part of that site is first published, every link is `null`, the details pages included - also where another
+  site was published.
 - A weak `ETag` over the body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match`, as above.
 - `204` without a body where no site shows the deployment log, nothing has been imported yet, or the
   deployment log knows none of the components - for the same reason as the governance excerpt's `204`.
@@ -927,11 +928,13 @@ deployment the import stored is answered at once, without a site being rebuilt.
   are in UTC. `changelog` is `null` where the deployment has none.
 - `links` are the pages of the [deployment site](deployment-site.md) the details link to: the system's
   overview, the component's page and the view of each Jira issue of the changelog. Each is set only where the
-  site has that page. They lead to the pages of the **newest publication** of the deployment site: the build
-  that publishes the site stores which pages it wrote, and the read API only looks them up. A deployment stored
-  after that publication links to the pages that publication has - its system and component where the site
-  already shows them, and no issue view the next build only writes. **The links are optional**: before the site
-  is first published, or where they cannot be read, the deployment is answered with empty `links`. A path is
+  site has that page. They lead to the pages of the **newest publication of each part** of the deployment
+  site: the build of a part stores which pages it wrote once the part is published, and the read API only looks
+  them up. A deployment stored after a part's publication links to the pages that publication has - its system
+  and component where the site already shows them, and no issue view the next build only writes. A part that is
+  not published yet adds no links, and a part that leaves the site takes its links along. **The links are
+  optional**: before the site is first published, or where they cannot be read, the deployment is answered with
+  empty `links`. A path is
   **relative to the site's root**, without a leading slash, so that the page resolves it against the base URL
   of the site it is on.
 - A weak `ETag` over the whole body, the links included, `Cache-Control: no-cache`, and `304` for a matching

@@ -1,5 +1,10 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPartition;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
 import ch.admin.bit.jeap.doc.domain.port.ExclusiveWork;
 import ch.admin.bit.jeap.doc.domain.port.PublishedPart;
@@ -17,13 +22,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,6 +51,7 @@ class DepartedPartsTest {
 
     private static final Instant NOW = Instant.parse("2026-09-08T02:45:00Z");
     private static final String SITE = Site.DEFAULT_SITE;
+    private static final String DEPLOYMENTS = "deployments";
 
     @Mock
     private DocumentationBuildRepository builds;
@@ -108,6 +118,44 @@ class DepartedPartsTest {
                 .minusSeconds(1)));
 
         departedParts().removeWhatIsGone();
+
+        verify(publication, never()).delete(any());
+        verify(builds, never()).forgetPart(any());
+    }
+
+    /**
+     * The deployment site is cut on the systems and Jira projects of the deployment log, and a part whose system
+     * or project the indexes no longer list is departed the same way: its objects and records go after the
+     * retention, and the parts the indexes list stay.
+     */
+    @Test
+    void removeWhatIsGone_onTheDeploymentSite_thenTheDepartedSystemAndProjectPartsAreRemoved() {
+        Instant longAgo = NOW.minus(properties.getDepartedPartRetention()).minusSeconds(1);
+        when(builds.publishedPartsOf(DEPLOYMENTS)).thenReturn(List.of(
+                published(SitePart.SHELL, DEPLOYMENTS + "/1", longAgo),
+                published("system-orders", DEPLOYMENTS + "/2", longAgo),
+                published("changes-ship", DEPLOYMENTS + "/3", longAgo),
+                published("system-catalog", DEPLOYMENTS + "/4", longAgo),
+                published("changes-cat", DEPLOYMENTS + "/5", longAgo)));
+
+        departedPartsOfTheDeploymentSite(deploymentLog(List.of("orders"), List.of("SHIP"))).removeWhatIsGone();
+
+        verify(publication).delete(DEPLOYMENTS + "/4");
+        verify(publication).delete(DEPLOYMENTS + "/5");
+        verify(builds).forgetPart(PartKey.of(DEPLOYMENTS, "system-catalog"));
+        verify(builds).forgetPart(PartKey.of(DEPLOYMENTS, "changes-cat"));
+        verify(builds, never()).forgetPart(PartKey.of(DEPLOYMENTS, "system-orders"));
+        verify(builds, never()).forgetPart(PartKey.of(DEPLOYMENTS, "changes-ship"));
+        verify(builds, never()).forgetPart(PartKey.shellOf(DEPLOYMENTS));
+    }
+
+    /** Empty indexes leave the deployment site its shell alone, which is no evidence that everything left. */
+    @Test
+    void removeWhatIsGone_onTheDeploymentSite_whenTheIndexesAreEmpty_thenNothingIsRemoved() {
+        when(builds.publishedPartsOf(DEPLOYMENTS)).thenReturn(List.of(published("system-orders",
+                DEPLOYMENTS + "/2", NOW.minus(properties.getDepartedPartRetention()).minusSeconds(1))));
+
+        departedPartsOfTheDeploymentSite(deploymentLog(List.of(), List.of())).removeWhatIsGone();
 
         verify(publication, never()).delete(any());
         verify(builds, never()).forgetPart(any());
@@ -247,6 +295,29 @@ class DepartedPartsTest {
     private DepartedParts departedParts() {
         return new DepartedParts(new DocumentationSites(new SiteProperties()), partition, builds, publication,
                 properties, new OneAtATimeExclusiveWork(), Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private DepartedParts departedPartsOfTheDeploymentSite(DeploymentLogPartition deploymentLog) {
+        SiteProperties configured = new SiteProperties();
+        SiteProperties.Site deployments = new SiteProperties.Site();
+        deployments.setPerEnvironment(false);
+        deployments.setContent("deployment-log");
+        configured.setSites(new LinkedHashMap<>(Map.of(DEPLOYMENTS, deployments)));
+        return new DepartedParts(new DocumentationSites(configured), deploymentLog, builds, publication, properties,
+                new OneAtATimeExclusiveWork(), Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    /** The partition of the deployment site, over the systems and Jira projects indexes the import stored. */
+    private static DeploymentLogPartition deploymentLog(List<String> systems, List<String> projects) {
+        DeploymentLogResourceRepository resources = mock(DeploymentLogResourceRepository.class);
+        DeploymentLogResourceContent content = mock(DeploymentLogResourceContent.class);
+        byte[] index = new byte[0];
+        when(resources.find(any(), isNull())).thenAnswer(invocation -> Optional.of(new DeploymentLogResource(
+                invocation.getArgument(0), null, "\"index\"", index, 0, NOW)));
+        when(content.systems(index)).thenReturn(Optional.of(new DeploymentLogSystems(systems.stream()
+                .map(name -> new DeploymentLogSystems.SystemEntry(name, null, List.of(), List.of())).toList())));
+        when(content.jiraProjects(index)).thenReturn(Optional.of(projects));
+        return new DeploymentLogPartition(resources, content);
     }
 
     /** The axis is not what is under test here, so the parts of a site are simply said. */

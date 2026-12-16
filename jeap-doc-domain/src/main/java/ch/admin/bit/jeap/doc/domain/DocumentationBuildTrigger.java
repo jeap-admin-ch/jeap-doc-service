@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.doc.domain.port.BuildMetrics;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
 import ch.admin.bit.jeap.doc.domain.content.ContentSource;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,9 +37,10 @@ import java.util.stream.Collectors;
  * every one of those requests, so that the wall clock of a full publication is a thing the service can measure
  * across its instances. An upload does not: one part is not a publication.
  * <p>
- * <b>Only the upload names one system.</b> An import asks for the whole site: which
- * systems its landscape changed is a question this variant does not ask, because a part is a system and a
- * system is quick to generate - so asking is more machinery than rebuilding.
+ * <b>Only the upload and the scoped deployment-log import name what changed.</b> An upload names one system, and
+ * the webhook calls behind a scoped import name systems and Jira projects. Every other import asks for the whole
+ * site: which systems its landscape changed is a question this variant does not ask, because a part is a system
+ * and a system is quick to generate - so asking is more machinery than rebuilding.
  * <p>
  * <b>What a trigger names is a thing, not a part.</b> An upload names a system, the import names a system in an
  * environment; which part carries it is the {@link SitePartition}'s answer, and that is the whole reason this
@@ -172,25 +174,48 @@ public class DocumentationBuildTrigger {
     }
 
     /**
-     * Asks for every part of every site whose content is published by the deployment-log import, and reports how
-     * many parts that was. Like the governance import, there is no environment: one Deployment Log Service feeds
-     * the instance.
+     * Asks for the parts that a scoped deployment-log import changed, of every site whose content the deployment-log
+     * import publishes, and reports how many parts that was: the import of what webhook calls named, so the content
+     * source names the parts of that - the shell, and the parts of the systems and Jira projects of the scope.
+     * <p>
+     * No publication: a few parts are not one. The request carries when the first webhook call behind the import was
+     * received, and a request already pending keeps the earlier of the two, so that the webhook-to-publication
+     * metric starts at the first call the build serves.
      * <p>
      * No other import asks for such a site - sites do not trigger each other - so a change of the architecture
      * model reaches its links with the next hourly import.
-     *
-     * @param notifiedAt when the first webhook call behind the import was received, null for an import no webhook
-     *                   call asked for. A request already pending keeps the earlier of the two, so that the
-     *                   webhook-to-publication metric starts at the first call the build serves
      */
-    public int requestBecauseTheDeploymentLogWasImported(Instant notifiedAt) {
+    public int requestBecauseTheDeploymentLogWasImported(DeploymentLogImportScope scope) {
+        int requested = 0;
+        for (Site site : sites.all()) {
+            ContentSource source = contentSources.of(site);
+            if (!source.publishedByTheDeploymentLogImport()) {
+                continue;
+            }
+            List<SitePart> parts = source.partsChangedBy(site, scope);
+            requestParts(parts, BuildTrigger.IMPORT, null, false, scope.notifiedAt());
+            metrics.triggered(site.id(), BuildTrigger.IMPORT, parts.size());
+            requested += parts.size();
+        }
+        return requested;
+    }
+
+    /**
+     * Asks for every part of every site whose content the deployment-log import publishes, after an hourly or a
+     * full import, and reports how many parts that was. Like the governance import, there is no environment: one
+     * Deployment Log Service feeds the instance.
+     * <p>
+     * Every part, whatever the import found: the lists of a part are counted back from now, so they move without a
+     * change of the data. A part whose content did not move is not generated.
+     */
+    public int requestBecauseTheDeploymentLogWasReconciled() {
         int requested = 0;
         for (Site site : sites.all()) {
             if (!contentSources.of(site).publishedByTheDeploymentLogImport()) {
                 continue;
             }
             List<SitePart> parts = partition.partsOf(site);
-            requestParts(parts, BuildTrigger.IMPORT, Publication.askedAt(clock.instant()), false, notifiedAt);
+            requestParts(parts, BuildTrigger.IMPORT, Publication.askedAt(clock.instant()), false);
             metrics.triggered(site.id(), BuildTrigger.IMPORT, parts.size());
             requested += parts.size();
         }

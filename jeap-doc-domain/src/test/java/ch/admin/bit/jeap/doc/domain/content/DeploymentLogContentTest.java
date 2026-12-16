@@ -4,18 +4,29 @@ import ch.admin.bit.jeap.doc.domain.ContentSourcePartition;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.NoCustomDocumentation;
 import ch.admin.bit.jeap.doc.domain.Site;
+import ch.admin.bit.jeap.doc.domain.SitePart;
 import ch.admin.bit.jeap.doc.domain.SiteProperties;
 import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
 import ch.admin.bit.jeap.doc.domain.SiteEnvironment;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,8 +36,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * The deployment-log content source: one tree, published by the deployment-log import, and refused where no
- * Deployment Log Service is configured for it.
+ * The deployment-log content source: one tree in parts, published by the deployment-log import, and refused where
+ * no Deployment Log Service is configured for it.
  */
 class DeploymentLogContentTest {
 
@@ -67,11 +78,11 @@ class DeploymentLogContentTest {
     }
 
     /**
-     * One part, whatever the architecture repositories know: the deployment site documents the deployment log's
-     * systems, not the architecture model's, and it is built whole.
+     * The parts come from the deployment log, whatever the architecture repositories know: the deployment site
+     * documents the deployment log's systems and Jira projects, not the architecture model's.
      */
     @Test
-    void partition_whenArchitectureModelsAreImported_thenTheSiteIsTheShellAlone() {
+    void partition_whenArchitectureModelsAreImported_thenThePartsAreTheDeploymentLogsSystemsAndProjects() {
         ArchitectureModelSource models = mock(ArchitectureModelSource.class);
         when(models.isConfiguredFor(any())).thenReturn(true);
         when(models.read(any())).thenReturn(new ArchitectureSnapshot(ArchitectureModel.of(List.of(
@@ -84,16 +95,52 @@ class DeploymentLogContentTest {
         properties.setSites(new LinkedHashMap<>(Map.of("deployments", deployments)));
         DocumentationSites sites = new DocumentationSites(properties);
         ContentSourcePartition partition = new ContentSourcePartition(new ContentSources(List.of(
-                new SystemDocumentationContent(models, new NoCustomDocumentation()), content(true)), sites));
+                new SystemDocumentationContent(models, new NoCustomDocumentation()),
+                content(true, List.of("billing"), List.of("BILL"))), sites));
 
-        assertThat(partition.partsOf(sites.find("deployments").orElseThrow())).singleElement()
-                .satisfies(part -> assertThat(part.isShell()).isTrue());
+        assertThat(partition.partsOf(sites.find("deployments").orElseThrow())).extracting(SitePart::id)
+                .containsExactly("shell", "system-billing", "changes-bill");
+    }
+
+    /**
+     * A scoped import changed the shell, the parts of its systems, whether their versions flowed or their current
+     * state changed, and the parts of its Jira projects; a name the indexes do not list has no part.
+     */
+    @Test
+    void partsChangedBy_aScopedImport_thenTheShellAndThePartsOfItsSystemsAndProjects() {
+        DeploymentLogContent content = content(true, List.of("billing", "Orders", "shipping"),
+                List.of("BILL", "SHOP"));
+        DeploymentLogImportScope scope = DeploymentLogImportScope.of(new DeploymentLogImportScope.DeploymentNotice(
+                        "orders-api-1", null, LocalDate.of(2026, 8, 27)), "ORDERS", false, Set.of("SHOP", "CAT"))
+                .merge(DeploymentLogImportScope.of(new DeploymentLogImportScope.DeploymentNotice(
+                        "shipping-api-1", null, LocalDate.of(2026, 8, 27)), "shipping", true, Set.of()));
+
+        assertThat(content.partsChangedBy(site(List.of()), scope)).extracting(SitePart::id)
+                .containsExactly("shell", "system-orders", "system-shipping", "changes-shop");
     }
 
     private static DeploymentLogContent content(boolean configured) {
+        return content(configured, List.of(), List.of());
+    }
+
+    /** Over what the import stored: a systems index and a Jira projects index. */
+    private static DeploymentLogContent content(boolean configured, List<String> systems, List<String> projects) {
         DeploymentLogUpstream upstream = mock(DeploymentLogUpstream.class);
         when(upstream.isConfigured()).thenReturn(configured);
-        return new DeploymentLogContent(upstream);
+        DeploymentLogResourceRepository resources = mock(DeploymentLogResourceRepository.class);
+        DeploymentLogResourceContent content = mock(DeploymentLogResourceContent.class);
+        byte[] systemsIndex = "systems".getBytes(StandardCharsets.UTF_8);
+        byte[] projectsIndex = "projects".getBytes(StandardCharsets.UTF_8);
+        when(resources.find(DeploymentLogResourceKind.SYSTEMS_INDEX, null)).thenReturn(Optional.of(
+                new DeploymentLogResource(DeploymentLogResourceKind.SYSTEMS_INDEX, null, "\"s\"", systemsIndex,
+                        systemsIndex.length, Instant.EPOCH)));
+        when(resources.find(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null)).thenReturn(Optional.of(
+                new DeploymentLogResource(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null, "\"p\"",
+                        projectsIndex, projectsIndex.length, Instant.EPOCH)));
+        when(content.systems(systemsIndex)).thenReturn(Optional.of(new DeploymentLogSystems(systems.stream()
+                .map(name -> new DeploymentLogSystems.SystemEntry(name, null, List.of(), List.of())).toList())));
+        when(content.jiraProjects(projectsIndex)).thenReturn(Optional.of(projects));
+        return new DeploymentLogContent(upstream, resources, content);
     }
 
     private static Site site(List<SiteEnvironment> environments) {

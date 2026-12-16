@@ -189,6 +189,91 @@ class BuildPickUpOrderTest {
     }
 
     /**
+     * A deployment reported while a full publication waits: its parts, the shell last among them, go before the
+     * remaining parts of the publication. The shell and the system part joined the publication's requests and
+     * keep its instant; the Jira project part was asked for by the call itself.
+     */
+    @Test
+    void of_whenAWebhookCallAsksDuringAFullPublication_thenItsPartsAreTakenBeforeTheRest() {
+        Instant called = NOW.plusSeconds(600);
+        List<BuildRequest> pending = new ArrayList<>();
+        for (int system = 0; system < 20; system++) {
+            pending.add(request("system-" + system, NOW));
+        }
+        pending.add(notified("system-orders", NOW, called));
+        pending.add(notified("changes-shop", called.plusMillis(300), called));
+        pending.add(notified(SitePart.SHELL, NOW, called));
+
+        for (int seed = 1; seed <= 5; seed++) {
+            List<PartKey> order = partsOf(BuildPickUpOrder.of(pending, allTheSameSize(), new Random(seed)));
+
+            assertThat(order.subList(0, 2)).containsExactlyInAnyOrder(part("system-orders"), part("changes-shop"));
+            assertThat(order.get(2)).isEqualTo(part(SitePart.SHELL));
+            assertThat(order).hasSize(23);
+        }
+    }
+
+    /** Among the requests webhook calls led to, the earlier call goes first, whatever the sizes. */
+    @Test
+    void of_whenTwoWebhookCallsWait_thenTheEarlierCallComesFirst() {
+        List<BuildRequest> pending = List.of(
+                notified("system-later", NOW, NOW.plusSeconds(60)),
+                notified("system-earlier", NOW, NOW));
+
+        List<PartKey> order = partsOf(BuildPickUpOrder.of(pending,
+                pages(Map.of("system-later", 5000, "system-earlier", 3)), new Random(1)));
+
+        assertThat(order).containsExactly(part("system-earlier"), part("system-later"));
+    }
+
+    /**
+     * The lead of a webhook call ends: a request that has waited longer than the lead is not overtaken any more,
+     * so a steady stream of deployments cannot hold up an upload for ever.
+     */
+    @Test
+    void of_whenARequestWithoutACallWaitedLongerThanTheLead_thenItStaysFirst() {
+        Instant called = NOW.plus(BuildPickUpOrder.WEBHOOK_LEAD).plusSeconds(1);
+        List<BuildRequest> pending = List.of(
+                notified("system-deployed", called, called),
+                request("system-uploaded", NOW));
+
+        List<PartKey> order = partsOf(BuildPickUpOrder.of(pending, allTheSameSize(), new Random(1)));
+
+        assertThat(order).containsExactly(part("system-uploaded"), part("system-deployed"));
+    }
+
+    /** A call never makes a request wait longer than its own age would. */
+    @Test
+    void of_whenAWebhookCallJoinsARequestOlderThanTheLead_thenItKeepsItsAge() {
+        Instant asked = NOW.minus(BuildPickUpOrder.WEBHOOK_LEAD).minusSeconds(3600);
+        List<BuildRequest> pending = List.of(
+                request("system-uploaded", NOW.minus(BuildPickUpOrder.WEBHOOK_LEAD).minusSeconds(60)),
+                notified("system-deployed", asked, NOW));
+
+        List<PartKey> order = partsOf(BuildPickUpOrder.of(pending, allTheSameSize(), new Random(1)));
+
+        assertThat(order).containsExactly(part("system-deployed"), part("system-uploaded"));
+    }
+
+    /**
+     * The first publication in parts, after a whole-site one: the old shell answers for every part until the new
+     * one replaces it. A webhook call must not publish the new shell before the parts that were never published.
+     */
+    @Test
+    void of_whenAPartOfTheSiteWasNeverPublished_thenTheShellOfAWebhookCallWaitsForIt() {
+        List<BuildRequest> pending = List.of(
+                request("system-never-published", NOW),
+                notified("system-orders", NOW, NOW.plusSeconds(600)),
+                notified(SitePart.SHELL, NOW, NOW.plusSeconds(600)));
+
+        List<PartKey> order = partsOf(BuildPickUpOrder.of(pending,
+                pages(Map.of("system-orders", 40, SitePart.SHELL, 40)), new Random(1)));
+
+        assertThat(order).containsExactly(part("system-orders"), part("system-never-published"),
+                part(SitePart.SHELL));
+    }
+
+    /**
      * The order carries the requests, because when a part was asked for is what decides whether a pass that
      * has already built it offers it again. These cases are about which part comes first.
      */
@@ -207,6 +292,10 @@ class BuildPickUpOrderTest {
 
     private static BuildRequest request(String part, Instant requestedAt) {
         return new BuildRequest(part(part), requestedAt, BuildTrigger.IMPORT, null, false);
+    }
+
+    private static BuildRequest notified(String part, Instant requestedAt, Instant notifiedAt) {
+        return new BuildRequest(part(part), requestedAt, BuildTrigger.IMPORT, null, false, notifiedAt);
     }
 
     private static PartKey part(String part) {

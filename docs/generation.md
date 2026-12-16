@@ -12,8 +12,10 @@ same documentation showing the state of a different stage.
 
 A site configured with `per-environment: false` has no environments: it is **one tree**, served at the site root.
 The generator writes it to `content/tree` rather than to one directory per environment, and the site template
-mounts it at the root - with no environment switcher, no banner and no environment in a search. Its only part is
-the shell.
+mounts it at the root - with no environment switcher, no banner and no environment in a search. Which parts it
+has is its content source's: a static site and a governance site have only the shell, a deployment site a part
+per system and per Jira project. Each of those parts owns a subtree of the one tree, as a system part does in a
+site with environments.
 
 **What a part contains is its site's content source's.** The documentation of the systems is what is described
 below; a static site is its uploaded tree, written as it is, with a generated root page only where the tree brings
@@ -30,6 +32,9 @@ the pieces as one site.
 | A **part** | What is generated, published and served as a unit: a set of whole URL subtrees of the site |
 | The **shell** part | The site's own pages - the root page of each environment, the systems index, the page about the documentation - and whatever no other part claims |
 | A **system** part | One system, in every environment of the site: `/systems/orders/`, `/dev/systems/orders/`, and so on |
+
+A [deployment site](deployment-site.md#its-parts) is cut on another axis: a part per system of the Deployment
+Log Service at `/systems/<slug>/`, and a part per Jira project at `/changes/<slug>/`.
 
 A part is a whole URL subtree and not an arbitrary set of pages, and that is not a preference: a Docusaurus
 build puts everything it emits under its own base URL, so a request has to resolve to exactly one part. The
@@ -636,6 +641,17 @@ in no tree the shell's build can see: the generator names them in `environments.
 hangs one link per system under the systems index. The category is found by a custom property in its
 `_category_.json` rather than by its label.
 
+**A deployment site's sidebar crosses its parts too.** Its shell writes the Systems and Changes categories with
+the link to every system's and every Jira project's part in `customProps.partLinks` of their `_category_.json`,
+and the template lists them after the category's own pages. A system's or a Jira project's part shows its own
+pages, and above them the fixed links the content names in `site.json` as `partWayOut`: the start page, the
+systems, the stages and the changes. The same links for every part, so that they move no part's digest.
+
+**A site without diagrams is built without the diagram plugins.** Where the content writes
+`diagramPlugins: false` into `site.json`, as the deployment site does, the template registers neither PlantUML,
+nor Mermaid, nor the reaction views, and saves their share of the fixed cost of every build. The components the
+template draws itself stay.
+
 **A link into another part stays in the reader's tab.** Such a link is rewritten to `pathname://` so that it
 escapes the build's broken-link check, and Docusaurus reads any protocol as "not this site" - which made every
 one of them open a new tab. The template passes `target="_self"` for those hrefs, in
@@ -851,7 +867,7 @@ Everything that wants documentation rebuilt asks for a **part** of a site, and n
 |-----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **An upload**               | The part that carries the system the documents are for, and the shell. An upload names a system and no environment at all, and with a part per system it does not have to. The shell holds the systems index, which changes when a system is documented for the first time. A removal asks the same way; once the site no longer has the system, only the shell is asked for. A static site's tree asks for its one part |
 | **The architecture import** | **Every part** of every site whose content is the documentation of the systems and that documents the environment it read, when it stored a *changed* landscape - see below. `jeap.doc.build.triggered` is how many parts that was                                                                                                                                                                                       |
-| **Another import**          | The one part of every site whose content the governance or the deployment-log import publishes - see [the governance import](governance-import.md) and [the deployment-log import](deployment-log-import.md) for when                                                                                                                                                                                                    |
+| **Another import**          | The shell of a governance site, after the governance import. The parts of a deployment site: after a webhook call the shell and the parts of the systems and Jira projects it named, after the hourly and the full import every part - see [the governance import](governance-import.md) and [the deployment site](deployment-site.md#when-it-is-generated)                                                              |
 | **An operator**             | The part they named, or every part of the site - `POST /api/sites/{site}/builds`, see [API](api.md). It ignores `publish-on-upload`: a site published only when something is uploaded to it is exactly the site somebody has to be able to publish by hand                                                                                                                                                               |
 
 All of them leave the same thing behind: a **request** for that part, at most one at a time. Everything else
@@ -930,7 +946,7 @@ the first three parts, waited for the slowest of them, and returned - so the oth
 tail of every batch, and then the poll interval passed with nothing running at all. On a landscape of fifty
 parts that was about half the wall clock.
 
-Four things about a pass:
+Six things about a pass:
 
 - **What is owed is read again after every build.** A pass over a whole landscape lasts minutes - one on
   ApplicationPlatform dev lasted an hour and 58 minutes - and an upload arriving in the middle of one is
@@ -952,6 +968,25 @@ Four things about a pass:
   build is about thirty milliseconds a page - banded coarsely so that parts of a similar size stay
   interchangeable and the point above still holds. A part that has never been published counts as the largest
   there is.
+- **The shell of a site goes after its other parts** asked for in the same second. It carries the links into
+  them and answers every path no published part claims, so published first it would link to parts that are not
+  there yet. A shell asked for earlier still goes first: age beats this rule, as it beats size.
+- **A request that a webhook call led to goes first.** It is ranked as if it had been asked for two hours before
+  the call, so a deployment reported during a full publication is built before the remaining parts of the
+  publication, and before an upload of the last two hours. A call that joins a pending request ranks it by the
+  call, never later than its own age. Three things follow from the rules above:
+  - **The lead ends.** A request without a call that has waited longer than two hours keeps its place, so a
+    steady stream of deployments cannot hold up an upload for ever.
+  - **The webhook's own parts and its shell share the call's second**, so the shell still goes after them. It goes
+    before the rest of the publication, which is what shows the deployment on the start page and the stages
+    soon. The rest is served from its earlier publication meanwhile. The exception is a part of the site that
+    has never been published: the shell does not take the lead over it, because nothing would serve that part's
+    pages once the new shell replaced the old one. That is what the first publication in parts after a
+    whole-site one looks like.
+  - **It goes ahead of a part that waits for slots.** A site that weighs several
+    [build slots](configuration.md#one-build-of-a-part-at-a-time-and-a-sites-weight-in-build-slots) waits at the
+    head until enough are free, and nothing behind it overtakes it. The order is read again for every slot, so a
+    webhook request that arrives meanwhile is ahead of it, not behind it - for as long as the lead lasts.
 
 **`max-concurrent-parts` is a memory decision rather than a parallelism one**: every concurrent build holds a
 Docusaurus run in the same container, and the memory of a build is what decides whether it survives at all. It

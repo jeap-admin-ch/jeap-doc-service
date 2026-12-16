@@ -49,6 +49,26 @@ public final class DeploymentLogSlugs {
         return slugs;
     }
 
+    /**
+     * The slug of every system of the systems index: the segment of its pages below {@code /systems/} and the
+     * name of its part. The site plan and the partition both take it from here, so the two cannot disagree.
+     *
+     * @return the slug of every system, keyed by its name folded to lower case
+     */
+    public static Map<String, String> ofSystems(DeploymentLogSystems index) {
+        return of(index.systems().stream().map(DeploymentLogSystems.SystemEntry::name).toList());
+    }
+
+    /**
+     * The slug of every Jira project of the Jira projects index: the segment of its pages below
+     * {@code /changes/} and the name of its part, as for {@link #ofSystems}.
+     *
+     * @return the slug of every project, keyed by its key folded to lower case
+     */
+    public static Map<String, String> ofProjects(Collection<String> keys) {
+        return of(keys);
+    }
+
     /** The key a name is looked up by in a map {@link #of} made. */
     public static String keyOf(String name) {
         return name.strip().toLowerCase(Locale.ROOT);

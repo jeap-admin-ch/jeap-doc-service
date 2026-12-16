@@ -282,6 +282,139 @@ class DocusaurusConfigTest {
     }
 
     /**
+     * The deployment site's shell builds no page of a system or a Jira project: its Systems and Changes categories
+     * name those parts, and the sidebar links each of them as a page to load, below the site's base URL.
+     */
+    @Test
+    void config_whenACategoryNamesThePartsBelowIt_thenTheSidebarLinksThemAsPagesToLoad() throws IOException {
+        installTemplate();
+        writeSingleTreeSite("""
+                "part": {"id": "shell", "shell": true, "carriesWholeEnvironments": true, "tree": "",
+                         "environments": []}""", "");
+        writeSidebarProbe("""
+                [{type: 'category', label: 'Systems', items: [{type: 'doc', id: 'systems/index'}],
+                  customProps: {partLinks: [{label: 'orders', path: '/systems/orders/'}, {label: 'shipping'}]}},
+                 {type: 'category', label: 'Stages', items: []}]""");
+
+        String sidebar = node.runAndCapture(workspace, "sidebar.js");
+
+        assertThat(sidebar).contains("""
+                "items":[{"type":"doc","id":"systems/index"},\
+                {"type":"link","label":"orders","href":"pathname:///docs/site/deployments/systems/orders/"}]""");
+        assertThat(sidebar).contains("""
+                {"type":"category","label":"Stages","items":[]}""");
+        assertThat(sidebar).describedAs("an entry with no path is left out rather than linked to undefined")
+                .doesNotContain("undefined").doesNotContain("\"label\":\"shipping\",\"href\"");
+    }
+
+    /**
+     * A system's or a Jira project's part shows its own pages after the fixed way out the content names: the
+     * same links in every such part, to pages the shell builds.
+     */
+    @Test
+    void config_whenAPartCarriesOneSubtreeAndTheSiteNamesAWayOut_thenItsSidebarStartsWithIt() throws IOException {
+        installTemplate();
+        writeSingleTreeSite("""
+                "part": {"id": "system-orders", "shell": false, "carriesWholeEnvironments": false,
+                         "tree": "systems/orders", "environments": []}""", """
+                , "partWayOut": [{"label": "Start page", "path": "/"}, {"label": "Systems", "path": "/systems/"},
+                                 {"label": "Stages", "path": "/stages/"}, {"label": "Changes", "path": "/changes/"}]""");
+        Files.createDirectories(workspace.resolve("content/" + SiteSources.SINGLE_TREE + "/systems/orders"));
+        writeSidebarProbe("[{type: 'doc', id: 'index'}]");
+
+        String sidebar = node.runAndCapture(workspace, "sidebar.js");
+
+        assertThat(sidebar).isEqualToIgnoringWhitespace("""
+                [[{"type":"link","label":"Start page","href":"pathname:///docs/site/deployments/"},
+                  {"type":"link","label":"Systems","href":"pathname:///docs/site/deployments/systems/"},
+                  {"type":"link","label":"Stages","href":"pathname:///docs/site/deployments/stages/"},
+                  {"type":"link","label":"Changes","href":"pathname:///docs/site/deployments/changes/"},
+                  {"type":"doc","id":"index"}]]""");
+    }
+
+    /**
+     * A content whose pages have no diagram builds without PlantUML, Mermaid and the reaction views, and keeps the
+     * remark plugins of what it does show - the details, tables and cell tones - and the broken-link check.
+     */
+    @Test
+    void config_whenTheContentNeedsNoDiagramPlugins_thenPlantUmlMermaidAndTheReactionViewsAreLeftOut()
+            throws IOException {
+        installTemplate();
+        writeSingleTreeSite("""
+                "part": {"id": "shell", "shell": true, "carriesWholeEnvironments": true, "tree": "",
+                         "environments": []}""", """
+                , "diagramPlugins": false""");
+        writePluginProbe();
+
+        assertThat(node.runAndCapture(workspace, "plugins.js")).isEqualToIgnoringWhitespace("""
+                {"plugins":["search-page","@docusaurus/plugin-content-docs"],"themes":[],"mermaid":false,
+                 "mermaidTheme":false,"reactionView":false,"cellTone":true,"details":true,
+                 "onBrokenLinks":"throw"}""");
+    }
+
+    /** Every other site builds with them, as it always did. */
+    @Test
+    void config_whenTheContentSaysNothingAboutDiagramPlugins_thenTheyAreThere() throws IOException {
+        installTemplate();
+        writeSingleTreeSite("""
+                "part": {"id": "shell", "shell": true, "carriesWholeEnvironments": true, "tree": "",
+                         "environments": []}""", "");
+        writePluginProbe();
+
+        assertThat(node.runAndCapture(workspace, "plugins.js")).isEqualToIgnoringWhitespace("""
+                {"plugins":["@matfsw/docusaurus-plantuml-plugin","search-page","@docusaurus/plugin-content-docs"],
+                 "themes":["@docusaurus/theme-mermaid"],"mermaid":true,"mermaidTheme":true,"reactionView":true,
+                 "cellTone":true,"details":true,"onBrokenLinks":"throw"}""");
+    }
+
+    /** A site without environments, as the deployment site is, with the given part and further keys. */
+    private void writeSingleTreeSite(String part, String more) throws IOException {
+        writeSite("""
+                {"id": "deployments", "title": "Deployments", "baseUrl": "/docs/site/deployments/",
+                 "perEnvironment": false, %s%s}
+                """.formatted(part, more));
+        writeContent("environments.json", """
+                {"environments": []}
+                """);
+        Files.createDirectories(workspace.resolve("content/" + SiteSources.SINGLE_TREE));
+    }
+
+    /** Prints the sidebar of each docs instance, with the given items standing in for the generated ones. */
+    private void writeSidebarProbe(String generatedItems) throws IOException {
+        Files.writeString(workspace.resolve("sidebar.js"), """
+                const config = require('./docusaurus.config.js');
+                const docs = config.plugins
+                    .filter((plugin) => Array.isArray(plugin))
+                    .filter((plugin) => plugin[0] === '@docusaurus/plugin-content-docs')
+                    .map((plugin) => plugin[1]);
+                Promise.all(docs.map((options) => options.sidebarItemsGenerator({
+                    defaultSidebarItemsGenerator: async () => %s,
+                    docs: [],
+                }))).then((items) => console.log(JSON.stringify(items)));
+                """.formatted(generatedItems), StandardCharsets.UTF_8);
+    }
+
+    /** Prints the plugins and themes a build registers, and which of the remark plugins its docs run. */
+    private void writePluginProbe() throws IOException {
+        Files.writeString(workspace.resolve("plugins.js"), """
+                const config = require('./docusaurus.config.js');
+                const docs = config.plugins.find((plugin) => Array.isArray(plugin)
+                    && plugin[0] === '@docusaurus/plugin-content-docs')[1];
+                const remark = docs.beforeDefaultRemarkPlugins;
+                console.log(JSON.stringify({
+                    plugins: config.plugins.map((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin().name)),
+                    themes: config.themes,
+                    mermaid: config.markdown.mermaid,
+                    mermaidTheme: 'mermaid' in config.themeConfig,
+                    reactionView: remark.includes(require('./plugins/remark-reaction-view')),
+                    cellTone: remark.includes(require('./plugins/remark-cell-tone')),
+                    details: remark.includes(require('./plugins/remark-details')),
+                    onBrokenLinks: config.onBrokenLinks,
+                }));
+                """, StandardCharsets.UTF_8);
+    }
+
+    /**
      * The template as a build installs it, a stub of the one package its configuration imports, and a script
      * that loads the configuration and prints the sidebar it built.
      */

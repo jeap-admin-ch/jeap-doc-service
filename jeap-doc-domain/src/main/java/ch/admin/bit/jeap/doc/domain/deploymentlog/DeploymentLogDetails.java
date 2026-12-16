@@ -63,8 +63,8 @@ public class DeploymentLogDetails {
     }
 
     /**
-     * The deployment and where its details link into the site: to the pages the newest publication of the site
-     * wrote, see {@link DeploymentLogLinkLookups}.
+     * The deployment and where its details link into the site: to the pages the newest publication of each part of
+     * the site wrote, see {@link DeploymentLogLinkLookups}.
      * <p>
      * <b>The links are optional; the deployment is not.</b> A deployment that is stored is answered, without links
      * before the site is first published or where they cannot be read.

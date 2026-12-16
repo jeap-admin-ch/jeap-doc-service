@@ -8,6 +8,9 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportOutcome;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportRun;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportState;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
@@ -15,6 +18,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceRef;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogVersionFlows;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogImportRepository;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
 
@@ -39,9 +43,12 @@ import java.util.stream.Stream;
 /**
  * What the deployment-log import stored, in memory and already parsed: the resources, the deployments and the
  * parser in one. A stored body is a token naming its parsed value - the parsing is the adapter's test.
+ * <p>
+ * Every change is stored as an import would store it, which records that it ended, so a plan held over it is
+ * computed again.
  */
 final class FakeDeploymentLog implements DeploymentLogResourceRepository, DeploymentLogResourceContent,
-        DeploymentLogDeploymentRepository {
+        DeploymentLogDeploymentRepository, DeploymentLogImportRepository {
 
     private static final Comparator<DeploymentLogDeployment> NEWEST_FIRST =
             Comparator.comparing(DeploymentLogDeployment::startedAt, Comparator.reverseOrder())
@@ -50,6 +57,7 @@ final class FakeDeploymentLog implements DeploymentLogResourceRepository, Deploy
     private final Map<String, Object> parsed = new HashMap<>();
     private final Map<String, DeploymentLogResource> resources = new HashMap<>();
     private final Map<String, DeploymentLogDeployment> deployments = new LinkedHashMap<>();
+    private int imports;
 
     FakeDeploymentLog environments(DeploymentLogEnvironments environments) {
         return resource(DeploymentLogResourceKind.ENVIRONMENTS, null, environments);
@@ -76,6 +84,7 @@ final class FakeDeploymentLog implements DeploymentLogResourceRepository, Deploy
     }
 
     FakeDeploymentLog deployments(DeploymentLogEntry... entries) {
+        imports++;
         for (DeploymentLogEntry entry : entries) {
             String token = "entry:" + entry.externalId();
             parsed.put(token, entry);
@@ -87,11 +96,27 @@ final class FakeDeploymentLog implements DeploymentLogResourceRepository, Deploy
     }
 
     private FakeDeploymentLog resource(DeploymentLogResourceKind kind, String key, Object value) {
+        imports++;
         String token = kind + ":" + key;
         parsed.put(token, value);
         resources.put(identity(kind, key), new DeploymentLogResource(kind, key, "\"" + token + "\"", bytes(token),
                 token.length(), Instant.EPOCH));
         return this;
+    }
+
+    // --- the imports ----------------------------------------------------------------------------------------
+
+    @Override
+    public DeploymentLogImportState state(DeploymentLogImportRun run) {
+        DeploymentLogImportState none = DeploymentLogImportState.none(run);
+        return run == DeploymentLogImportRun.HOURLY
+                ? none.finished(0, Instant.EPOCH.plusSeconds(imports), DeploymentLogImportOutcome.CHANGED, true, null)
+                : none;
+    }
+
+    @Override
+    public void save(DeploymentLogImportState state) {
+        throw new UnsupportedOperationException("the pages do not import");
     }
 
     // --- the stored resources --------------------------------------------------------------------------------

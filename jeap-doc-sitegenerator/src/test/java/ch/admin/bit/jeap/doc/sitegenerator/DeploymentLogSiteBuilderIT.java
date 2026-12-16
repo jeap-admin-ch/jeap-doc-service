@@ -3,7 +3,6 @@ package ch.admin.bit.jeap.doc.sitegenerator;
 import ch.admin.bit.jeap.doc.domain.BuildProperties;
 import ch.admin.bit.jeap.doc.domain.DeploymentLogPresentationProperties;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
-import ch.admin.bit.jeap.doc.domain.PartKey;
 import ch.admin.bit.jeap.doc.domain.PublicationProperties;
 import ch.admin.bit.jeap.doc.domain.Site;
 import ch.admin.bit.jeap.doc.domain.SitePart;
@@ -11,6 +10,7 @@ import ch.admin.bit.jeap.doc.domain.SiteProperties;
 import ch.admin.bit.jeap.doc.domain.SystemSitePartition;
 import ch.admin.bit.jeap.doc.domain.content.DeploymentLogContent;
 import ch.admin.bit.jeap.doc.domain.port.BuiltSite;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogArchitecture;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogCurrentState;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDrift;
@@ -18,8 +18,10 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEntry;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Environment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinks;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPages;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPlans;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogVersionFlows;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplates;
@@ -36,10 +38,17 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -60,13 +69,19 @@ class DeploymentLogSiteBuilderIT {
     private static final String DEPLOYMENTS = "deployments";
     private static final String BASE = "/docs/site/deployments/";
 
+    private static final Pattern HREF = Pattern.compile("href=\"?([^\" >]+)");
+
     private final FakeDeploymentLog stored = new FakeDeploymentLog();
 
-    private BuiltSite built;
-    private Path directory;
+    private BuiltSite shell;
+    private BuiltSite system;
+    private BuiltSite project;
+    private Path shellDirectory;
+    private Path systemDirectory;
+    private Path projectDirectory;
 
     @BeforeAll
-    void buildSite(@TempDir Path workspaceRoot) {
+    void buildTheParts(@TempDir Path workspaceRoot) throws Exception {
         BuildProperties properties = new BuildProperties();
         properties.setWorkspaceDirectory(workspaceRoot);
         properties.setNodeModulesDirectory(Path.of("target/site-install/node_modules").toAbsolutePath());
@@ -95,49 +110,115 @@ class DeploymentLogSiteBuilderIT {
         when(architecture.architectureSite()).thenReturn(Optional.empty());
         SiteUrls urls = new SiteUrls(publication, "/docs");
 
+        DeploymentLogContent content = new DeploymentLogContent(mock(DeploymentLogUpstream.class), stored, stored);
         SiteSources writing = new SiteSources(urls, new DefaultResourceLoader(),
-                List.of(new DeploymentLogContentWriter(pages, architecture, limits, new StructureTemplates(List.of()),
-                        urls)), sites,
+                List.of(new DeploymentLogContentWriter(pages, new DeploymentLogPlans(pages, stored), content,
+                        architecture, limits, new StructureTemplates(List.of()), urls)), sites,
                 new SystemSitePartition(NoArchitectureModel.INSTANCE, new NoCustomDocumentation()), properties,
                 TestProvenance.of(configured, NoArchitectureModel.INSTANCE, new StructureTemplates(List.of())),
                 new AboutThisDocumentation(), new PublicationProperties());
         var builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties), new SiteTemplate(),
                 new NodeProcess(properties), writing);
-        built = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT));
-        directory = built.directory();
+        // The three kinds of part, as a publication builds them: each its own Docusaurus build with the broken-link
+        // check on, and side by side, as build slots run them.
+        List<String> partIds = List.of(SitePart.SHELL, "system-shipping", "changes-ship");
+        try (ExecutorService builds = Executors.newFixedThreadPool(partIds.size())) {
+            List<Future<BuiltSite>> parts = new ArrayList<>();
+            for (int index = 0; index < partIds.size(); index++) {
+                long buildId = index + 1L;
+                SitePart part = content.partition().partOf(site, partIds.get(index)).orElseThrow();
+                parts.add(builds.submit(() -> builder.generate(builder.prepare(buildId, site, part, GENERATED_AT))));
+            }
+            shell = parts.get(0).get();
+            system = parts.get(1).get();
+            project = parts.get(2).get();
+            shellDirectory = shell.directory();
+            systemDirectory = system.directory();
+            projectDirectory = project.directory();
+        }
     }
 
     /**
-     * The pages link to each other and to the details page, and the site template fails the whole build on a
-     * link that leads nowhere - so a build that succeeds proves the paths linked to are the paths written.
+     * What the details read API links to once the parts are published: the pages each of them built, from the plan
+     * it was built with.
      */
-    /** What the details read API links to once this build is published: the pages it built. */
     @Test
-    void generate_thenTheBuiltSiteCarriesThePagesTheDetailsLinkTo() {
-        assertThat(built.deploymentLinks().generatedAt()).isEqualTo(GENERATED_AT);
-        assertThat(built.deploymentLinks().linksOf("Shipping", "shipping-api", List.of("SHIP-7")))
+    void generate_thenEachPartCarriesItsPagesTheDetailsLinkTo() {
+        DeploymentLogLinkLookup links = DeploymentLogLinkLookup.merged(List.of(shell.deploymentLinks(),
+                system.deploymentLinks(), project.deploymentLinks()));
+
+        assertThat(links.generatedAt()).isEqualTo(GENERATED_AT);
+        assertThat(links.linksOf("Shipping", "shipping-api", List.of("SHIP-7")))
                 .isEqualTo(new DeploymentLogLinks("/systems/shipping/", "/systems/shipping/components/shipping-api/",
                         Map.of("SHIP-7", "/changes/ship/ship-7/")));
+        assertThat(shell.deploymentLinks()).isEqualTo(DeploymentLogLinkLookup.none(GENERATED_AT));
+        assertThat(system.deploymentLinks().issues()).isEmpty();
+        assertThat(project.deploymentLinks().systems()).isEmpty();
     }
 
+    /**
+     * Each part builds its own pages, and only those. The pages link to each other, to the details page and into
+     * the other parts, and the site template fails a build on a link inside it that leads nowhere - so builds
+     * that succeed prove the paths linked to are the paths written.
+     */
     @Test
-    void generate_thenEveryPageOfTheDeploymentSiteIsBuiltAndTheLinksBetweenThemResolve() throws Exception {
-        assertThat(directory.resolve("index.html")).isRegularFile();
-        assertThat(directory.resolve("systems/index.html")).isRegularFile();
-        assertThat(directory.resolve("systems/shipping/index.html")).isRegularFile();
-        assertThat(directory.resolve("systems/shipping/history/ref/index.html")).isRegularFile();
-        assertThat(directory.resolve("systems/shipping/components/shipping-api/index.html")).isRegularFile();
-        assertThat(directory.resolve("stages/ref/index.html")).isRegularFile();
-        assertThat(directory.resolve("changes/ship/index.html")).isRegularFile();
-        assertThat(directory.resolve("changes/ship/ship-7/index.html")).isRegularFile();
-        assertThat(directory.resolve("deployment/index.html")).isRegularFile();
+    void generate_thenEachPartBuildsItsOwnPagesAndTheLinksBetweenThemResolve() throws Exception {
+        assertThat(shellDirectory.resolve("index.html")).isRegularFile();
+        assertThat(shellDirectory.resolve("systems/index.html")).isRegularFile();
+        assertThat(shellDirectory.resolve("stages/ref/index.html")).isRegularFile();
+        assertThat(shellDirectory.resolve("changes/index.html")).isRegularFile();
+        assertThat(shellDirectory.resolve("deployment/index.html")).isRegularFile();
+        assertThat(shellDirectory.resolve("systems/shipping")).doesNotExist();
+        assertThat(shellDirectory.resolve("changes/ship")).doesNotExist();
 
-        String overview = read(directory.resolve("systems/shipping/index.html"));
+        assertThat(systemDirectory.resolve("systems/shipping/index.html")).isRegularFile();
+        assertThat(systemDirectory.resolve("systems/shipping/history/ref/index.html")).isRegularFile();
+        assertThat(systemDirectory.resolve("systems/shipping/components/shipping-api/index.html")).isRegularFile();
+        assertThat(systemDirectory.resolve("systems/index.html")).doesNotExist();
+
+        assertThat(projectDirectory.resolve("changes/ship/index.html")).isRegularFile();
+        assertThat(projectDirectory.resolve("changes/ship/ship-7/index.html")).isRegularFile();
+        assertThat(projectDirectory.resolve("changes/index.html")).doesNotExist();
+
+        String overview = read(systemDirectory.resolve("systems/shipping/index.html"));
         assertThat(overview).contains("Current state").contains("1.2.0")
                 .contains(BASE + "systems/shipping/components/shipping-api/")
                 .contains(BASE + "deployment/?id=s2");
-        assertThat(read(directory.resolve("systems/shipping/history/ref/index.html")))
+        assertThat(read(systemDirectory.resolve("systems/shipping/history/ref/index.html")))
                 .contains("1 of 2 deployments in the last 12 months are shown; 1 more are not listed.");
+        assertThat(read(shellDirectory.resolve("systems/index.html"))).contains(BASE + "systems/shipping/");
+    }
+
+    /**
+     * The shell's sidebar lists every system and Jira project under Systems and Changes, though it builds none of
+     * their pages. A category starts closed, and is open on its own page.
+     */
+    @Test
+    void generate_thenTheShellsSidebarLinksEverySystemAndJiraProject() throws Exception {
+        assertThat(sidebarLinksOf(read(shellDirectory.resolve("index.html"))))
+                .contains(BASE + "systems/", BASE + "stages/", BASE + "changes/");
+        assertThat(sidebarLinksOf(read(shellDirectory.resolve("systems/index.html"))))
+                .containsSubsequence(BASE + "systems/", BASE + "systems/shipping/", BASE + "stages/");
+        assertThat(sidebarLinksOf(read(shellDirectory.resolve("changes/index.html"))))
+                .containsSubsequence(BASE + "changes/", BASE + "changes/ship/");
+    }
+
+    /**
+     * The sidebar of a system's or a Jira project's part shows its own pages and the way out: the start page, the
+     * systems, the stages and the changes.
+     */
+    @Test
+    void generate_thenTheSidebarOfASystemOrJiraProjectShowsItsOwnPagesAndTheWayOut() throws Exception {
+        List<String> wayOut = List.of(BASE, BASE + "systems/", BASE + "stages/", BASE + "changes/");
+
+        assertThat(sidebarLinksOf(read(systemDirectory.resolve("systems/shipping/index.html"))))
+                .startsWith(wayOut.toArray(String[]::new))
+                .contains(BASE + "systems/shipping/", BASE + "systems/shipping/components/shipping-api/")
+                .doesNotContain(BASE + "changes/ship/");
+        assertThat(sidebarLinksOf(read(projectDirectory.resolve("changes/ship/index.html"))))
+                .startsWith(wayOut.toArray(String[]::new))
+                .contains(BASE + "changes/ship/", BASE + "changes/ship/ship-7/")
+                .doesNotContain(BASE + "systems/shipping/");
     }
 
     /**
@@ -146,15 +227,28 @@ class DeploymentLogSiteBuilderIT {
      */
     @Test
     void generate_thenTheDetailsPageShowsTheSidebarButIsNotListedInIt() throws Exception {
-        Pattern sidebarEntryOfTheDetails = Pattern.compile("menu__link[^>]*" + Pattern.quote(BASE + "deployment/"));
-
-        String details = read(directory.resolve("deployment/index.html"));
+        String details = read(shellDirectory.resolve("deployment/index.html"));
         assertThat(details).contains("menu__link");
-        assertThat(sidebarEntryOfTheDetails.matcher(details).find()).isFalse();
-        assertThat(sidebarEntryOfTheDetails.matcher(read(directory.resolve("systems/index.html"))).find())
-                .isFalse();
+        assertThat(sidebarLinksOf(details)).isNotEmpty().doesNotContain(BASE + "deployment/");
+        assertThat(sidebarLinksOf(read(shellDirectory.resolve("systems/index.html"))))
+                .doesNotContain(BASE + "deployment/");
         assertThat(details).as("the component is drawn in the browser, not shown as a listing")
                 .doesNotContain("language-jeap-deployment-details");
+    }
+
+    /** No part of this site carries the diagram plugins it does not use. */
+    @Test
+    void generate_thenNoPartCarriesPlantUmlOrMermaid() throws Exception {
+        for (Path part : List.of(shellDirectory, systemDirectory, projectDirectory)) {
+            try (Stream<Path> files = Files.walk(part)) {
+                assertThat(files.filter(Files::isRegularFile)
+                        .map(file -> part.relativize(file).toString())
+                        .filter(name -> name.contains("mermaid") || name.contains("plantuml")
+                                        || name.contains("graphviz")))
+                        .describedAs("files of %s", part)
+                        .isEmpty();
+            }
+        }
     }
 
     /**
@@ -163,7 +257,7 @@ class DeploymentLogSiteBuilderIT {
      */
     @Test
     void generate_thenTheCurrentStateHasItsTonesAndTheLegend() throws Exception {
-        String overview = read(directory.resolve("systems/shipping/index.html"));
+        String overview = read(systemDirectory.resolve("systems/shipping/index.html"));
 
         assertThat(overview).contains("cellTone--info").contains("cellTone--positive").contains("cellTone--caution")
                 .contains("Legend")
@@ -180,7 +274,7 @@ class DeploymentLogSiteBuilderIT {
     /** The diagram is drawn from the page's block: a line per version, a point per deployment. */
     @Test
     void generate_thenTheComponentPageDrawsItsVersionFlow() throws Exception {
-        String component = read(directory.resolve("systems/shipping/components/shipping-api/index.html"));
+        String component = read(systemDirectory.resolve("systems/shipping/components/shipping-api/index.html"));
 
         assertThat(component).contains("data-jeap-version-flow").doesNotContain("language-jeap-version-flow")
                 .containsPattern("data-version=\"?1\\.2\\.0").containsPattern("data-version=\"?1\\.1\\.0")
@@ -237,7 +331,17 @@ class DeploymentLogSiteBuilderIT {
         return Files.readString(file, StandardCharsets.UTF_8);
     }
 
-    private static SitePart wholeSiteOf(Site site) {
-        return new SitePart(PartKey.shellOf(site.id()), "the site itself", "", true, List.of(), List.of());
+    /**
+     * The targets of the sidebar's links, in their order. The published HTML is minified: an attribute value may
+     * have lost its quotes, and the attributes come in any order.
+     */
+    private static List<String> sidebarLinksOf(String html) {
+        return Pattern.compile("<a\\s[^>]*>").matcher(html).results()
+                .map(MatchResult::group)
+                .filter(tag -> tag.contains("menu__link"))
+                .map(HREF::matcher)
+                .filter(Matcher::find)
+                .map(match -> match.group(1))
+                .toList();
     }
 }

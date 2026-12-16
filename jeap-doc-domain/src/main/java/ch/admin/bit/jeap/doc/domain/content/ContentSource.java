@@ -1,7 +1,11 @@
 package ch.admin.bit.jeap.doc.domain.content;
 
 import ch.admin.bit.jeap.doc.domain.Site;
+import ch.admin.bit.jeap.doc.domain.SitePart;
 import ch.admin.bit.jeap.doc.domain.SitePartition;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
+
+import java.util.List;
 
 /**
  * Where the content of a documentation site comes from - the systems of the architecture model and what their
@@ -45,6 +49,15 @@ public interface ContentSource {
      */
     default boolean publishedByTheDeploymentLogImport() {
         return false;
+    }
+
+    /**
+     * The parts of a site that a scoped deployment-log import may have changed: the import of what webhook calls
+     * named. Every part by default, for a source that cannot tell them apart - the hourly import asks for every part
+     * anyway.
+     */
+    default List<SitePart> partsChangedBy(Site site, DeploymentLogImportScope scope) {
+        return partition().partsOf(site);
     }
 
     /**

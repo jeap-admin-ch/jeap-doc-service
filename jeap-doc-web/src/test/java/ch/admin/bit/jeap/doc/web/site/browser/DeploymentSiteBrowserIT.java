@@ -182,6 +182,70 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
     }
 
     /**
+     * A reader goes from the shell to a system, a stage and a deployment's details and back. The shell, a system and
+     * a Jira project are separate builds, so every step into another part loads a page rather than being routed by
+     * a build that knows only its own part; the sidebar of a system or a Jira project shows its own pages and the
+     * way back to the start page, the systems, the stages and the changes.
+     */
+    @Test
+    void aReaderGoesFromTheShellToASystemAStageAndADeploymentAndBack() {
+        open(ROOT + "/");
+        Locator sidebar = page.locator("nav.menu");
+        sidebar.locator("a[href='" + ROOT + "/systems/']").click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/systems/"));
+        Locator toTheSystem = sidebar.locator("a[href='" + OVERVIEW + "']");
+        PlaywrightAssertions.assertThat(toTheSystem).hasText("orders");
+
+        markThisPageLoad();
+        toTheSystem.click();
+        page.waitForURL(url -> url.endsWith(OVERVIEW));
+        PlaywrightAssertions.assertThat(page.locator("article h1").first()).containsText("orders");
+        assertThisIsANewPageLoad();
+        PlaywrightAssertions.assertThat(sidebar.locator("a.menu__link").first()).hasAttribute("href", ROOT + "/");
+        assertThat(sidebarLabels()).startsWith("Start page", "Systems", "Stages", "Changes").contains("Components");
+        PlaywrightAssertions.assertThat(sidebar.locator("a[href='" + COMPONENT_PAGE + "']")).hasCount(0);
+        sidebar.locator("a.menu__link", new Locator.LocatorOptions().setHasText("Components")).click();
+        PlaywrightAssertions.assertThat(sidebar.locator("a[href='" + COMPONENT_PAGE + "']")).isVisible();
+
+        markThisPageLoad();
+        sidebar.locator("a[href='" + ROOT + "/stages/']").click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/stages/"));
+        assertThisIsANewPageLoad();
+        page.locator("article a[href='" + ROOT + "/stages/prod/']").click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/stages/prod/"));
+        PlaywrightAssertions.assertThat(page.locator("article h1").first()).hasText("Deployments on PROD");
+
+        page.locator("article a[href='" + DETAILS + "?id=" + EXTERNAL_ID + "']").click();
+        page.waitForURL(url -> url.contains("/deployment/?id=" + EXTERNAL_ID));
+        PlaywrightAssertions.assertThat(details("loaded").locator("h1")).containsText("orders-api (PROD)");
+
+        // And back the way the reader came, into the system's part again.
+        page.goBack();
+        page.waitForURL(url -> url.endsWith(ROOT + "/stages/prod/"));
+        page.goBack();
+        page.goBack();
+        page.waitForURL(url -> url.endsWith(OVERVIEW));
+        PlaywrightAssertions.assertThat(page.locator("article h1").first()).containsText("orders");
+
+        // Out of it to the start page, and from there into a Jira project's part.
+        markThisPageLoad();
+        sidebar.locator("a.menu__link", new Locator.LocatorOptions().setHasText("Start page")).click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/"));
+        assertThisIsANewPageLoad();
+        PlaywrightAssertions.assertThat(page.locator("article h1").first()).hasText("Deployments");
+        sidebar.locator("a[href='" + ROOT + "/changes/']").click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/changes/"));
+        markThisPageLoad();
+        sidebar.locator("a[href='" + ROOT + "/changes/ord/']").click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/changes/ord/"));
+        assertThisIsANewPageLoad();
+        PlaywrightAssertions.assertThat(page.locator("article h1").first()).hasText("ORD");
+        PlaywrightAssertions.assertThat(sidebar.locator("a.menu__link").nth(1))
+                .hasAttribute("href", ROOT + "/systems/");
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    /**
      * A cell of the current state has the color of its drift, in the light and the dark scheme, and its meaning
      * is read out rather than shown. Which cell gets which tone, and the legend, are written by the generator.
      */
@@ -244,6 +308,22 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
     }
 
     // ------------------------------------------------------------------------------------------------------
+
+    @SuppressWarnings("unchecked")
+    private List<String> sidebarLabels() {
+        return (List<String>) page.locator("nav.menu a.menu__link")
+                .evaluateAll("links => links.map(link => link.textContent.trim())");
+    }
+
+    /** Marks the page the browser has loaded, so that the next step can tell a new page load from routing. */
+    private void markThisPageLoad() {
+        page.evaluate("() => { window.jeapJourneyMark = true; }");
+    }
+
+    private void assertThisIsANewPageLoad() {
+        assertThat(page.evaluate("() => window.jeapJourneyMark === true"))
+                .describedAs("a step into another part loads a page, at %s", page.url()).isEqualTo(false);
+    }
 
     private Locator currentStateCell(String component, int column) {
         return page.locator("article table").first().locator("tbody tr")

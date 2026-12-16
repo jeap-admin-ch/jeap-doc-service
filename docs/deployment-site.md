@@ -4,6 +4,7 @@
 
 - [Configuring it](#configuring-it)
 - [Its pages](#its-pages)
+- [Its parts](#its-parts)
 - [The details of a deployment](#the-details-of-a-deployment)
 - [Links into the architecture documentation](#links-into-the-architecture-documentation)
 - [How much is listed](#how-much-is-listed)
@@ -17,8 +18,9 @@ is read from the Deployment Log Service and when, see
 ## Configuring it
 
 A site with `content: deployment-log` is generated entirely from what the deployment-log import stored. It has
-no system part, no upload and no structure template. It is shell only: one part, one build. It has **no
-environments**, because one Deployment Log Service records the deployments of every stage:
+no upload and no structure template. It is built in [parts](#its-parts): a shell, a part per system and a part
+per Jira project. It has **no environments**, because one Deployment Log Service records the deployments of
+every stage:
 
 ```yaml
 jeap:
@@ -33,7 +35,9 @@ jeap:
 
 The service refuses to start where such a site has environments, or where `jeap.doc.deploymentlog.url` and
 `jeap.doc.deploymentlog.client-registration` are not configured. Without the import, nothing would ever publish
-the site. `publish-on-upload` has no effect, since nothing is uploaded for this content. See
+the site. `publish-on-upload` has no effect, since nothing is uploaded for this content. Its parts are small, so
+the site needs no [`build.slots`](configuration.md#one-build-of-a-part-at-a-time-and-a-sites-weight-in-build-slots)
+above `1`, the default. See
 [Configuration](configuration.md#the-deployment-log-service) for the upstream and for the
 [limits of the lists](configuration.md#the-deployment-site).
 
@@ -86,6 +90,37 @@ the page carries; see [the blocks of the deployment site](generation.md#the-bloc
 The values come from the Deployment Log Service as they were delivered. Upstream text is shown as text, never
 as markup: the pages are written through the same Markdown writer as every other generated page.
 
+## Its parts
+
+The site is published as several builds, one per part, so that a deployment rebuilds only the pages it changes.
+See [Generating the documentation](generation.md#what-a-build-is) for what a part is.
+
+| Part             | Answers for        | Pages                                                                                 |
+|------------------|--------------------|---------------------------------------------------------------------------------------|
+| `shell`          | everything else    | The start page, the systems index, the stages, the changes index and the details page |
+| `system-<slug>`  | `/systems/<slug>/` | The system overview, its histories and its component pages                            |
+| `changes-<slug>` | `/changes/<slug>/` | The Jira project view and its issue views                                             |
+
+- **The parts come from the systems and the Jira projects indexes** the import stored, never from an
+  architecture model. Their slugs are the slugs of the pages, so a part follows from its identifier alone.
+- **The stages are in the shell.** A deployment changes them in any case.
+- **A system or Jira project the Deployment Log Service no longer lists** leaves the site. A request for its part
+  that is still pending builds a placeholder page, which links to the systems and the changes. The part is
+  removed once it has departed - see [Generating the documentation](generation.md#a-part-the-site-no-longer-has).
+- **The search covers the whole site**, whatever part a page is in - see [Search](search.md).
+- **The parts are built without the diagram plugins** - PlantUML, Mermaid and the reaction views. No page of the
+  site has a diagram they draw, and each plugin adds to the fixed cost of every build. The version flow, the
+  details and the cell tones are components of the site template and stay.
+
+### The navigation
+
+**The shell's sidebar lists every part.** The Systems category links to every system's part, the Changes
+category to every Jira project's part.
+
+**Inside a system's or a Jira project's part, the sidebar shows that part's own pages**, and above them fixed
+links to the start page, the systems, the stages and the changes. Another system is reached through the systems
+index. Every link from one part into another loads a page, as links between parts always do.
+
 ## The details of a deployment
 
 The site has **one** details page, `deployment/`, rather than a page per deployment: a page per deployment would
@@ -100,9 +135,10 @@ its message, start, end and duration, who started it, the deployment unit, the i
 Below them are the deployment's links, its build jobs, its properties and its changelog: the version it is
 compared to, the comment and the Jira issues, each linking into Jira and, where it has one, to its view on this
 site. A deployment without a changelog says why there may be none; an undeployment has none to show. The system
-and the component link to their pages on this site. These links lead to the pages of the site's newest
-publication, which the build stores once the site is published; before the first publication the page shows
-the details without them. Nothing else of what the Deployment Log Service delivered is
+and the component link to their pages on this site. These links lead to the pages of each part's newest
+publication: the build of a part stores which pages it wrote once the part is published. A page whose part is
+not published yet is not linked, and before the first publication the page shows the details without links.
+Nothing else of what the Deployment Log Service delivered is
 shown: the read API publishes no more - see [Security](security.md). Times are written in the zone the lists are
 written in - the time zone of the doc service - so a deployment shows the same time in a list and on its details
 page.
@@ -148,7 +184,7 @@ version per environment and the latest deployments of their components, read in 
 shows there as soon as the import stored it; no page of either site is built for it.
 
 The excerpt links into this site - a system to its overview, a component to its page with the version flow, a
-version to its details - to the pages of this site's newest publication. Where an instance
+version to its details - to the pages of the newest publication of each part. Where an instance
 has more than one site of `content: deployment-log`, `jeap.doc.deploymentlog.excerpts.site` names the one the
 excerpts link into, and the service does not start without it. An instance without such a site shows no
 deployment excerpt.
@@ -166,12 +202,28 @@ keeps its details.
 
 ## When it is generated
 
-After every hourly and full import, and after every scoped import that stored something, a build of the site is
-asked for. The windows a page shows move with time even when no data changed, which is why the hourly import
-asks for a build each time. A build over content that did not move is skipped by its digest.
+| Import                       | Asks for                                                                  |
+|------------------------------|---------------------------------------------------------------------------|
+| Scoped, after a webhook call | The shell, and the parts of the systems and Jira projects the calls named |
+| Hourly and full              | Every part, as a publication                                              |
 
-A build asked for because of a webhook call records how long it took from the first call to publication -
-`jeap.doc.deploymentlog.webhook.publication`, see [Observability](observability.md#the-deployment-log-import).
+A scoped import asks only when it stored something. A deployment changes the pages of its system, the pages of
+the Jira projects its changelog names, and the shell's lists, and nothing else. A system or Jira project the
+indexes do not list yet has no part; the next hourly import reads the indexes and asks for it.
+
+The hourly and the full import ask every time, even when no data changed: the windows a page shows move with
+time. A part over content that did not move is skipped by its digest, so an hour usually rebuilds only the parts
+whose windows moved. **A full publication** - after a new version of the doc service, since the digest covers
+it, or after a change of the site template - builds every part. The earlier publication of each part is
+served until its new one is published.
+
+**A build that a webhook call asked for is started first**, before builds asked for without one. A deployment
+reported during a full publication is therefore built before the remaining parts of the publication - see
+[the pick-up order](generation.md#how-an-instance-builds-a-pass).
+
+Each part build that a webhook call asked for, and that published its part, records how long it took from the
+first call to publication - `jeap.doc.deploymentlog.webhook.publication`, see
+[Observability](observability.md#the-deployment-log-import).
 
 ## Related
 

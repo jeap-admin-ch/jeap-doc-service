@@ -22,8 +22,10 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Envi
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPages;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPlans;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogVersionFlows;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplate;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplates;
 import ch.admin.bit.jeap.doc.markdown.Md;
@@ -40,15 +42,19 @@ import java.time.Instant;
 import java.time.Period;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -83,6 +89,9 @@ class DeploymentLogContentWriterTest {
     private final DeploymentLogPresentationProperties limits = new DeploymentLogPresentationProperties();
     private final DeploymentLogArchitecture architecture = mock(DeploymentLogArchitecture.class);
     private final StructureTemplate template = mock(StructureTemplate.class);
+    /** The source over what was stored, whose partition names the parts. */
+    private final DeploymentLogContent source = new DeploymentLogContent(mock(DeploymentLogUpstream.class), stored,
+            stored);
 
     /** No architecture model was imported, unless a case says otherwise. */
     @BeforeEach
@@ -94,7 +103,7 @@ class DeploymentLogContentWriterTest {
     void write_whenNothingWasImported_thenTheSiteSaysSo() throws IOException {
         FakeDeploymentLog empty = new FakeDeploymentLog();
 
-        writerOver(empty).write(SITE, shell(), content, NOW);
+        writerOver(empty).write(SITE, wholeSite(), content, NOW);
 
         Path tree = tree();
         assertThat(filesBelow(tree)).contains("index.md", "systems/index.md", "stages/index.md",
@@ -111,7 +120,7 @@ class DeploymentLogContentWriterTest {
     void write_thenEveryPageThePlanHasIsWritten() throws IOException {
         landscape();
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(filesBelow(tree())).contains(
                 "index.md",
@@ -139,7 +148,7 @@ class DeploymentLogContentWriterTest {
                         new DeploymentLogSystems.SystemEntry("orders", null, List.of(), List.of()),
                         new DeploymentLogSystems.SystemEntry("Shipping", " ", List.of(), List.of()))));
 
-        writerOver(ungrouped).write(SITE, shell(), content, NOW);
+        writerOver(ungrouped).write(SITE, wholeSite(), content, NOW);
 
         String systems = Files.readString(tree().resolve("systems/index.md"));
         assertThat(systems).contains("[orders](/systems/orders/)").contains("[Shipping](/systems/shipping/)")
@@ -150,7 +159,7 @@ class DeploymentLogContentWriterTest {
     void write_thenTheSystemsAreListedByGroup() throws IOException {
         landscape();
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         String systems = Files.readString(tree().resolve("systems/index.md"));
         assertThat(systems).contains("## Logistics").contains("## Without a group")
@@ -163,7 +172,7 @@ class DeploymentLogContentWriterTest {
             throws IOException {
         landscape();
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         String overview = Files.readString(tree().resolve("systems/shipping/index.md"));
         assertThat(overview)
@@ -182,7 +191,7 @@ class DeploymentLogContentWriterTest {
     void write_thenTheDriftOfACellIsItsToneAndTheLegendExplainsTheTones() throws IOException {
         landscape();
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         String overview = Files.readString(tree().resolve("systems/shipping/index.md"));
         assertThat(overview)
@@ -208,7 +217,7 @@ class DeploymentLogContentWriterTest {
                         new DeploymentLogCurrentState.Cell("PROD", "1.1.0", hoursAgo(4), "s3",
                                 DeploymentLogDrift.NONE))))));
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(Files.readString(tree().resolve("systems/shipping/index.md")))
                 .doesNotContain(":cell-tone").doesNotContain("Legend");
@@ -243,7 +252,7 @@ class DeploymentLogContentWriterTest {
                         new DeploymentLogVersionFlows.Version("1.1.0", hoursAgo(30), null, List.of(), List.of(
                                 flowDeployment("s1", "REF", hoursAgo(30), "SUCCESS"))))))));
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         String component = Files.readString(tree().resolve("systems/shipping/components/shipping-api.md"));
         assertThat(component).contains("""
@@ -261,7 +270,7 @@ class DeploymentLogContentWriterTest {
         landscape();
         stored.versionFlows(new DeploymentLogVersionFlows("Shipping", List.of()));
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(Files.readString(tree().resolve("systems/shipping/components/shipping-api.md")))
                 .doesNotContain("jeap-version-flow");
@@ -272,7 +281,7 @@ class DeploymentLogContentWriterTest {
             throws IOException {
         landscape();
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         String component = Files.readString(tree().resolve("systems/shipping/components/shipping-api.md"));
         assertThat(component)
@@ -292,7 +301,7 @@ class DeploymentLogContentWriterTest {
         landscape();
         limits.getHistory().setMaxRows(1);
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(Files.readString(tree().resolve("systems/shipping/history/ref.md")))
                 .contains("1 of 2 deployments in the last 12 months are shown; 1 more are not listed.");
@@ -302,7 +311,7 @@ class DeploymentLogContentWriterTest {
     void write_thenTheStagesAndTheChangesLinkToTheSystemsComponentsAndDetails() throws IOException {
         landscape();
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(Files.readString(tree().resolve("stages/ref.md")))
                 .contains("The deployments of all systems on REF in the last week, the newest first.")
@@ -327,7 +336,7 @@ class DeploymentLogContentWriterTest {
                                 List.of(new DeploymentLogVersionFlows.Deployment("s2", "REF", hoursAgo(5),
                                         "SUCCESS", null, List.of()))))))));
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         String component = Files.readString(tree().resolve("systems/shipping/components/shipping-api.md"));
         assertThat(component).contains("| REF | - | SUCCESS |").doesNotContain("**").doesNotContain("Latency:");
@@ -347,7 +356,7 @@ class DeploymentLogContentWriterTest {
                                 null, new DeploymentLogJiraIssues.LatestDeployment("s4", hoursAgo(2)),
                                 List.of("s4")))));
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         String project = Files.readString(tree().resolve("changes/ship/index.md"));
         assertThat(project).contains("[SHIP-7](https://jira.example.com/browse/SHIP-7)")
@@ -363,7 +372,7 @@ class DeploymentLogContentWriterTest {
                 "https://jira.example.com/browse/SHIP-7", "REF", null,
                 new DeploymentLogJiraIssues.LatestDeployment("s1", hoursAgo(24 * 40)), List.of("s1")))));
 
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(Files.readString(tree().resolve("changes/ship/index.md")))
                 .contains("No issue of SHIP was deployed in the last 30 days.")
@@ -373,7 +382,7 @@ class DeploymentLogContentWriterTest {
     /** One page for every deployment's details: it keeps the sidebar but is not in it, nor in the search. */
     @Test
     void write_thenTheDetailsPageIsOutOfTheSidebarAndTheSearch() throws IOException {
-        writer().write(SITE, shell(), content, NOW);
+        writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(Files.readString(tree().resolve("deployment.md")))
                 .contains("slug: \"/deployment/\"")
@@ -386,16 +395,39 @@ class DeploymentLogContentWriterTest {
     /** The details page writes its times in the browser, and has to write them as the lists do. */
     @Test
     void write_thenTheSiteNamesTheZoneTheTimesAreWrittenIn() throws IOException {
-        WrittenContent written = writer().write(SITE, shell(), content, NOW);
+        WrittenContent written = writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(written.siteMetadata())
-                .containsExactly(Map.entry(DeploymentLogContentWriter.DISPLAY_TIME_ZONE, DisplayTime.zone().getId()));
+                .containsEntry(DeploymentLogContentWriter.DISPLAY_TIME_ZONE, DisplayTime.zone().getId());
+    }
+
+    /**
+     * What the site template is told is the same for every part, so that it moves no part's digest: no diagram
+     * plugins, and the fixed way out of a system's or a Jira project's part.
+     */
+    @Test
+    void write_thenEveryPartTellsTheTemplateTheSameAboutTheSite() throws IOException {
+        landscape();
+
+        WrittenContent shell = writer().write(SITE, part("shell"), content.resolve("shell"), NOW);
+        WrittenContent system = writer().write(SITE, part("system-shipping"), content.resolve("system"), NOW);
+        WrittenContent project = writer().write(SITE, part("changes-ship"), content.resolve("project"), NOW);
+
+        assertThat(shell.siteMetadata())
+                .containsEntry(DeploymentLogContentWriter.DIAGRAM_PLUGINS, false)
+                .containsEntry(DeploymentLogContentWriter.PART_WAY_OUT, List.of(
+                        new DeploymentLogContentWriter.SiteLink("Start page", "/"),
+                        new DeploymentLogContentWriter.SiteLink("Systems", "/systems/"),
+                        new DeploymentLogContentWriter.SiteLink("Stages", "/stages/"),
+                        new DeploymentLogContentWriter.SiteLink("Changes", "/changes/")));
+        assertThat(system.siteMetadata()).isEqualTo(shell.siteMetadata());
+        assertThat(project.siteMetadata()).isEqualTo(shell.siteMetadata());
     }
 
     /** The details link to the pages this build wrote, once it is published - so the writer hands them on. */
     @Test
     void write_thenThePagesWrittenAreHandedOnForTheDetailsToLinkTo() throws IOException {
-        WrittenContent written = writer().write(SITE, shell(), content, NOW);
+        WrittenContent written = writer().write(SITE, wholeSite(), content, NOW);
 
         DeploymentLogPages pages = new DeploymentLogPages(stored, stored, stored, limits,
                 Clock.fixed(NOW, ZoneId.of("Europe/Zurich")));
@@ -412,14 +444,240 @@ class DeploymentLogContentWriterTest {
         Path later = Files.createDirectories(content.resolve("later"));
         Path first = Files.createDirectories(content.resolve("first"));
 
-        writer().write(SITE, shell(), first, NOW);
-        writer().write(SITE, shell(), later, NOW.plusSeconds(600));
+        writer().write(SITE, wholeSite(), first, NOW);
+        writer().write(SITE, wholeSite(), later, NOW.plusSeconds(600));
 
         for (String file : filesBelow(first.resolve(SiteSources.SINGLE_TREE))) {
             assertThat(withoutGenerationTime(later.resolve(SiteSources.SINGLE_TREE).resolve(file)))
                     .describedAs(file)
                     .isEqualTo(withoutGenerationTime(first.resolve(SiteSources.SINGLE_TREE).resolve(file)));
         }
+    }
+
+    // --- By part -----------------------------------------------------------------------------------------------
+
+    /** The shell writes the site's own pages, and no page of a system or a Jira project. */
+    @Test
+    void write_theShell_thenItWritesTheSitesOwnPagesAlone() throws IOException {
+        landscape();
+
+        writer().write(SITE, part("shell"), content, NOW);
+
+        assertThat(filesBelow(tree())).containsExactlyInAnyOrder("index.md", "systems/index.md", "stages/index.md",
+                "stages/dev.md", "stages/ref.md", "stages/prod.md", "changes/index.md", "deployment.md");
+    }
+
+    /**
+     * A system's part writes its subtree and nothing else, routed from where its build mounts it, while its links
+     * stay paths of the site.
+     */
+    @Test
+    void write_aSystemsPart_thenItWritesItsSubtreeAlone() throws IOException {
+        landscape();
+
+        writer().write(SITE, part("system-shipping"), content, NOW);
+
+        assertThat(filesBelow(tree())).containsExactlyInAnyOrder("systems/shipping/index.md",
+                "systems/shipping/history/ref.md", "systems/shipping/history/prod.md",
+                "systems/shipping/components/shipping-api.md");
+        assertThat(Files.readString(tree().resolve("systems/shipping/index.md")))
+                .contains("slug: \"/\"")
+                .contains("[shipping-api](/systems/shipping/components/shipping-api/)");
+        assertThat(Files.readString(tree().resolve("systems/shipping/history/ref.md")))
+                .contains("slug: \"/history/ref/\"")
+                .contains("[REF](/stages/ref/)");
+    }
+
+    @Test
+    void write_aJiraProjectsPart_thenItWritesItsSubtreeAlone() throws IOException {
+        landscape();
+
+        writer().write(SITE, part("changes-ship"), content, NOW);
+
+        assertThat(filesBelow(tree())).containsExactlyInAnyOrder("changes/ship/index.md", "changes/ship/ship-7.md");
+        assertThat(Files.readString(tree().resolve("changes/ship/index.md")))
+                .contains("slug: \"/\"")
+                .contains("[Deployments](/changes/ship/ship-7/)");
+        assertThat(Files.readString(tree().resolve("changes/ship/ship-7.md")))
+                .contains("slug: \"/ship-7/\"")
+                .contains("[Shipping](/systems/shipping/)");
+    }
+
+    /**
+     * A part can be asked for after its system left the deployment log, and a build without content fails. It
+     * writes a page that says so instead, until the part is removed as departed.
+     */
+    @Test
+    void write_aPartWhoseSystemLeftThePlan_thenItWritesAPlaceholder() throws IOException {
+        landscape();
+
+        writer().write(SITE, part("system-catalog"), content, NOW);
+
+        assertThat(filesBelow(tree())).containsExactly("systems/catalog/index.md");
+        assertThat(Files.readString(tree().resolve("systems/catalog/index.md")))
+                .contains("slug: \"/\"")
+                .contains("doc_search: \"exclude\"")
+                .contains("The Deployment Log Service no longer lists the system catalog.")
+                .contains("[systems](/systems/)");
+    }
+
+    /**
+     * The writer names the other parts, as its plan has them, so that the shell's links into them leave its link
+     * check - while its links to its own pages stay inside it.
+     */
+    @Test
+    void write_theShell_thenItsLinksIntoThePartsLeaveTheLinkCheck() throws IOException {
+        landscape();
+        SitePart shell = part("shell");
+
+        WrittenContent written = writer().write(SITE, shell, content, NOW);
+        CrossPartLinks.rewrite(content, shell, written.otherParts(),
+                Map.of(SiteSources.SINGLE_TREE, new CrossPartLinks.EnvironmentLinks("", "/docs/site/deployments/")));
+
+        assertThat(written.otherParts()).extracting(SitePart::id)
+                .containsExactly("system-orders", "system-shipping", "changes-ship");
+        assertThat(Files.readString(tree().resolve("index.md"))).contains("[Systems](/systems/)");
+        assertThat(Files.readString(tree().resolve("systems/index.md")))
+                .contains("[Shipping](pathname:///docs/site/deployments/systems/shipping/)");
+        assertThat(Files.readString(tree().resolve("stages/ref.md")))
+                .contains("[shipping-api](pathname:///docs/site/deployments/systems/shipping/components/shipping-api/)")
+                .contains("(/deployment/?id=s2)");
+        assertThat(Files.readString(tree().resolve("changes/index.md")))
+                .contains("[SHIP](pathname:///docs/site/deployments/changes/ship/)");
+    }
+
+    /**
+     * The shell builds no page of a system or a Jira project, so its Systems and Changes categories name them for
+     * the sidebar to link to.
+     */
+    @Test
+    void write_theShell_thenItsSystemsAndChangesCategoriesNameEveryPart() throws IOException {
+        landscape();
+
+        writer().write(SITE, part("shell"), content, NOW);
+
+        assertThat(Files.readString(tree().resolve("systems/_category_.json"))).contains("""
+                "partLinks": [
+                      {"label": "orders", "path": "/systems/orders/"},
+                      {"label": "Shipping", "path": "/systems/shipping/"}
+                    ]""");
+        assertThat(Files.readString(tree().resolve("changes/_category_.json"))).contains("""
+                "partLinks": [
+                      {"label": "SHIP", "path": "/changes/ship/"}
+                    ]""");
+    }
+
+    /** A build of the whole site has every system and project in its own tree, and links none of them twice. */
+    @Test
+    void write_theWholeSite_thenItsCategoriesNameNoPart() throws IOException {
+        landscape();
+
+        writer().write(SITE, wholeSite(), content, NOW);
+
+        assertThat(Files.readString(tree().resolve("systems/_category_.json"))).doesNotContain("partLinks");
+        assertThat(Files.readString(tree().resolve("changes/_category_.json"))).doesNotContain("partLinks");
+    }
+
+    /**
+     * Each part hands on the pages it writes that the details link to: a system's part its overview and component
+     * pages, a Jira project's part its issue views, the shell and a placeholder none.
+     */
+    @Test
+    void write_aPart_thenItHandsOnTheLinksToItsOwnPages() throws IOException {
+        landscape();
+
+        assertThat(writer().write(SITE, part("system-shipping"), content.resolve("system"), NOW).deploymentLinks())
+                .isEqualTo(new DeploymentLogLinkLookup(NOW, Map.of("shipping", "/systems/shipping/"),
+                        Map.of("shipping", Map.of("shipping-api", "/systems/shipping/components/shipping-api/")),
+                        Map.of()));
+        assertThat(writer().write(SITE, part("changes-ship"), content.resolve("project"), NOW).deploymentLinks())
+                .isEqualTo(new DeploymentLogLinkLookup(NOW, Map.of(), Map.of(),
+                        Map.of("ship-7", "/changes/ship/ship-7/")));
+        assertThat(writer().write(SITE, part("shell"), content.resolve("shell"), NOW).deploymentLinks())
+                .isEqualTo(DeploymentLogLinkLookup.none(NOW));
+        assertThat(writer().write(SITE, part("system-catalog"), content.resolve("gone"), NOW).deploymentLinks())
+                .isEqualTo(DeploymentLogLinkLookup.none(NOW));
+    }
+
+    /** Only the pages of a system link into the architecture documentation, so only its part reads the models. */
+    @Test
+    void write_theShellOrAJiraProjectsPart_thenNoArchitectureModelIsRead() throws IOException {
+        landscape();
+        DeploymentLogContentWriter writer = writer();
+
+        writer.write(SITE, part("shell"), content.resolve("shell"), NOW);
+        writer.write(SITE, part("changes-ship"), content.resolve("project"), NOW);
+        verify(architecture, never()).read();
+
+        writer.write(SITE, part("system-shipping"), content.resolve("system"), NOW);
+        verify(architecture).read();
+    }
+
+    /**
+     * The parts of a pass share a plan while nothing is imported - its time is what every period was counted back
+     * from - and a part built after an import gets a plan that has what it stored.
+     */
+    @Test
+    void write_partsOfAPass_thenTheyShareThePlanUntilAnImportEnds() throws IOException {
+        landscape();
+        DeploymentLogContentWriter writer = writer();
+        writer.write(SITE, part("system-shipping"), content.resolve("system"), NOW);
+
+        assertThat(writer.write(SITE, part("shell"), content.resolve("shell"), NOW.plusSeconds(60))
+                .deploymentLinks().generatedAt()).isEqualTo(NOW);
+
+        stored.systems(new DeploymentLogSystems(List.of(
+                new DeploymentLogSystems.SystemEntry("Shipping", null, List.of(), List.of()),
+                new DeploymentLogSystems.SystemEntry("Catalog", null, List.of(), List.of()))));
+        Path later = content.resolve("later");
+        assertThat(writer.write(SITE, part("shell"), later, NOW.plusSeconds(120)).deploymentLinks().generatedAt())
+                .isEqualTo(NOW.plusSeconds(120));
+        assertThat(Files.readString(later.resolve(SiteSources.SINGLE_TREE).resolve("systems/index.md")))
+                .contains("Catalog");
+    }
+
+    /**
+     * What a part is built for: a deployment of another system changes the shell's lists and that system's pages,
+     * and neither the content nor the digest of this system's part.
+     */
+    @Test
+    void write_whenAnotherSystemIsDeployed_thenTheContentAndTheDigestOfASystemsPartStayTheSame() throws IOException {
+        landscape();
+        Path before = Files.createDirectories(content.resolve("before"));
+        Path after = Files.createDirectories(content.resolve("after"));
+        Path shellBefore = Files.createDirectories(content.resolve("shell-before"));
+        Path shellAfter = Files.createDirectories(content.resolve("shell-after"));
+        Instant later = NOW.plusSeconds(600);
+        writer().write(SITE, part("system-shipping"), before, NOW);
+        writer().write(SITE, part("shell"), shellBefore, NOW);
+
+        stored.deployments(new DeploymentLogEntry("o1", false, "SUCCESS", hoursAgo(1), hoursAgo(1).plusSeconds(60),
+                        "ci", "orders", "orders-api", "PROD", List.of("CODE"), "3.0.0", List.of()))
+                .currentState(new DeploymentLogCurrentState("orders", List.of(
+                        new DeploymentLogCurrentState.Component("orders-api", true, List.of(
+                                new DeploymentLogCurrentState.Cell("PROD", "3.0.0", hoursAgo(1), "o1",
+                                        DeploymentLogDrift.NONE))))));
+        writer().write(SITE, part("system-shipping"), after, later);
+        writer().write(SITE, part("shell"), shellAfter, later);
+
+        for (String file : filesBelow(before.resolve(SiteSources.SINGLE_TREE))) {
+            assertThat(withoutGenerationTime(after.resolve(SiteSources.SINGLE_TREE).resolve(file)))
+                    .describedAs(file)
+                    .isEqualTo(withoutGenerationTime(before.resolve(SiteSources.SINGLE_TREE).resolve(file)));
+        }
+        assertThat(ContentDigest.of(after, volatileOf(later), "1.0.0"))
+                .isEqualTo(ContentDigest.of(before, volatileOf(NOW), "1.0.0"));
+        assertThat(ContentDigest.of(shellAfter, volatileOf(later), "1.0.0"))
+                .describedAs("the shell lists the deployment on its stage")
+                .isNotEqualTo(ContentDigest.of(shellBefore, volatileOf(NOW), "1.0.0"));
+    }
+
+    /** The timestamps of a run that the digest leaves out, as {@code SiteSources} hands them over. */
+    private static SequencedSet<String> volatileOf(Instant generatedAt) {
+        SequencedSet<String> timestamps = new LinkedHashSet<>();
+        timestamps.add(generatedAt.toString());
+        timestamps.add(DisplayTime.of(generatedAt));
+        return timestamps;
     }
 
     @Test
@@ -482,8 +740,9 @@ class DeploymentLogContentWriterTest {
         publication.setUrl("https://doc.example.ch");
         DeploymentLogPages pages = new DeploymentLogPages(log, log, log, limits,
                 Clock.fixed(NOW, ZoneId.of("Europe/Zurich")));
-        return new DeploymentLogContentWriter(pages, architecture, limits, new StructureTemplates(List.of(template)),
-                new SiteUrls(publication, "/docs"));
+        return new DeploymentLogContentWriter(pages, new DeploymentLogPlans(pages, log),
+                new DeploymentLogContent(mock(DeploymentLogUpstream.class), log, log), architecture, limits,
+                new StructureTemplates(List.of(template)), new SiteUrls(publication, "/docs"));
     }
 
     private static DeploymentLogEntry entry(String externalId, String component, String environment,
@@ -506,8 +765,13 @@ class DeploymentLogContentWriterTest {
         return content.resolve(SiteSources.SINGLE_TREE);
     }
 
-    private static SitePart shell() {
+    /** The whole site in one tree, which is what the search index is written from. */
+    private static SitePart wholeSite() {
         return SitePart.wholeSiteOf(SITE);
+    }
+
+    private SitePart part(String id) {
+        return source.partition().partOf(SITE, id).orElseThrow();
     }
 
     private static String withoutGenerationTime(Path file) throws IOException {

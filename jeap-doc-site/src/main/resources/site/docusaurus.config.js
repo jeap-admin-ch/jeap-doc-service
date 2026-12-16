@@ -40,6 +40,14 @@ const perEnvironment = site.perEnvironment !== false;
 const reactionEnvironments = perEnvironment ? (site.reactionEnvironments || []) : [];
 const hasReactions = reactionEnvironments.length > 0;
 
+/**
+ * Whether this build registers the diagram plugins: PlantUML, Mermaid and the reaction views. A content writer
+ * whose pages have none of them writes `diagramPlugins: false`, which lowers the fixed cost of each of its builds;
+ * every other site has them, as it always had. The components the template draws itself - the version flow, the
+ * deployment details, the cell tones - are no such plugin and stay.
+ */
+const diagramPlugins = site.diagramPlugins !== false;
+
 if (perEnvironment && !environments.some((environment) => environment.main)) {
     throw new Error('No environment is marked as the main one; the site generator guarantees exactly one.');
 }
@@ -134,8 +142,29 @@ function siteLink(label, path) {
 }
 
 /**
- * The way out of a part that carries one subtree of the site: a link back to the systems index of the
- * environment the reader is in.
+ * Sidebar links to pages another part of the site builds, from `{label, path}` entries the generator wrote: a
+ * path of the site, resolved against its base URL and the environment's prefix, and loaded as a page, since
+ * the router of this build knows none of them.
+ *
+ * An entry missing either half would become a link labelled `undefined` or an href ending in it, and
+ * `pathname://` is outside the broken-link check - so no build would ever say so. Such an entry is left out.
+ */
+function partLinksOf(environment, entries) {
+    return (Array.isArray(entries) ? entries : [])
+        .filter((entry) => entry && typeof entry.label === 'string' && typeof entry.path === 'string')
+        .map((entry) => ({
+            type: 'link',
+            label: entry.label,
+            href: `pathname://${site.baseUrl.replace(/\/$/, '')}${routePrefixOf(environment)}${entry.path}`,
+        }));
+}
+
+/**
+ * The way out of a part that carries one subtree of the site.
+ *
+ * Where the content names one in `site.partWayOut` - the same fixed links for every part, so that no part's
+ * content moves for it - it is those: the deployment site's start page, systems, stages and changes.
+ * Otherwise it is a link back to the systems index of the environment the reader is in.
  *
  * <b>Per environment, and not once for the part.</b> `sidebars.js` is one module shared by every docs
  * instance of a part, so a sidebar built there cannot know which environment a reader is browsing: someone in
@@ -147,7 +176,13 @@ function siteLink(label, path) {
  * to one nobody wrote is a 404 no build could have caught.
  */
 function escapePointOf(environment) {
-    if (part.carriesWholeEnvironments || !environment.hasSystems) {
+    if (part.carriesWholeEnvironments) {
+        return [];
+    }
+    if (Array.isArray(site.partWayOut)) {
+        return partLinksOf(environment, site.partWayOut);
+    }
+    if (!environment.hasSystems) {
         return [];
     }
     return [{
@@ -166,15 +201,7 @@ function escapePointOf(environment) {
  * unchecked links, the way the escape point out of a part is.
  */
 function systemLinksOf(environment) {
-    return (environment.systems || [])
-        // An entry missing either half would become a link labelled `undefined` or an href ending in it, and
-        // `pathname://` is outside the broken-link check - so no build would ever say so.
-        .filter((system) => system && typeof system.label === 'string' && typeof system.path === 'string')
-        .map((system) => ({
-            type: 'link',
-            label: system.label,
-            href: `pathname://${site.baseUrl.replace(/\/$/, '')}${routePrefixOf(environment)}${system.path}`,
-        }));
+    return partLinksOf(environment, environment.systems);
 }
 
 /**
@@ -198,6 +225,21 @@ function withSystemsListed(environment, items) {
     return items.map((item) => (item.type === 'category' && item.customProps?.systemsIndex
         ? {...item, collapsed: false, items: [...item.items, ...links]}
         : item));
+}
+
+/**
+ * The categories that name the parts below them, with those parts listed after the category's own pages.
+ *
+ * The deployment site's shell writes its Systems and Changes categories with `customProps.partLinks`: every
+ * system and every Jira project is a part of its own, so their pages are in no tree this build can see.
+ */
+function withPartsListed(environment, items) {
+    return items.map((item) => {
+        if (item.type !== 'category' || !Array.isArray(item.customProps?.partLinks)) {
+            return item;
+        }
+        return {...item, items: [...item.items, ...partLinksOf(environment, item.customProps.partLinks)]};
+    });
 }
 
 /**
@@ -262,7 +304,7 @@ function docsOptions(environment) {
             require('./plugins/remark-details'),
             // A table whose first cell spans rows and whose cells may hold folds - see the plugin.
             require('./plugins/remark-grouped-table'),
-            require('./plugins/remark-reaction-view'),
+            ...(diagramPlugins ? [require('./plugins/remark-reaction-view')] : []),
             // A note raised above the line, such as the pact beside a caller - see the plugin.
             require('./plugins/remark-superscript'),
             // A bullet list inside a table cell, from a directive - see the plugin.
@@ -274,8 +316,8 @@ function docsOptions(environment) {
         // the default generator's - what is added is the way out of a part, which needs this environment.
         sidebarItemsGenerator: async ({defaultSidebarItemsGenerator, ...args}) => [
             ...escapePointOf(environment),
-            ...withTheAboutPageLast(withSystemsListed(environment,
-                withoutHiddenPages(await defaultSidebarItemsGenerator(args), args.docs))),
+            ...withTheAboutPageLast(withPartsListed(environment, withSystemsListed(environment,
+                withoutHiddenPages(await defaultSidebarItemsGenerator(args), args.docs)))),
         ],
     };
 }
@@ -456,7 +498,8 @@ const config = {
         // and would still compile a `.mdx` file as MDX: MDX is a programming language, and documentation the
         // doc service did not write itself is not trusted with one.
         format: 'md',
-        mermaid: true,
+        // Only with the theme below, which draws what this turns a ```mermaid fence into.
+        mermaid: diagramPlugins,
         hooks: {
             onBrokenMarkdownLinks: 'throw',
             onBrokenMarkdownImages: 'throw',
@@ -472,12 +515,12 @@ const config = {
         // Renders ```plantuml and ```dot fences in the reader's browser - no PlantUML server, no images.
         //
         // Keep the existing 2 MB allowance for uploaded DOT diagrams. Reaction views use their own renderer.
-        ['@matfsw/docusaurus-plantuml-plugin', {graphviz: {maxSourceBytes: 2_000_000}}],
+        ...(diagramPlugins ? [['@matfsw/docusaurus-plantuml-plugin', {graphviz: {maxSourceBytes: 2_000_000}}]] : []),
         // The full search results, at the site root - which only the shell part owns. Every other part links
         // it the way it links the front page, unchecked, and a part that added a /search of its own would
         // give the site two.
         ...(part.shell ? [searchPage] : []),
-        ...(hasReactions && part.carriesWholeEnvironments ? [reactionExplorerPages] : []),
+        ...(diagramPlugins && hasReactions && part.carriesWholeEnvironments ? [reactionExplorerPages] : []),
         // One docs instance per environment this part carries. All of them are plugin instances and none is
         // the preset's: a part may carry any set of environments, and the preset's instance would be a
         // special case among them that has to be picked and named.
@@ -485,7 +528,7 @@ const config = {
             .map((environment) => ['@docusaurus/plugin-content-docs', docsOptions(environment)]),
     ],
 
-    themes: ['@docusaurus/theme-mermaid'],
+    themes: diagramPlugins ? ['@docusaurus/theme-mermaid'] : [],
 
     presets: [
         [
@@ -575,9 +618,7 @@ const config = {
                 darkTheme: prismThemes.dracula,
                 additionalLanguages: ['bash', 'json', 'yaml', 'java', 'sql'],
             },
-            mermaid: {
-                theme: {light: 'neutral', dark: 'dark'},
-            },
+            ...(diagramPlugins ? {mermaid: {theme: {light: 'neutral', dark: 'dark'}}} : {}),
             tableOfContents: {
                 minHeadingLevel: 2,
                 maxHeadingLevel: 3,

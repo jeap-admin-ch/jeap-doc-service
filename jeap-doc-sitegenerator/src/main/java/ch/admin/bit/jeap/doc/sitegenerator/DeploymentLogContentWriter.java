@@ -17,7 +17,9 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Envi
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssueLink;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPages;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPartition;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPaths;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPlans;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSitePlan;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSitePlan.PlannedProject;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSitePlan.PlannedSystem;
@@ -67,12 +69,17 @@ import static ch.admin.bit.jeap.doc.markdown.FrontMatter.frontMatter;
 
 /**
  * Writes the deployment site: the systems with their current state, histories and component pages, the overviews
- * per stage, the Jira projects and issues, and the one details page of every deployment. Shell only, so this
- * writes the whole site every time it runs.
+ * per stage, the Jira projects and issues, and the one details page of every deployment.
  * <p>
- * Every page comes from what the deployment-log import stored, within the display limits. The only thing read from
- * the architecture models is where the component pages and system overviews link into the architecture
- * documentation. A link within the site is written only where the plan has the page; anything else is text.
+ * <b>By part</b> ({@link DeploymentLogPartition}): the shell writes the start page, the systems index, the stages,
+ * the changes index and the details page; the part of a system writes that system's subtree, and the part of a Jira
+ * project that project's. The search index is written from the whole site at once. A part whose system or project
+ * has left the plan writes a placeholder, so that its build does not fail for want of content.
+ * <p>
+ * Every page comes from what the deployment-log import stored, within the display limits, by a plan the parts of a
+ * pass share ({@link DeploymentLogPlans}). The only thing read from the architecture models is where the component
+ * pages and system overviews link into the architecture documentation, so only the parts with those pages read
+ * them. A link within the site is written only where the plan has the page; anything else is text.
  * <p>
  * <b>No absolute time derived from the build's own time is written into a page</b>: a period is named instead, so
  * that a build over unchanged data writes the same pages.
@@ -88,6 +95,18 @@ public class DeploymentLogContentWriter implements ContentWriter {
 
     /** The key of {@code site.json} that names the zone the details page writes its times in. */
     static final String DISPLAY_TIME_ZONE = "displayTimeZone";
+
+    /**
+     * The key of {@code site.json} that tells the site template to leave out PlantUML, Mermaid and the reaction
+     * views: no page of this site has one, and each plugin adds to the fixed cost of every build of a part.
+     */
+    static final String DIAGRAM_PLUGINS = "diagramPlugins";
+
+    /**
+     * The key of {@code site.json} with the fixed links at the top of the sidebar of a system's or a Jira project's
+     * part: the start page, the systems, the stages and the changes, which the shell builds.
+     */
+    static final String PART_WAY_OUT = "partWayOut";
 
     /** The front matter that keeps a page out of the sidebar - see {@code docusaurus.config.js}. */
     static final String SIDEBAR_KEY = "doc_sidebar";
@@ -118,6 +137,10 @@ public class DeploymentLogContentWriter implements ContentWriter {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final DeploymentLogPages pages;
+    /** The plan the parts of a pass share, as long as it stays current. */
+    private final DeploymentLogPlans plans;
+    /** Where the parts of the site come from, so that the shell's links into them leave its link check. */
+    private final DeploymentLogContent content;
     private final DeploymentLogArchitecture architecture;
     private final DeploymentLogPresentationProperties limits;
     private final StructureTemplates templates;
@@ -131,26 +154,156 @@ public class DeploymentLogContentWriter implements ContentWriter {
     @Override
     public WrittenContent write(Site site, SitePart part, Path contentDirectory, Instant generatedAt)
             throws IOException {
-        Path tree = contentDirectory.resolve(SiteSources.SINGLE_TREE);
-        Files.createDirectories(tree);
-        DeploymentLogSitePlan plan = pages.plan(generatedAt);
-        Writing writing = new Writing(site, plan, architecture.read(), generatedAt);
-
-        writeStart(tree, writing);
-        writeSystems(tree, writing);
-        writeStages(tree, writing);
-        writeChanges(tree, writing);
-        writeDetailsPage(tree, writing);
-        // Nothing here counts as an environment's model, and the build's own time is volatile already. The
-        // details page writes its times in the browser, in the zone the lists are written in.
-        // The pages just planned are those the details read API links to - once this build is published.
-        return new WrittenContent(Map.of(), new LinkedHashSet<>(),
-                Map.of(DISPLAY_TIME_ZONE, DisplayTime.zone().getId()), DeploymentLogLinkLookup.of(plan));
+        return write(site, part, contentDirectory, plans.plan(generatedAt), generatedAt);
     }
 
-    /** What every page of one build is written from. */
-    private record Writing(Site site, DeploymentLogSitePlan plan, DeploymentLogArchitecture.Models models,
-                           Instant generatedAt) {
+    /** Writes one part from the given plan, which says which pages the whole site has. */
+    WrittenContent write(Site site, SitePart part, Path contentDirectory, DeploymentLogSitePlan plan,
+                         Instant generatedAt) throws IOException {
+        Path tree = contentDirectory.resolve(SiteSources.SINGLE_TREE);
+        Files.createDirectories(tree);
+        DeploymentLogPartition partition = content.partition();
+        // Only the pages of a system link into the architecture documentation; the other parts read no model.
+        DeploymentLogArchitecture.Models models = part.carriesSystems() ? architecture.read()
+                : DeploymentLogArchitecture.Models.NONE;
+        Writing writing = new Writing(site, part, plan, models, generatedAt);
+
+        // The pages written are those the details read API links to - once this build is published. The shell's
+        // pages are none a deployment links to.
+        DeploymentLogLinkLookup links;
+        if (part.carriesWholeEnvironments()) {
+            writeShell(tree, writing);
+            links = DeploymentLogLinkLookup.none(plan.generatedAt());
+            if (part.carriesSystems()) {
+                // The whole site at once, which is what the search index is written from.
+                for (PlannedSystem system : plan.systems()) {
+                    writeSystem(systemDirectory(tree, system), system, writing);
+                }
+                for (PlannedProject project : plan.projects()) {
+                    writeProject(projectDirectory(tree, project), project, writing);
+                }
+                links = DeploymentLogLinkLookup.of(plan);
+            }
+        } else {
+            links = writeSubtree(tree, partition, writing);
+        }
+        // The other parts as this plan has them, and not as the indexes stand now: the shell links to the pages it
+        // planned, and a link into a part leaves its link check only where a part is named for it.
+        List<SitePart> others = partition.partsOf(site, plan).stream()
+                .filter(other -> !other.key().equals(part.key()))
+                .toList();
+        // Nothing here counts as an environment's model, and the build's own time is volatile already. The
+        // details page writes its times in the browser, in the zone the lists are written in.
+        return new WrittenContent(Map.of(), new LinkedHashSet<>(), siteMetadata(), links, others);
+    }
+
+    /**
+     * What the site template is told about this content, the same for every part so that it moves no part's
+     * digest: the zone the details page writes its times in, that the pages need none of the diagram plugins, and
+     * the way out of a system's or a Jira project's part.
+     */
+    private static Map<String, Object> siteMetadata() {
+        return Map.of(DISPLAY_TIME_ZONE, DisplayTime.zone().getId(),
+                DIAGRAM_PLUGINS, false,
+                PART_WAY_OUT, List.of(
+                        new SiteLink("Start page", DeploymentLogPaths.overview()),
+                        new SiteLink(SYSTEMS_LABEL, DeploymentLogPaths.systems()),
+                        new SiteLink(STAGES_LABEL, DeploymentLogPaths.stages()),
+                        new SiteLink(CHANGES_LABEL, DeploymentLogPaths.changes())));
+    }
+
+    /** A link of the sidebar to a page of the site, as {@code site.json} carries it. */
+    record SiteLink(String label, String path) {
+    }
+
+    /**
+     * What every page of one build is written from.
+     *
+     * @param part the part being written, whose pages are routed from its own subtree
+     */
+    private record Writing(Site site, SitePart part, DeploymentLogSitePlan plan,
+                           DeploymentLogArchitecture.Models models, Instant generatedAt) {
+
+        /**
+         * The route of a page of the site, as the front matter of this part has to give it: the part's build mounts
+         * its subtree at the subtree's own path, and a slug is relative to where the build mounts it.
+         */
+        /**
+         * Whether the sidebar of this part lists the systems and the Jira projects as links to their parts: in the
+         * shell, which builds none of their pages. A build of the whole site has them in its own tree.
+         */
+        boolean listsTheParts() {
+            return part.carriesWholeEnvironments() && !part.carriesSystems();
+        }
+
+        String routeOf(String path) {
+            if (part.carriesWholeEnvironments()) {
+                return path;
+            }
+            String base = "/" + part.tree();
+            return path.startsWith(base + "/") ? path.substring(base.length()) : path;
+        }
+    }
+
+    /** The site's own pages: the start page, the systems index, the stages, the changes index and the details. */
+    private void writeShell(Path tree, Writing writing) throws IOException {
+        writeStart(tree, writing);
+        writeSystemsIndex(tree, writing);
+        writeStages(tree, writing);
+        writeChangesIndex(tree, writing);
+        writeDetailsPage(tree, writing);
+    }
+
+    /**
+     * The subtree of one system or one Jira project, or a placeholder where it has left the plan.
+     *
+     * @return the pages written that a deployment's details link to
+     */
+    private DeploymentLogLinkLookup writeSubtree(Path tree, DeploymentLogPartition partition, Writing writing)
+            throws IOException {
+        Site site = writing.site();
+        SitePart part = writing.part();
+        Optional<PlannedSystem> system = writing.plan().systems().stream()
+                .filter(planned -> partition.systemPart(site, planned.slug()).key().equals(part.key()))
+                .findFirst();
+        if (system.isPresent()) {
+            writeSystem(systemDirectory(tree, system.get()), system.get(), writing);
+            return DeploymentLogLinkLookup.ofSystem(writing.plan(), system.get());
+        }
+        Optional<PlannedProject> project = writing.plan().projects().stream()
+                .filter(planned -> partition.projectPart(site, planned.slug()).key().equals(part.key()))
+                .findFirst();
+        if (project.isPresent()) {
+            writeProject(projectDirectory(tree, project.get()), project.get(), writing);
+            return DeploymentLogLinkLookup.ofProject(writing.plan(), project.get());
+        }
+        writePlaceholder(tree.resolve(part.tree()), writing);
+        return DeploymentLogLinkLookup.none(writing.plan().generatedAt());
+    }
+
+    /**
+     * The one page of a part whose system or Jira project the deployment log no longer lists. A request for it can
+     * still be pending, and a build without content fails; the part itself is removed once it has departed.
+     */
+    private void writePlaceholder(Path directory, Writing writing) throws IOException {
+        String title = "No longer documented";
+        MarkdownWriter page = new MarkdownWriter()
+                .frontMatter(pageFrontMatter(title, "/" + writing.part().tree() + "/", 0, writing)
+                        .put(SearchRecords.SEARCH_KEY, SearchRecords.EXCLUDED))
+                .heading(1, title)
+                .paragraph(Md.sentence("The Deployment Log Service no longer lists {}. The {} and the {} show what it "
+                                       + "lists.", Md.text(writing.part().documents()),
+                        Md.link(DeploymentLogPaths.systems(), "systems"),
+                        Md.link(DeploymentLogPaths.changes(), "changes")));
+        write(directory.resolve(INDEX_FILE), page);
+    }
+
+    private static Path systemDirectory(Path tree, PlannedSystem system) {
+        return tree.resolve(DeploymentLogPaths.SYSTEMS_SEGMENT).resolve(system.slug());
+    }
+
+    private static Path projectDirectory(Path tree, PlannedProject project) {
+        return tree.resolve(DeploymentLogPaths.CHANGES_SEGMENT).resolve(project.slug());
     }
 
     private void writeStart(Path tree, Writing writing) throws IOException {
@@ -176,19 +329,16 @@ public class DeploymentLogContentWriter implements ContentWriter {
 
     // --- Systems -----------------------------------------------------------------------------------------------
 
-    private void writeSystems(Path tree, Writing writing) throws IOException {
+    /** The systems by group: those in a group under it, the others without one. */
+    private void writeSystemsIndex(Path tree, Writing writing) throws IOException {
         Path systems = tree.resolve(DeploymentLogPaths.SYSTEMS_SEGMENT);
         Files.createDirectories(systems);
-        Files.writeString(systems.resolve(CategoryFile.NAME), CategoryFile.of(SYSTEMS_LABEL, 1),
-                StandardCharsets.UTF_8);
-        writeSystemsIndex(systems, writing);
-        for (PlannedSystem system : writing.plan().systems()) {
-            writeSystem(systems.resolve(system.slug()), system, writing);
-        }
-    }
-
-    /** The systems by group: those in a group under it, the others without one. */
-    private void writeSystemsIndex(Path systems, Writing writing) throws IOException {
+        Files.writeString(systems.resolve(CategoryFile.NAME), writing.listsTheParts()
+                ? CategoryFile.linking(SYSTEMS_LABEL, 1, writing.plan().systems().stream()
+                        .map(system -> new CategoryFile.PartLink(system.name(),
+                                DeploymentLogPaths.system(system.slug())))
+                        .toList())
+                : CategoryFile.of(SYSTEMS_LABEL, 1), StandardCharsets.UTF_8);
         MarkdownWriter page = new MarkdownWriter()
                 .frontMatter(pageFrontMatter(SYSTEMS_LABEL, DeploymentLogPaths.systems(), 0, writing))
                 .heading(1, SYSTEMS_LABEL);
@@ -542,12 +692,15 @@ public class DeploymentLogContentWriter implements ContentWriter {
 
     // --- Changes -----------------------------------------------------------------------------------------------
 
-    private void writeChanges(Path tree, Writing writing) throws IOException {
+    private void writeChangesIndex(Path tree, Writing writing) throws IOException {
         DeploymentLogSitePlan plan = writing.plan();
         Path changes = tree.resolve(DeploymentLogPaths.CHANGES_SEGMENT);
         Files.createDirectories(changes);
-        Files.writeString(changes.resolve(CategoryFile.NAME), CategoryFile.of(CHANGES_LABEL, 3),
-                StandardCharsets.UTF_8);
+        Files.writeString(changes.resolve(CategoryFile.NAME), writing.listsTheParts()
+                ? CategoryFile.linking(CHANGES_LABEL, 3, plan.projects().stream()
+                        .map(project -> new CategoryFile.PartLink(project.key(), project.path()))
+                        .toList())
+                : CategoryFile.of(CHANGES_LABEL, 3), StandardCharsets.UTF_8);
         MarkdownWriter index = new MarkdownWriter()
                 .frontMatter(pageFrontMatter(CHANGES_LABEL, DeploymentLogPaths.changes(), 0, writing))
                 .heading(1, CHANGES_LABEL)
@@ -558,9 +711,6 @@ public class DeploymentLogContentWriter implements ContentWriter {
             index.bulletList(plan.projects().stream().map(project -> Md.link(project.path(), project.key())).toList());
         }
         write(changes.resolve(INDEX_FILE), index);
-        for (PlannedProject project : plan.projects()) {
-            writeProject(changes.resolve(project.slug()), project, writing);
-        }
     }
 
     private void writeProject(Path directory, PlannedProject project, Writing writing) throws IOException {
@@ -731,7 +881,7 @@ public class DeploymentLogContentWriter implements ContentWriter {
     private static FrontMatter pageFrontMatter(String title, String slug, Integer position, Writing writing) {
         FrontMatter frontMatter = frontMatter()
                 .put("title", title)
-                .put("slug", slug)
+                .put("slug", writing.routeOf(slug))
                 .put("sidebar_label", title);
         if (position != null) {
             frontMatter = frontMatter.put("sidebar_position", position);

@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.doc.domain.deploymentlog;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.NoArchitectureModel;
 import ch.admin.bit.jeap.doc.domain.NoCustomDocumentation;
+import ch.admin.bit.jeap.doc.domain.PartKey;
 import ch.admin.bit.jeap.doc.domain.SiteProperties;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.content.StaticSiteContent;
@@ -118,7 +119,8 @@ class DeploymentLogDetailsTest {
     void shown_thenThePublishedDetailsAndThePagesOfTheSiteItLinksTo() {
         when(deployments.find("orders-api-PROD-41")).thenReturn(Optional.of(DEPLOYMENT));
         when(content.details(DEPLOYMENT.content())).thenReturn(Optional.of(WITH_CHANGELOG));
-        lookups.store("deployments", new DeploymentLogLinkLookup(Instant.parse("2026-10-20T15:00:00Z"),
+        lookups.store(PartKey.of("deployments", "system-orders"),
+                new DeploymentLogLinkLookup(Instant.parse("2026-10-20T15:00:00Z"),
                 Map.of("orders", "systems/orders/"),
                 Map.of("orders", Map.of("orders-api", "systems/orders/components/orders-api/")),
                 Map.of("ord-7", "changes/ord/ord-7/")));

@@ -246,6 +246,39 @@ class CrossPartLinksTest {
     }
 
     /**
+     * A site without environments is one tree, cut into subtrees of it - the deployment site's systems and Jira
+     * projects. The shell's links into them leave its check, its own pages stay in it, and a part's links to the
+     * shell leave, with the query of the details page kept.
+     */
+    @Test
+    void aSiteOfOneTree_thenTheLinksBetweenTheShellAndItsSubtreePartsLeaveTheCheck() throws IOException {
+        Map<String, CrossPartLinks.EnvironmentLinks> oneTree =
+                Map.of("tree", new CrossPartLinks.EnvironmentLinks("", BASE_URL));
+        SitePart shell = new SitePart(PartKey.shellOf(SITE), "the site itself", "", false, List.of(), List.of());
+        SitePart orders = new SitePart(PartKey.of(SITE, "system-orders"), "the system orders", "systems/orders",
+                true, List.of(), List.of("/systems/orders/"));
+        SitePart shop = new SitePart(PartKey.of(SITE, "changes-shop"), "the Jira project shop", "changes/shop",
+                false, List.of(), List.of("/changes/shop/"));
+        write("tree/stages/prod.md", "[orders](/systems/orders/), [SHOP-1](/changes/shop/shop-1/), "
+                                     + "[the systems](/systems/) and [a deployment](/deployment/?id=o-1).");
+
+        assertThat(CrossPartLinks.rewrite(content, shell, List.of(orders, shop), oneTree)).isEqualTo(2);
+        assertThat(read("tree/stages/prod.md"))
+                .isEqualTo("[orders](pathname://https://example.ch/docs/systems/orders/), "
+                           + "[SHOP-1](pathname://https://example.ch/docs/changes/shop/shop-1/), "
+                           + "[the systems](/systems/) and [a deployment](/deployment/?id=o-1).");
+
+        write("tree/systems/orders/index.md", "[history](/systems/orders/history/prod/), [PROD](/stages/prod/) "
+                                              + "and [a deployment](/deployment/?id=o-1).");
+        Files.delete(content.resolve("tree/stages/prod.md"));
+
+        assertThat(CrossPartLinks.rewrite(content, orders, List.of(shell, shop), oneTree)).isEqualTo(2);
+        assertThat(read("tree/systems/orders/index.md")).isEqualTo("[history](/systems/orders/history/prod/), "
+                + "[PROD](pathname://https://example.ch/docs/stages/prod/) and "
+                + "[a deployment](pathname://https://example.ch/docs/deployment/?id=o-1).");
+    }
+
+    /**
      * A protocol-relative URL names another host, so it is outside the check already - rewriting it would
      * turn it into a path of this site that nothing serves. An uploaded page is what writes one.
      */

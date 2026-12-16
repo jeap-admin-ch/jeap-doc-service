@@ -34,7 +34,7 @@ Service records the deployments of every environment, so it is read once per ins
 the Deployment Log Service no longer has it: when its day no longer lists it, or the day is gone.
 
 A site of `content: deployment-log` is published from what is stored - see
-[The deployment site](deployment-site.md). The import asks for a build of every such site.
+[The deployment site](deployment-site.md). The import asks for builds of the parts of every such site.
 
 **One deployment is also read live**, by the details page of a deployment:
 `GET /ui-api/deployment-log/deployments?externalId={externalId}` reads the published fields from the stored
@@ -61,7 +61,9 @@ A changed day is replaced whole, so deployments no longer listed on that day dis
 **After every hourly and full run that did not fail entirely, a build is asked for** - of every part of every site whose
 content is published by this import - even when nothing was stored. The windows a page shows, such as the last
 days of deployments, are measured back from now and move without any change of the data. A build over content
-that did not move is skipped by its digest. A scoped run asks for a build only when it stored something.
+that did not move is skipped by its digest. A scoped run asks for builds only when it stored something, and
+only of the shell and the parts of the systems and Jira projects its calls named - see
+[the deployment site](deployment-site.md#when-it-is-generated).
 
 ## Unchanged resources are not read again
 
@@ -154,9 +156,9 @@ scheduled run that completed without a failed step. A run that only skipped unus
 refreshes neither. The count is `NaN` before the first successful scheduled run.
 
 `jeap.doc.deploymentlog.webhook.publication`, tagged `site`, times how long a deployment took from the webhook
-call to the publication of the deployment site that shows it. It starts at the first call of the scoped import
-that stored the change, since later calls are merged into it, and is recorded only when that build really
-published the site. A build its digest skipped records nothing, and neither does an import that changed
+call to the publication of each part of the deployment site that shows it: one sample per part. It starts at
+the first call of the scoped import that stored the change, since later calls are merged into it, and is
+recorded only when that build really published its part. A build its digest skipped records nothing, and neither does an import that changed
 nothing, since no build is asked for. A webhook call the import cannot map to what it names leads to a full
 import, which is not measured.
 

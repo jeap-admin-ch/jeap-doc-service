@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.11.0] - 2026-12-16
+
+### Added
+- The deployment site is built in parts: a shell with the start page, the systems index, the stages, the changes
+  index and the details page, a part per system at `/systems/<slug>/` and a part per Jira project at
+  `/changes/<slug>/`. A webhook call rebuilds only the shell and the parts of the systems and Jira projects it
+  named. The hourly and the full import ask for every part, and the content digest skips the parts that did not
+  change. A part whose system or Jira project has left the site builds a placeholder page until it is removed.
+- A build request that a webhook call led to is taken before requests without one, so a deployment does not wait
+  behind a full publication. It counts as asked for two hours before the call, so the lead ends and nothing is
+  held up for ever. A shell does not take the lead over a part of its site that was never published.
+- Migration `V1_17_0` stores the link lookup of the deployment details and excerpts per part, from the published
+  build of each part (`deploymentlog_link_lookup`, `deploymentlog_link_page`). The existing lookups become the
+  shell's. A part that leaves the site, or is removed, takes its rows with it.
+
+### Changed
+- The navigation of the deployment site: the shell's Systems and Changes categories link to every part. Inside a
+  system's or a Jira project's part, the sidebar shows that part's own pages and fixed links to the start page,
+  the systems, the stages and the changes. Another system is reached through the systems index.
+- The deployment site is built without the diagram plugins - PlantUML, Mermaid and the reaction views - which no
+  page of it uses. This lowers the fixed cost of every build. The version flow, the details and the cell tones
+  stay.
+- The site plan of the deployment site is computed once and reused by the parts built after it, until a
+  deployment-log import ends, and for ten minutes at most. Only the parts that link into the architecture
+  documentation read the architecture models.
+- The links of the deployment details and excerpts lead to the newest publication of each part.
+- `jeap.doc.deploymentlog.webhook.publication` records one sample per part a webhook call led to.
+- A deployment site no longer needs a `build.slots` weight above `1`: its parts are small. An instance that set
+  one for the builds of the whole site can set it back to `1`, and size its task by the largest part of any site
+  (see `docs/configuration.md`).
+- The first publication after the upgrade builds every part of the deployment site. The earlier whole-site
+  publication is served until the parts and the new shell are published.
+- During a rolling update, an instance of an earlier version that still runs after the migration fails to store
+  the deployment link lookup. That only costs links in the details and excerpts until the instance is replaced.
+
 ## [6.10.0] - 2026-12-16
 
 ### Added

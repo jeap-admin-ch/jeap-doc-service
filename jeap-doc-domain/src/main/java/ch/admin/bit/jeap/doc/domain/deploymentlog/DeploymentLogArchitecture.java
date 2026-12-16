@@ -55,7 +55,7 @@ public class DeploymentLogArchitecture {
      */
     public Models read() {
         if (architectureSite.isEmpty()) {
-            return new Models(List.of());
+            return Models.NONE;
         }
         List<EnvironmentModel> read = new ArrayList<>();
         architectureSite.get().environments().stream()
@@ -96,6 +96,9 @@ public class DeploymentLogArchitecture {
 
     /** The models of a build. */
     public record Models(List<EnvironmentModel> environments) {
+
+        /** No model: nothing is linked into the architecture documentation. */
+        public static final Models NONE = new Models(List.of());
 
         public Models {
             environments = List.copyOf(environments);

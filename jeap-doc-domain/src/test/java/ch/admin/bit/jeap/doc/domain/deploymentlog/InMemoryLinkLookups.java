@@ -1,51 +1,74 @@
 package ch.admin.bit.jeap.doc.domain.deploymentlog;
 
+import ch.admin.bit.jeap.doc.domain.PartKey;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogLinkLookupRepository;
 
-import java.time.Instant;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 /** The stored lookups, in memory, answering like the database version does. */
 public final class InMemoryLinkLookups implements DeploymentLogLinkLookupRepository {
 
-    private final Map<String, DeploymentLogLinkLookup> bySite = new ConcurrentHashMap<>();
+    private final Map<PartKey, Stored> byPart = new ConcurrentHashMap<>();
     private final AtomicInteger reads = new AtomicInteger();
     private volatile RuntimeException failure;
 
-    @Override
-    public void store(String siteId, DeploymentLogLinkLookup lookup) {
-        failIfAsked();
-        bySite.merge(siteId, lookup, (stored, next) -> next.generatedAt().isBefore(stored.generatedAt()) ? stored : next);
+    private record Stored(long buildId, DeploymentLogLinkLookup lookup) {
     }
 
     @Override
-    public Optional<Instant> newestGeneratedAt() {
+    public void store(PartKey part, long buildId, DeploymentLogLinkLookup lookup) {
         failIfAsked();
-        return newestLookup().map(DeploymentLogLinkLookup::generatedAt);
+        byPart.merge(part, new Stored(buildId, lookup),
+                (stored, next) -> next.buildId() < stored.buildId() ? stored : next);
+    }
+
+    /** Stores a part's lookup under a build newer than any stored so far. */
+    public void store(PartKey part, DeploymentLogLinkLookup lookup) {
+        store(part, byPart.values().stream().mapToLong(Stored::buildId).max().orElse(0) + 1, lookup);
+    }
+
+    /** What the database does when the records of a part's builds are removed. */
+    public void forget(PartKey part) {
+        byPart.remove(part);
     }
 
     @Override
-    public Optional<DeploymentLogLinkLookup> newest() {
+    public Optional<String> newestSite() {
         failIfAsked();
-        reads.incrementAndGet();
-        return newestLookup();
+        return byPart.entrySet().stream()
+                .max(Comparator.comparingLong(entry -> entry.getValue().buildId()))
+                .map(entry -> entry.getKey().site());
     }
 
     @Override
-    public Optional<Instant> generatedAtOf(String siteId) {
+    public Optional<String> versionOf(String siteId) {
         failIfAsked();
-        return Optional.ofNullable(bySite.get(siteId)).map(DeploymentLogLinkLookup::generatedAt);
+        Map<String, Long> builds = new TreeMap<>();
+        byPart.forEach((part, stored) -> {
+            if (part.site().equals(siteId)) {
+                builds.put(part.part(), stored.buildId());
+            }
+        });
+        return builds.isEmpty() ? Optional.empty() : Optional.of(builds.toString());
     }
 
     @Override
     public Optional<DeploymentLogLinkLookup> of(String siteId) {
         failIfAsked();
         reads.incrementAndGet();
-        return Optional.ofNullable(bySite.get(siteId));
+        List<DeploymentLogLinkLookup> parts = byPart.entrySet().stream()
+                .filter(entry -> entry.getKey().site().equals(siteId))
+                .sorted(Comparator.comparing(entry -> !entry.getKey().isShell()))
+                .map(entry -> entry.getValue().lookup())
+                .collect(Collectors.toList());
+        return parts.isEmpty() ? Optional.empty() : Optional.of(DeploymentLogLinkLookup.merged(parts));
     }
 
     /** How often a whole lookup was read. */
@@ -55,10 +78,6 @@ public final class InMemoryLinkLookups implements DeploymentLogLinkLookupReposit
 
     public void failWith(RuntimeException failure) {
         this.failure = failure;
-    }
-
-    private Optional<DeploymentLogLinkLookup> newestLookup() {
-        return bySite.values().stream().max(Comparator.comparing(DeploymentLogLinkLookup::generatedAt));
     }
 
     private void failIfAsked() {

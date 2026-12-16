@@ -34,7 +34,7 @@ import java.util.function.Function;
  * written into the pages.
  * <p>
  * <b>Only where a site publishes the deployment log.</b> What is read here is open, and must not show what no open
- * site shows. The links lead into that site, to the pages its newest publication wrote
+ * site shows. The links lead into that site, to the pages the newest publication of each of its parts wrote
  * ({@link DeploymentLogLinkLookups#ofSite}), so a link leads to a page the site has.
  * <p>
  * <b>Matched by the component's name</b>, exactly first and ignoring case after that. The architecture model and

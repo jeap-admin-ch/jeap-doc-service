@@ -340,6 +340,34 @@ class DeploymentLogPagesTest {
         assertThat(lookup.linksOf("catalog", "catalog-api", List.of())).isEqualTo(DeploymentLogLinks.NONE);
     }
 
+    /**
+     * Each part's lookup holds the pages that part publishes, and the parts together hold every page the whole
+     * site links to: a page only one part adds is linked once that part is published.
+     */
+    @Test
+    void linkLookupOfAPart_thenItsOwnPages_andThePartsTogetherTheWholeSite() {
+        stored.deployments(entry("s1", "Shipping", "shipping-api", "REF", daysAgo(1), "ORD-9"),
+                        entry("o1", "orders", "orders-api", "PROD", daysAgo(2), "SHIP-3"))
+                .jiraProjects("ORD", "SHIP")
+                .jiraIssues(issues("ORD", issue("ORD-9", "REF", daysAgo(1))))
+                .jiraIssues(issues("SHIP", issue("SHIP-3", "PROD", daysAgo(2))));
+        DeploymentLogSitePlan plan = pages().plan(NOW);
+        PlannedSystem shipping = plan.system("shipping").orElseThrow();
+        DeploymentLogSitePlan.PlannedProject ord = plan.projects().getFirst();
+
+        assertThat(DeploymentLogLinkLookup.ofSystem(plan, shipping)).isEqualTo(new DeploymentLogLinkLookup(NOW,
+                Map.of("shipping", "/systems/shipping/"),
+                Map.of("shipping", Map.of("shipping-api", "/systems/shipping/components/shipping-api/")), Map.of()));
+        assertThat(DeploymentLogLinkLookup.ofProject(plan, ord)).isEqualTo(
+                new DeploymentLogLinkLookup(NOW, Map.of(), Map.of(), Map.of("ord-9", "/changes/ord/ord-9/")));
+
+        List<DeploymentLogLinkLookup> parts = new ArrayList<>();
+        parts.add(DeploymentLogLinkLookup.none(NOW));
+        plan.systems().forEach(system -> parts.add(DeploymentLogLinkLookup.ofSystem(plan, system)));
+        plan.projects().forEach(project -> parts.add(DeploymentLogLinkLookup.ofProject(plan, project)));
+        assertThat(DeploymentLogLinkLookup.merged(parts)).isEqualTo(DeploymentLogLinkLookup.of(plan));
+    }
+
     @Test
     void compareIssueKeys_thenByProjectAndThenByNumber() {
         List<String> keys = new ArrayList<>(List.of("ORD-10", "SHIP-2", "ORD-9", "ORD-100", "odd"));

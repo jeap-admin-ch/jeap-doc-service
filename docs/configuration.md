@@ -219,12 +219,12 @@ an observer is configured. All of it is checked while the service starts.
 
 Every site has a **content source**, named by `content`:
 
-| `content`              | What the site is                                                                                                                                                                                     | Environments                   |
-|------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------|
-| `system-documentation` | The documentation of the systems: generated from the architecture model of each environment and from what the teams upload, a part per system. What a site is without `content`                      | Required                       |
-| `static-site`          | A tree of Markdown uploaded for the site itself and published as it is: its folders are the navigation - see [Uploads](uploads.md#the-navigation-of-a-static-site), and nothing is generated into it | None: `per-environment: false` |
-| `governance`           | The reports of the Governance Service: scores, trends and rule conformance, a part of its own - see [The governance site](governance-site.md) for its pages                                          | None: `per-environment: false` |
-| `deployment-log`       | The deployments the Deployment Log Service recorded: what runs where, the version flows and the deployed Jira issues, one part - see [The deployment site](deployment-site.md) for its pages         | None: `per-environment: false` |
+| `content`              | What the site is                                                                                                                                                                                                                           | Environments                   |
+|------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------|
+| `system-documentation` | The documentation of the systems: generated from the architecture model of each environment and from what the teams upload, a part per system. What a site is without `content`                                                            | Required                       |
+| `static-site`          | A tree of Markdown uploaded for the site itself and published as it is: its folders are the navigation - see [Uploads](uploads.md#the-navigation-of-a-static-site), and nothing is generated into it                                       | None: `per-environment: false` |
+| `governance`           | The reports of the Governance Service: scores, trends and rule conformance, a part of its own - see [The governance site](governance-site.md) for its pages                                                                                | None: `per-environment: false` |
+| `deployment-log`       | The deployments the Deployment Log Service recorded: what runs where, the version flows and the deployed Jira issues: a shell, a part per system and a part per Jira project - see [The deployment site](deployment-site.md) for its pages | None: `per-environment: false` |
 
 ```yaml
 jeap:
@@ -341,16 +341,28 @@ a build of one of its parts occupies.
 jeap:
   doc:
     sites:
-      deployments:
+      catalog:
         build:
           slots: 2                             # a build of this site occupies two slots
 ```
 
-| Property                          | Default | Description                                                                                                                                                                                                                   |
-|-----------------------------------|---------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `jeap.doc.sites.<id>.build.slots` | `1`     | How many build slots a build of a part of this site occupies. It starts only once that many are free, and parts asked for after it do not overtake it while it waits. Above `max-concurrent-parts` the service does not start |
+| Property                          | Default | Description                                                                                                                                                                                                                                                                                                                            |
+|-----------------------------------|---------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `jeap.doc.sites.<id>.build.slots` | `1`     | How many build slots a build of a part of this site occupies. It starts only once that many are free, and parts asked for after it do not overtake it while it waits - except a request a webhook call led to, within its [lead](generation.md#how-an-instance-builds-a-pass). Above `max-concurrent-parts` the service does not start |
 
-The memory an instance needs is then bounded by
+**Most sites need no weight above 1**, the default. That includes the
+[deployment site](deployment-site.md#its-parts): its parts are small beside the whole site, and an instance
+that gave it a weight for the builds of the whole site can set it back to `1`. Without a weight, the memory an
+instance needs is bounded by
+
+```
+JVM heap + max-concurrent-parts * S
+
+  S = the peak memory of the largest part of any site, read off max_over_time(jeap_doc_container_memory_used_bytes[15m])
+      while such a part builds alone - see Observability
+```
+
+With a site of a higher weight, it is bounded by
 
 ```
 JVM heap + D + (max-concurrent-parts - weight) * S
@@ -360,8 +372,8 @@ JVM heap + D + (max-concurrent-parts - weight) * S
       while such a part builds alone - see Observability
 ```
 
-Most of a build's memory is native and outside `max-node-memory`, so the container's limit is what the formula
-sizes - see [Observability](observability.md#the-memory-of-the-container).
+Most of a build's memory is native and outside `max-node-memory`, so the container's limit is what the formulas
+size - see [Observability](observability.md#the-memory-of-the-container).
 
 The service **does not start** when the site template's dependencies are missing, when they were installed from a
 different `package-lock.json` than the one this version of the service carries, or when Node cannot be run - a
@@ -543,6 +555,10 @@ The Deployment Log Service is not called while the service starts.
 How much the pages of a [deployment site](deployment-site.md) list. One block for every site of
 `content: deployment-log`. These limits decide only what is listed: every deployment the import stored keeps its
 details, however old it is. Every period is counted back from the time of the build.
+
+The site is built in [parts](deployment-site.md#its-parts) - a shell, a part per system and a part per Jira
+project - each small beside the whole site. It needs no
+[`build.slots`](#one-build-of-a-part-at-a-time-and-a-sites-weight-in-build-slots) above `1`, the default.
 
 | Property                                                                 | Default | Description                                                                                                                                                              |
 |--------------------------------------------------------------------------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

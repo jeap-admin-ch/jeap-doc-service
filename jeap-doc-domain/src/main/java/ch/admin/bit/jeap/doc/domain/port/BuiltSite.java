@@ -17,9 +17,9 @@ import java.util.Map;
  *                          here rather than reported when the model is read, because a build can still fail
  *                          after that, and a gauge described as the last successful build must not move for
  *                          a build that was not one
- * @param deploymentLinks   the pages of a deployment site, for the details read API to link to once the site is
- *                          published - and only then, so that no link leads to a page of a build that failed.
- *                          Null for a site of another content source
+ * @param deploymentLinks   the pages this part of a deployment site has, for the details read API to link to once
+ *                          the part is published - and only then, so that no link leads to a page of a build that
+ *                          failed. Null for a site of another content source
  */
 public record BuiltSite(Path directory, int pageCount, long sizeInBytes, long docusaurusMillis,
                         Map<String, Integer> documentedSystems, DeploymentLogLinkLookup deploymentLinks) {

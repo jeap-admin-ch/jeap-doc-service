@@ -4,6 +4,7 @@ import ch.admin.bit.jeap.doc.domain.DocumentationBuildTrigger;
 import ch.admin.bit.jeap.doc.domain.port.ExclusiveWork;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -15,10 +16,10 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -59,25 +60,44 @@ class DeploymentLogImportJobTest {
         verifyNoInteractions(trigger);
     }
 
+    /** The hourly import asks for every part: the lists move with the time, whatever it imported. */
     @Test
-    void importHourly_whenTheImportAsksForABuild_thenTheDeploymentLogSitesAreAskedFor() {
+    void importHourly_whenTheImportAsksForABuild_thenEveryPartOfTheDeploymentLogSitesIsAskedFor() {
         when(deploymentLogImport.hourly()).thenReturn(true);
 
         assertThat(jobUnderTest().importHourly()).isTrue();
 
-        verify(trigger).requestBecauseTheDeploymentLogWasImported(null);
+        verify(trigger).requestBecauseTheDeploymentLogWasReconciled();
+        verifyNoMoreInteractions(trigger);
     }
 
-    /** The webhook-to-publication metric starts at the first call of the scope, and goes with the build. */
     @Test
-    void importScoped_whenTheImportAsksForABuild_thenTheBuildCarriesWhenTheFirstCallWasReceived() {
+    void importFull_whenTheImportAsksForABuild_thenEveryPartOfTheDeploymentLogSitesIsAskedFor() {
+        when(deploymentLogImport.full()).thenReturn(true);
+
+        assertThat(jobUnderTest().importFull()).isTrue();
+
+        verify(trigger).requestBecauseTheDeploymentLogWasReconciled();
+        verifyNoMoreInteractions(trigger);
+    }
+
+    /**
+     * A scoped import asks for the parts of what its webhook calls named, with the scope they were merged into -
+     * which also carries when the first call was received, where the webhook-to-publication metric starts.
+     */
+    @Test
+    void importScoped_whenTheImportAsksForABuild_thenThePartsOfItsScopeAreAskedFor() {
         Instant first = Instant.parse("2026-10-20T12:00:00Z");
         DeploymentLogImportScope scope = scope("a", first).merge(scope("b", first.plusSeconds(5)));
         when(deploymentLogImport.scoped(scope)).thenReturn(true);
 
         assertThat(jobUnderTest().importScoped(scope)).isTrue();
 
-        verify(trigger).requestBecauseTheDeploymentLogWasImported(first);
+        ArgumentCaptor<DeploymentLogImportScope> asked = ArgumentCaptor.captor();
+        verify(trigger).requestBecauseTheDeploymentLogWasImported(asked.capture());
+        assertThat(asked.getValue()).isEqualTo(scope);
+        assertThat(asked.getValue().notifiedAt()).isEqualTo(first);
+        verifyNoMoreInteractions(trigger);
     }
 
     private static DeploymentLogImportScope scope(String externalId, Instant receivedAt) {
@@ -99,7 +119,7 @@ class DeploymentLogImportJobTest {
     @Test
     void importFull_whenAskingFails_thenNoExceptionEscapes() {
         when(deploymentLogImport.full()).thenReturn(true);
-        when(trigger.requestBecauseTheDeploymentLogWasImported(any())).thenThrow(new IllegalStateException("gone"));
+        when(trigger.requestBecauseTheDeploymentLogWasReconciled()).thenThrow(new IllegalStateException("gone"));
 
         assertThat(jobUnderTest().importFull()).isTrue();
     }

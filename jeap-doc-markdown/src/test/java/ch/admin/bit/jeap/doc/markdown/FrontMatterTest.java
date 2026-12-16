@@ -2,6 +2,8 @@ package ch.admin.bit.jeap.doc.markdown;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static ch.admin.bit.jeap.doc.markdown.FrontMatter.frontMatter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -102,5 +104,46 @@ class FrontMatterTest {
                   }
                 }
                 """);
+    }
+
+    /**
+     * The links to the pages of other parts, in the property {@code docusaurus.config.js} reads them from, with
+     * the labels quoted as any JSON string.
+     */
+    @Test
+    void categoryFile_linking_writesThePartLinks() {
+        assertThat(CategoryFile.linking("Systems", 1, List.of(
+                new CategoryFile.PartLink("orders", "/systems/orders/"),
+                new CategoryFile.PartLink("ship \"fast\"", "/systems/shipping/")))).isEqualTo("""
+                {
+                  "label": "Systems",
+                  "position": 1,
+                  "customProps": {
+                    "partLinks": [
+                      {"label": "orders", "path": "/systems/orders/"},
+                      {"label": "ship \\"fast\\"", "path": "/systems/shipping/"}
+                    ]
+                  }
+                }
+                """);
+    }
+
+    @Test
+    void categoryFile_linking_whenThereIsNoPart_thenTheListIsEmpty() {
+        assertThat(CategoryFile.linking("Changes", 3, List.of())).isEqualTo("""
+                {
+                  "label": "Changes",
+                  "position": 3,
+                  "customProps": {
+                    "partLinks": []
+                  }
+                }
+                """);
+    }
+
+    @Test
+    void categoryFile_partLink_whenThePathIsNoPathOfTheSite_thenItIsRefused() {
+        assertThatThrownBy(() -> new CategoryFile.PartLink("orders", "https://example.com/"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

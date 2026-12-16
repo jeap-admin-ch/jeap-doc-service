@@ -158,11 +158,12 @@ public class SiteSources {
                 site.environments().stream()
                         .anyMatch(environment -> environment.main() && hasSystems(models, environment.id())),
                 written.siteMetadata()));
-        CrossPartLinks.rewrite(contentDirectory, part, otherPartsOf(site, part, models), linkPrefixesOf(site));
+        CrossPartLinks.rewrite(contentDirectory, part, otherPartsOf(site, part, written), linkPrefixesOf(site));
         log.debug("Wrote the content of {} - {} - into {}.", part.key(), part.documents(), contentDirectory);
         SequencedSet<String> timestamps = volatileTextOf(buildId, generatedAt, models);
         timestamps.addAll(written.volatileTimestamps());
-        return new WrittenContent(models, timestamps, written.siteMetadata(), written.deploymentLinks());
+        return new WrittenContent(models, timestamps, written.siteMetadata(), written.deploymentLinks(),
+                written.otherParts());
     }
 
     /**
@@ -226,13 +227,20 @@ public class SiteSources {
      * mid-build would otherwise drop a system the systems index has just linked: no part would claim its
      * path, the link would stay inside the broken-link check, and the build would fail on a route that never
      * existed. One build sees one landscape.
+     * <p>
+     * <b>A content writer that cuts its site on something else names the parts itself</b>, from what it read
+     * for this run - the deployment site's systems and Jira projects are no architecture model's.
      */
-    private List<SitePart> otherPartsOf(Site site, SitePart part, Map<String, EnvironmentModel> models) {
+    private List<SitePart> otherPartsOf(Site site, SitePart part, WrittenContent written) {
         if (!part.carriesWholeEnvironments() || part.carriesSystems()) {
             // Nobody else's paths to tell apart: a part carrying one subtree owns that subtree and nothing
             // else, and a part carrying whole trees with their systems in them owns every path of those trees.
             return List.of();
         }
+        if (written.otherParts() != null) {
+            return written.otherParts().stream().filter(other -> !other.key().equals(part.key())).toList();
+        }
+        Map<String, EnvironmentModel> models = written.models();
         Map<PartKey, SitePart> others = new LinkedHashMap<>();
         // By name: the partition slugs it the way the import did, so it answers with the part whose paths the
         // pages of this run link to.

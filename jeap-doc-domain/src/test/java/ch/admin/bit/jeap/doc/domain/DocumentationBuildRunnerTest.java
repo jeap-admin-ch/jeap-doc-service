@@ -193,7 +193,7 @@ class DocumentationBuildRunnerTest {
 
         runner.runOnce();
 
-        assertThat(linkLookups.of(SITE)).containsSame(lookup);
+        assertThat(linkLookups.of(SITE)).contains(lookup);
     }
 
     /** No link leads to a page of a build that was not published. */

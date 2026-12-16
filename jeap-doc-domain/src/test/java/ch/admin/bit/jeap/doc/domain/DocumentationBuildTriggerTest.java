@@ -1,5 +1,12 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.content.DeploymentLogContent;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
+import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
 import ch.admin.bit.jeap.doc.domain.content.ContentSource;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
@@ -11,23 +18,30 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.quality.Strictness;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.notNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 /**
  * The one way to ask for documentation to be published.
@@ -42,6 +56,7 @@ class DocumentationBuildTriggerTest {
     private static final Instant NOW = Instant.parse("2026-08-27T09:00:00Z");
     private static final PartKey ORDERS = PartKey.of(Site.DEFAULT_SITE, "system-orders");
     private static final PartKey SHELL = PartKey.shellOf(Site.DEFAULT_SITE);
+    private static final String DEPLOYMENTS = "deployments";
 
     @Mock
     private DocumentationBuildRequestRepository requests;
@@ -441,37 +456,60 @@ class DocumentationBuildTriggerTest {
         verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean());
     }
 
+    /** The hourly and the full import ask for every part: the lists move with the time, whatever was imported. */
     @Test
-    void requestBecauseTheDeploymentLogWasImported_thenEveryPartOfTheDeploymentsSiteIsAskedFor() {
-        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
-                deploymentsSite())), new FakeDeploymentLogContent());
+    void requestBecauseTheDeploymentLogWasReconciled_thenEveryPartOfTheDeploymentsSiteIsAskedFor() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
+                deploymentsSite())), deploymentLog());
 
-        int parts = withDeployments.requestBecauseTheDeploymentLogWasImported(null);
+        int parts = withDeployments.requestBecauseTheDeploymentLogWasReconciled();
 
-        assertThat(parts).isOne();
-        verify(requests).requestAll(eq(List.of(PartKey.shellOf("deployments"))), eq(BuildTrigger.IMPORT), eq(NOW),
-                any(), eq(false));
-        assertThat(metrics.triggered).containsExactly("deployments:IMPORT:1");
+        assertThat(parts).isEqualTo(5);
+        verify(requests).requestAll(eq(List.of(PartKey.shellOf(DEPLOYMENTS), PartKey.of(DEPLOYMENTS, "system-orders"),
+                        PartKey.of(DEPLOYMENTS, "system-shipping"), PartKey.of(DEPLOYMENTS, "changes-ship"),
+                        PartKey.of(DEPLOYMENTS, "changes-shop"))), eq(BuildTrigger.IMPORT), eq(NOW), notNull(),
+                eq(false));
+        assertThat(metrics.triggered).containsExactly("deployments:IMPORT:5");
     }
 
-    /** Where the webhook-to-publication metric starts: it goes with the request to the build that serves it. */
+    /**
+     * <b>A webhook call asks for what it changed</b>: the shell, its system's part and the parts of the Jira
+     * projects its changelog names, and no other part. The request carries when the call was received, where the
+     * webhook-to-publication metric starts.
+     */
     @Test
-    void requestBecauseTheDeploymentLogWasImported_afterAWebhookCall_thenTheRequestCarriesWhenItWasReceived() {
-        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
-                deploymentsSite())), new FakeDeploymentLogContent());
+    void requestBecauseTheDeploymentLogWasImported_thenTheShellAndThePartsOfTheScopeAreAskedFor() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
+                deploymentsSite())), deploymentLog());
         Instant notifiedAt = NOW.minusSeconds(40);
 
-        withDeployments.requestBecauseTheDeploymentLogWasImported(notifiedAt);
+        int parts = withDeployments.requestBecauseTheDeploymentLogWasImported(scope("ORDERS", Set.of("SHOP"))
+                .notifiedAt(notifiedAt));
 
-        verify(requests).requestAll(eq(List.of(PartKey.shellOf("deployments"))), eq(BuildTrigger.IMPORT), eq(NOW),
-                any(), eq(false), eq(notifiedAt));
+        assertThat(parts).isEqualTo(3);
+        verify(requests).requestAll(eq(List.of(PartKey.shellOf(DEPLOYMENTS), PartKey.of(DEPLOYMENTS, "system-orders"),
+                        PartKey.of(DEPLOYMENTS, "changes-shop"))), eq(BuildTrigger.IMPORT), eq(NOW), isNull(),
+                eq(false), eq(notifiedAt));
+        assertThat(metrics.triggered).containsExactly("deployments:IMPORT:3");
+    }
+
+    /** A system or project the indexes do not list yet has no part; the shell is asked for all the same. */
+    @Test
+    void requestBecauseTheDeploymentLogWasImported_whenTheScopeNamesWhatTheIndexesDoNotList_thenTheShellAlone() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
+                deploymentsSite())), deploymentLog());
+
+        withDeployments.requestBecauseTheDeploymentLogWasImported(scope("catalog", Set.of("CAT")));
+
+        verify(requests).requestAll(eq(List.of(PartKey.shellOf(DEPLOYMENTS))), eq(BuildTrigger.IMPORT), eq(NOW),
+                isNull(), eq(false));
     }
 
     /** Sites do not trigger each other: a model import reaches the deployment site's links with the hourly import. */
     @Test
     void requestBecauseTheArchitectureWasImported_whenADeploymentsSiteExists_thenItIsNotAskedFor() {
-        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
-                deploymentsSite())), new FakeDeploymentLogContent());
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
+                deploymentsSite())), deploymentLog());
 
         assertThat(withDeployments.requestBecauseTheArchitectureWasImported("dev")).isZero();
         assertThat(withDeployments.requestBecauseTheGovernanceWasImported()).isZero();
@@ -479,15 +517,16 @@ class DocumentationBuildTriggerTest {
 
     @Test
     void requestBecauseNothingElsePublishesTheSite_whenADeploymentsSiteExists_thenItIsLeftToTheImport() {
-        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of("deployments",
-                deploymentsSite())), new FakeDeploymentLogContent());
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
+                deploymentsSite())), deploymentLog());
 
         assertThat(withDeployments.requestBecauseNothingElsePublishesTheSite()).isZero();
     }
 
     @Test
     void requestBecauseTheDeploymentLogWasImported_whenNoSiteHasThatContent_thenNothingIsAskedFor() {
-        assertThat(trigger.requestBecauseTheDeploymentLogWasImported(NOW)).isZero();
+        assertThat(trigger.requestBecauseTheDeploymentLogWasImported(scope("orders", Set.of("SHOP")))).isZero();
+        assertThat(trigger.requestBecauseTheDeploymentLogWasReconciled()).isZero();
 
         verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean());
         verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean(), any());
@@ -500,23 +539,31 @@ class DocumentationBuildTriggerTest {
         return site;
     }
 
-    /** A stand-in for the deployment-log content source, shell-only like the static site it extends. */
-    private static final class FakeDeploymentLogContent extends StaticSiteContent {
+    /** What a webhook call names: a deployment of the system, and the Jira projects of its changelog. */
+    private static DeploymentLogImportScope scope(String system, Set<String> projects) {
+        return DeploymentLogImportScope.of(new DeploymentLogImportScope.DeploymentNotice("orders-api-PROD-1", null,
+                LocalDate.of(2026, 8, 27)), system, true, projects);
+    }
 
-        @Override
-        public String id() {
-            return "deployment-log";
-        }
-
-        @Override
-        public boolean publishedByTheDeploymentLogImport() {
-            return true;
-        }
-
-        @Override
-        public boolean takesSiteUploads() {
-            return false;
-        }
+    /**
+     * The deployment-log content source over what the import stored: the systems orders and shipping, and the
+     * Jira projects SHIP and SHOP.
+     */
+    private static DeploymentLogContent deploymentLog() {
+        DeploymentLogResourceRepository resources = mock(DeploymentLogResourceRepository.class,
+                withSettings().strictness(Strictness.LENIENT));
+        DeploymentLogResourceContent content = mock(DeploymentLogResourceContent.class,
+                withSettings().strictness(Strictness.LENIENT));
+        byte[] index = new byte[0];
+        when(resources.find(any(), isNull())).thenAnswer(invocation -> Optional.of(new DeploymentLogResource(
+                invocation.getArgument(0), null, "\"index\"", index, 0, NOW)));
+        when(content.systems(index)).thenReturn(Optional.of(new DeploymentLogSystems(List.of(
+                new DeploymentLogSystems.SystemEntry("orders", null, List.of(), List.of()),
+                new DeploymentLogSystems.SystemEntry("Shipping", null, List.of(), List.of())))));
+        when(content.jiraProjects(index)).thenReturn(Optional.of(List.of("SHOP", "SHIP")));
+        DeploymentLogUpstream upstream = mock(DeploymentLogUpstream.class);
+        when(upstream.isConfigured()).thenReturn(true);
+        return new DeploymentLogContent(upstream, resources, content);
     }
 
     /** A site of the content source {@code FakeGovernanceContent} resolves to, without environments. */

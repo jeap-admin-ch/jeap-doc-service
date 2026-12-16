@@ -90,7 +90,7 @@ public class DocumentationBuildRunner {
     private final ArchitectureModelReadiness readiness;
     /** What makes the documentation searchable, run once at the end of a pass that published something. */
     private final SearchIndexing searchIndexing;
-    /** Where the details read API of a deployment site links to, stored once the site is published. */
+    /** Where the details read API of a deployment site links to, stored once a part of it is published. */
     private final DeploymentLogLinkLookups deploymentLinks;
     private final Clock clock;
 
@@ -339,13 +339,16 @@ public class DocumentationBuildRunner {
          * budget is theirs.
          * <p>
          * <b>Which part goes into a free slot is not decided here.</b> The candidates arrive in the order
-         * {@link BuildPickUpOrder} put them in - oldest second first, largest band first within a second, and
-         * <b>the shell of a site last of all</b>, because it carries the links into the system parts. A slot
-         * filled with whatever came to hand would publish the shell before the parts it links to.
+         * {@link BuildPickUpOrder} put them in - oldest second first, a request a webhook call led to ahead of
+         * the rest, largest band first within a second, and <b>the shell of a site last of all</b>, because it
+         * carries the links into the system parts. A slot filled with whatever came to hand would publish the
+         * shell before the parts it links to.
          * <p>
          * <b>A part that needs more slots than are free waits at the head, and nothing overtakes it.</b> A
          * site's weight says how many slots a build of it occupies. Starting the parts behind it while it waits
-         * would keep the slots busy, and a steady stream of small parts would starve it for good.
+         * would keep the slots busy, and a steady stream of small parts would starve it for good. The order is
+         * read again for every slot, so a webhook request that arrives while it waits goes ahead of it - but only
+         * within the lead of the call, which bounds that too.
          */
         private void fill(CompletionService<PartResult> finished) {
             while (busySlots() < slots() && !stopping) {
@@ -807,7 +810,7 @@ public class DocumentationBuildRunner {
         // aborted, and delete the very objects the row points at.
         Published result = publish(site, part, build, request, startedAt);
         if (result != null) {
-            storeTheDeploymentLinks(site, part, build, result.generated());
+            storeTheDeploymentLinks(part, build, result.generated());
             afterPublishing(site, part, build, request, result, startedAt);
         }
     }
@@ -949,18 +952,20 @@ public class DocumentationBuildRunner {
     }
 
     /**
-     * Stores the pages a published deployment site has, for its details read API to link to.
+     * Stores the pages a published part of a deployment site has, for its details read API to link to.
      * <p>
      * After the publication and never before it, so that no link leads to a page of a build that failed. And on
      * its own, because the links are optional: a lookup that cannot be stored leaves the details linking to the
-     * pages of the previous publication, until a build whose content changed stores the next one.
+     * pages of the part's previous publication, until a build whose content changed stores the next one. A build
+     * skipped for unchanged content stores none: the publication it leaves served is the one whose pages are
+     * stored.
      */
-    private void storeTheDeploymentLinks(Site site, SitePart part, DocumentationBuild build, BuiltSite generated) {
+    private void storeTheDeploymentLinks(SitePart part, DocumentationBuild build, BuiltSite generated) {
         if (generated.deploymentLinks() == null) {
             return;
         }
         try {
-            deploymentLinks.published(site.id(), generated.deploymentLinks());
+            deploymentLinks.published(part.key(), build.id(), generated.deploymentLinks());
         } catch (RuntimeException e) {
             log.warn("{} ({}) is published, but the pages its deployment details link to could not be stored; "
                      + "they link to those of the previous publication.", part.key(), build.id(), e);

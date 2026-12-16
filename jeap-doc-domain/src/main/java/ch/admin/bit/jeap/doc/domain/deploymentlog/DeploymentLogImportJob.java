@@ -7,12 +7,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Optional;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
- * Runs a deployment-log import under its lock, and asks for the sites it publishes afterwards.
+ * Runs a deployment-log import under its lock, and asks for the parts of the sites it publishes afterwards: the
+ * parts of what the webhook calls named after a scoped run, and every part after an hourly or a full one.
  * <p>
  * One lock for all three runs: two of them at once would write the same rows. Of several instances, one runs
  * and the others find the lock taken - see {@link DeploymentLogImportPickup} for what each run does then.
@@ -34,41 +35,54 @@ public class DeploymentLogImportJob {
     private final ExclusiveWork exclusiveWork;
     private final DocumentationBuildTrigger buildTrigger;
 
-    /** @return whether this instance ran the import, false when another instance held the lock */
+    /**
+     * Asks for the shell and the parts of what the scope names, once something was stored.
+     *
+     * @return whether this instance ran the import, false when another instance held the lock
+     */
     public boolean importScoped(DeploymentLogImportScope scope) {
-        return run(() -> deploymentLogImport.scoped(scope), scope.notifiedAt());
-    }
-
-    /** @return whether this instance ran the import, false when another instance held the lock */
-    public boolean importHourly() {
-        return run(deploymentLogImport::hourly, null);
-    }
-
-    /** @return whether this instance ran the import, false when another instance held the lock */
-    public boolean importFull() {
-        return run(deploymentLogImport::full, null);
+        return run(() -> deploymentLogImport.scoped(scope),
+                () -> buildTrigger.requestBecauseTheDeploymentLogWasImported(scope));
     }
 
     /**
-     * @param notifiedAt when the first webhook call behind this run was received, null for a scheduled or an
-     *                   operator's run. It goes with the build it asks for, which records the
-     *                   webhook-to-publication metric once it is published
+     * Asks for every part: the lists are counted back from now, so they move whatever was imported.
+     *
+     * @return whether this instance ran the import, false when another instance held the lock
      */
-    private boolean run(Supplier<Boolean> work, Instant notifiedAt) {
+    public boolean importHourly() {
+        return run(deploymentLogImport::hourly, buildTrigger::requestBecauseTheDeploymentLogWasReconciled);
+    }
+
+    /**
+     * Asks for every part, as the hourly import does.
+     *
+     * @return whether this instance ran the import, false when another instance held the lock
+     */
+    public boolean importFull() {
+        return run(deploymentLogImport::full, buildTrigger::requestBecauseTheDeploymentLogWasReconciled);
+    }
+
+    /**
+     * @param askForTheParts asks for the parts the run changed and answers how many. A scoped run's request carries
+     *                       when the first webhook call behind it was received, which the build records the
+     *                       webhook-to-publication metric from once it is published
+     */
+    private boolean run(Supplier<Boolean> work, IntSupplier askForTheParts) {
         Optional<Boolean> askForBuild = exclusiveWork.underLock(LOCK, LEASE, work);
         if (askForBuild.isEmpty()) {
             log.debug("Another instance is importing the deployment log.");
             return false;
         }
         if (askForBuild.get()) {
-            askForTheDocumentation(notifiedAt);
+            askForTheDocumentation(askForTheParts);
         }
         return true;
     }
 
-    private void askForTheDocumentation(Instant notifiedAt) {
+    private void askForTheDocumentation(IntSupplier askForTheParts) {
         try {
-            int parts = buildTrigger.requestBecauseTheDeploymentLogWasImported(notifiedAt);
+            int parts = askForTheParts.getAsInt();
             if (parts > 0) {
                 log.info("The deployment-log import asked for {} part(s) of the documentation to be built.", parts);
             }

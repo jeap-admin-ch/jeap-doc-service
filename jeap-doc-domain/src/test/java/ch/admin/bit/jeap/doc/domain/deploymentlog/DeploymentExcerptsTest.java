@@ -4,6 +4,7 @@ import ch.admin.bit.jeap.doc.domain.DeploymentLogExcerptProperties;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.NoArchitectureModel;
 import ch.admin.bit.jeap.doc.domain.NoCustomDocumentation;
+import ch.admin.bit.jeap.doc.domain.PartKey;
 import ch.admin.bit.jeap.doc.domain.SiteProperties;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.content.DeploymentLogContent;
@@ -168,7 +169,8 @@ class DeploymentExcerptsTest {
     @Test
     void ofComponents_whenTheComponentHasNoPage_thenOnlyItsSystemIsLinked() {
         storeOrders();
-        lookups.store("deployments", new DeploymentLogLinkLookup(Instant.parse("2026-11-20T11:00:00Z"),
+        lookups.store(PartKey.of("deployments", "system-orders"),
+                new DeploymentLogLinkLookup(Instant.parse("2026-11-20T11:00:00Z"),
                 Map.of("orders", "/systems/orders/"), Map.of(), Map.of()));
 
         DeploymentExcerpt.Component component = excerpts(Map.of("deployments", deploymentSite()))
@@ -325,7 +327,8 @@ class DeploymentExcerptsTest {
     }
 
     private void publishTheSite(String siteId) {
-        lookups.store(siteId, new DeploymentLogLinkLookup(Instant.parse("2026-11-20T11:00:00Z"),
+        lookups.store(PartKey.of(siteId, "system-orders"),
+                new DeploymentLogLinkLookup(Instant.parse("2026-11-20T11:00:00Z"),
                 Map.of("orders", "/systems/orders/", "ops-orders", "/systems/ops-orders/"),
                 Map.of("orders", Map.of("orders-api", "/systems/orders/components/orders-api/")), Map.of()));
     }
@@ -343,7 +346,7 @@ class DeploymentExcerptsTest {
         when(upstream.isConfigured()).thenReturn(true);
         ContentSources sources = new ContentSources(List.of(
                 new SystemDocumentationContent(new NoArchitectureModel(), new NoCustomDocumentation()),
-                new StaticSiteContent(), new DeploymentLogContent(upstream)), configured);
+                new StaticSiteContent(), new DeploymentLogContent(upstream, stored, stored)), configured);
         return new DeploymentExcerpts(stored, stored.deployments, stored, new DeploymentLogLinkLookups(lookups),
                 configured, sources, properties, CLOCK);
     }
