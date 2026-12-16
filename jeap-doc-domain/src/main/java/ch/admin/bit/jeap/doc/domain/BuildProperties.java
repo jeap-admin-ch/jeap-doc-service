@@ -123,6 +123,14 @@ public class BuildProperties {
     private boolean perfLog = true;
 
     /**
+     * Whether the site generator minifies the JavaScript and CSS of a site. The HTML is minified either way.
+     * <p>
+     * A switch for tests, not for an instance: minification is about a fifth of a small build, and most test
+     * builds are read by assertions that do not care. An instance has no reason to serve larger assets.
+     */
+    private boolean minify = true;
+
+    /**
      * How many parts of the documentation one instance builds at a time.
      * <p>
      * A site is published as one build per part, and a full round of a large landscape is a great many of them:

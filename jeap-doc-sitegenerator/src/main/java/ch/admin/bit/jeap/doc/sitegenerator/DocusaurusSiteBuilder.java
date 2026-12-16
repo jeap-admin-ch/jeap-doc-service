@@ -102,7 +102,7 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
 
             // And then the site generator itself.
             long start = System.nanoTime();
-            node.run(workspace, DOCUSAURUS_CLI, BUILD_COMMAND, "--out-dir", OUTPUT_DIRECTORY);
+            node.run(workspace, DOCUSAURUS_CLI, buildArguments());
             long docusaurusMillis = (System.nanoTime() - start) / 1_000_000;
 
             Path output = workspace.resolve(OUTPUT_DIRECTORY);
@@ -116,6 +116,13 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
         } catch (IOException e) {
             throw new SiteBuildException("The site template could not be installed: " + e.getMessage(), e);
         }
+    }
+
+    /** {@code --no-minify} leaves the HTML minifier on: that one only skips on an environment variable. */
+    private String[] buildArguments() {
+        return properties.isMinify()
+                ? new String[]{BUILD_COMMAND, "--out-dir", OUTPUT_DIRECTORY}
+                : new String[]{BUILD_COMMAND, "--out-dir", OUTPUT_DIRECTORY, "--no-minify"};
     }
 
     private WrittenContent write(long buildId, Site site, SitePart part, Path workspace, Instant generatedAt)

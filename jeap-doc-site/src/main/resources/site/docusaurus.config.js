@@ -417,7 +417,8 @@ const config = {
         faster: {
             // Native, and the work leaves the Node heap: SWC instead of Babel and Terser, Lightning CSS
             // instead of cssnano. The HTML minimizer also strips attribute quotes, which is why every
-            // assertion on generated HTML has to tolerate both forms.
+            // assertion on generated HTML has to tolerate both forms. `jeap.doc.build.minify: false` (tests only)
+            // runs the build with --no-minify, which skips the JS and CSS minimizers and keeps the HTML one.
             swcJsLoader: true,
             swcJsMinimizer: true,
             swcHtmlMinimizer: true,
