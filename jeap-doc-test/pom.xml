@@ -23,6 +23,17 @@
     -->
     <dependencies>
         <dependency>
+            <!-- Only for the build order: this module is built after the instances' parent, so it is the last of
+                 the reactor in a parallel build. The Maven Central publication runs in the last module and waits
+                 for every other one. Built beside the instances' parent, it was blocked behind that waiting
+                 publication, and the release build hung. Test scope, so nothing reaches an instance. -->
+            <groupId>ch.admin.bit.jeap</groupId>
+            <artifactId>jeap-doc-service-instance</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>ch.admin.bit.jeap</groupId>
             <artifactId>jeap-doc-web</artifactId>
         </dependency>
