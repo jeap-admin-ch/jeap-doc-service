@@ -2,7 +2,9 @@ package ch.admin.bit.jeap.doc.domain;
 
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
 import ch.admin.bit.jeap.doc.domain.port.BuildMetrics;
+import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
+import ch.admin.bit.jeap.doc.domain.port.PublishedPart;
 import ch.admin.bit.jeap.doc.domain.content.ContentSource;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
@@ -58,6 +60,8 @@ public class DocumentationBuildTrigger {
     /** Which sites an import asks for at all: those whose content comes from the architecture model. */
     private final ContentSources contentSources;
     private final BuildMetrics metrics;
+    /** Which parts of a site have been published, for a scoped import during a site's first publication. */
+    private final DocumentationBuildRepository builds;
     private final DocumentationBuildPickup pickup;
     private final Clock clock;
 
@@ -184,6 +188,13 @@ public class DocumentationBuildTrigger {
      * <p>
      * No other import asks for such a site - sites do not trigger each other - so a change of the architecture
      * model reaches its links with the next hourly import.
+     * <p>
+     * <b>The parts that have never been published are asked for as well</b>, without the call. The shell must not
+     * be published before them, or nothing serves their pages - and only a pending request holds the shell back
+     * (see {@link BuildPickUpOrder}). That is the first publication after an upgrade from a whole-site one, where
+     * the old shell answers for every part until the new one replaces it: without this, a webhook call before the
+     * hourly import would publish the new shell over it with only the parts of its scope. Once every part has
+     * been published, this asks for nothing more.
      */
     public int requestBecauseTheDeploymentLogWasImported(DeploymentLogImportScope scope) {
         int requested = 0;
@@ -194,10 +205,23 @@ public class DocumentationBuildTrigger {
             }
             List<SitePart> parts = source.partsChangedBy(site, scope);
             requestParts(parts, BuildTrigger.IMPORT, null, false, scope.notifiedAt());
-            metrics.triggered(site.id(), BuildTrigger.IMPORT, parts.size());
-            requested += parts.size();
+            List<SitePart> neverPublished = neverPublishedPartsOf(site, parts);
+            requestParts(neverPublished, BuildTrigger.IMPORT, null, false);
+            metrics.triggered(site.id(), BuildTrigger.IMPORT, parts.size() + neverPublished.size());
+            requested += parts.size() + neverPublished.size();
         }
         return requested;
+    }
+
+    /** The parts of the site that have never been published and are not among those already asked for. */
+    private List<SitePart> neverPublishedPartsOf(Site site, List<SitePart> askedFor) {
+        Set<String> published = builds.publishedPartsOf(site.id()).stream()
+                .map(PublishedPart::part)
+                .collect(Collectors.toSet());
+        Set<PartKey> asked = askedFor.stream().map(SitePart::key).collect(Collectors.toSet());
+        return partition.partsOf(site).stream()
+                .filter(part -> !published.contains(part.key().part()) && !asked.contains(part.key()))
+                .toList();
     }
 
     /**

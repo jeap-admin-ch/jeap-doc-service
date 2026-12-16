@@ -225,10 +225,6 @@ public class DeploymentLogContentWriter implements ContentWriter {
                            DeploymentLogArchitecture.Models models, Instant generatedAt) {
 
         /**
-         * The route of a page of the site, as the front matter of this part has to give it: the part's build mounts
-         * its subtree at the subtree's own path, and a slug is relative to where the build mounts it.
-         */
-        /**
          * Whether the sidebar of this part lists the systems and the Jira projects as links to their parts: in the
          * shell, which builds none of their pages. A build of the whole site has them in its own tree.
          */
@@ -236,6 +232,10 @@ public class DeploymentLogContentWriter implements ContentWriter {
             return part.carriesWholeEnvironments() && !part.carriesSystems();
         }
 
+        /**
+         * The route of a page of the site, as the front matter of this part has to give it: the part's build mounts
+         * its subtree at the subtree's own path, and a slug is relative to where the build mounts it.
+         */
         String routeOf(String path) {
             if (part.carriesWholeEnvironments()) {
                 return path;

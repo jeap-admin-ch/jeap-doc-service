@@ -274,6 +274,51 @@ class BuildPickUpOrderTest {
     }
 
     /**
+     * Two webhook calls during the first publication in parts, each naming a part that was never published. The
+     * shell joined the first call and carries its instant; it must still not overtake the part of the later call.
+     */
+    @Test
+    void of_whenALaterWebhookCallNamesAPartThatWasNeverPublished_thenTheShellStillWaitsForIt() {
+        Instant first = NOW.plusSeconds(600);
+        Instant later = first.plusSeconds(5);
+        List<BuildRequest> pending = List.of(
+                notified("system-first", first, first),
+                notified(SitePart.SHELL, first, first),
+                notified("system-later", later, later));
+
+        for (int seed = 1; seed <= 5; seed++) {
+            List<PartKey> order = partsOf(BuildPickUpOrder.of(pending, pages(Map.of(SitePart.SHELL, 40)),
+                    new Random(seed)));
+
+            assertThat(order).containsExactly(part("system-first"), part("system-later"), part(SitePart.SHELL));
+        }
+    }
+
+    /**
+     * The first deployment of a new system, while a full publication waits: the new part was never published, so
+     * the shell goes after it - but both keep the lead of the call and go before the rest of the publication.
+     */
+    @Test
+    void of_whenTheFirstDeploymentOfANewSystemIsReported_thenItsShellKeepsTheLeadAfterTheNewPart() {
+        Instant called = NOW.plusSeconds(600);
+        List<BuildRequest> pending = new ArrayList<>();
+        for (int system = 0; system < 5; system++) {
+            pending.add(request("system-" + system, NOW));
+        }
+        pending.add(notified("system-new", called, called));
+        pending.add(notified(SitePart.SHELL, NOW, called));
+        Map<String, Integer> published = new java.util.HashMap<>(Map.of(SitePart.SHELL, 40));
+        for (int system = 0; system < 5; system++) {
+            published.put("system-" + system, 40);
+        }
+
+        List<PartKey> order = partsOf(BuildPickUpOrder.of(pending, pages(published), new Random(1)));
+
+        assertThat(order.subList(0, 2)).containsExactly(part("system-new"), part(SitePart.SHELL));
+        assertThat(order).hasSize(7);
+    }
+
+    /**
      * The order carries the requests, because when a part was asked for is what decides whether a pass that
      * has already built it offers it again. These cases are about which part comes first.
      */

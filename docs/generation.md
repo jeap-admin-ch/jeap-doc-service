@@ -980,9 +980,10 @@ Six things about a pass:
   - **The webhook's own parts and its shell share the call's second**, so the shell still goes after them. It goes
     before the rest of the publication, which is what shows the deployment on the start page and the stages
     soon. The rest is served from its earlier publication meanwhile. The exception is a part of the site that
-    has never been published: the shell does not take the lead over it, because nothing would serve that part's
-    pages once the new shell replaced the old one. That is what the first publication in parts after a
-    whole-site one looks like.
+    has never been published, whatever led to its request: the shell does not go before it, because nothing
+    would serve that part's pages once the new shell replaced the old one. The shell is ranked at the second of
+    the last such part instead, so it keeps what is left of its lead. That is what the first publication in
+    parts after a whole-site one looks like, and the first deployment of a new system.
   - **It goes ahead of a part that waits for slots.** A site that weighs several
     [build slots](configuration.md#one-build-of-a-part-at-a-time-and-a-sites-weight-in-build-slots) waits at the
     head until enough are free, and nothing behind it overtakes it. The order is read again for every slot, so a

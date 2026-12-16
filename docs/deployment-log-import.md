@@ -62,8 +62,8 @@ A changed day is replaced whole, so deployments no longer listed on that day dis
 content is published by this import - even when nothing was stored. The windows a page shows, such as the last
 days of deployments, are measured back from now and move without any change of the data. A build over content
 that did not move is skipped by its digest. A scoped run asks for builds only when it stored something, and
-only of the shell and the parts of the systems and Jira projects its calls named - see
-[the deployment site](deployment-site.md#when-it-is-generated).
+only of the shell and the parts of the systems and Jira projects its calls named, and of every part that has
+never been published - see [the deployment site](deployment-site.md#when-it-is-generated).
 
 ## Unchanged resources are not read again
 

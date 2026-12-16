@@ -7,7 +7,9 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
+import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
+import ch.admin.bit.jeap.doc.domain.port.PublishedPart;
 import ch.admin.bit.jeap.doc.domain.content.ContentSource;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.content.StaticSiteContent;
@@ -62,6 +64,8 @@ class DocumentationBuildTriggerTest {
     private DocumentationBuildRequestRepository requests;
     @Mock
     private DocumentationBuildPickup pickup;
+    @Mock
+    private DocumentationBuildRepository builds;
 
     private DocumentationBuildTrigger trigger;
     /** Over a landscape that has the systems the uploads below are for. */
@@ -481,6 +485,7 @@ class DocumentationBuildTriggerTest {
     void requestBecauseTheDeploymentLogWasImported_thenTheShellAndThePartsOfTheScopeAreAskedFor() {
         DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
                 deploymentsSite())), deploymentLog());
+        everyPartPublished();
         Instant notifiedAt = NOW.minusSeconds(40);
 
         int parts = withDeployments.requestBecauseTheDeploymentLogWasImported(scope("ORDERS", Set.of("SHOP"))
@@ -498,11 +503,54 @@ class DocumentationBuildTriggerTest {
     void requestBecauseTheDeploymentLogWasImported_whenTheScopeNamesWhatTheIndexesDoNotList_thenTheShellAlone() {
         DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
                 deploymentsSite())), deploymentLog());
+        everyPartPublished();
 
         withDeployments.requestBecauseTheDeploymentLogWasImported(scope("catalog", Set.of("CAT")));
 
         verify(requests).requestAll(eq(List.of(PartKey.shellOf(DEPLOYMENTS))), eq(BuildTrigger.IMPORT), eq(NOW),
                 isNull(), eq(false));
+    }
+
+    /**
+     * <b>The first publication in parts</b>, after a whole-site one: only the shell has been published, the old
+     * whole site. A webhook call asks for its own parts with the call, and for every other part that was never
+     * published without it - only a pending request keeps the new shell from replacing the old one before them.
+     */
+    @Test
+    void requestBecauseTheDeploymentLogWasImported_whenPartsWereNeverPublished_thenTheyAreAskedForAsWell() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
+                deploymentsSite())), deploymentLog());
+        when(builds.publishedPartsOf(DEPLOYMENTS)).thenReturn(List.of(published(SitePart.SHELL)));
+        Instant notifiedAt = NOW.minusSeconds(40);
+
+        int parts = withDeployments.requestBecauseTheDeploymentLogWasImported(scope("ORDERS", Set.of("SHOP"))
+                .notifiedAt(notifiedAt));
+
+        assertThat(parts).isEqualTo(5);
+        verify(requests).requestAll(eq(List.of(PartKey.shellOf(DEPLOYMENTS), PartKey.of(DEPLOYMENTS, "system-orders"),
+                        PartKey.of(DEPLOYMENTS, "changes-shop"))), eq(BuildTrigger.IMPORT), eq(NOW), isNull(),
+                eq(false), eq(notifiedAt));
+        verify(requests).requestAll(eq(List.of(PartKey.of(DEPLOYMENTS, "system-shipping"),
+                        PartKey.of(DEPLOYMENTS, "changes-ship"))), eq(BuildTrigger.IMPORT), eq(NOW), isNull(),
+                eq(false));
+        assertThat(metrics.triggered).containsExactly("deployments:IMPORT:5");
+    }
+
+    /** A part of the scope that was never published is asked for once, with the call. */
+    @Test
+    void requestBecauseTheDeploymentLogWasImported_whenOnlyAPartOfTheScopeWasNeverPublished_thenNothingMore() {
+        DocumentationBuildTrigger withDeployments = triggerFor(propertiesOf(Map.of(DEPLOYMENTS,
+                deploymentsSite())), deploymentLog());
+        when(builds.publishedPartsOf(DEPLOYMENTS)).thenReturn(List.of(published(SitePart.SHELL),
+                published("system-shipping"), published("changes-ship"), published("changes-shop")));
+
+        int parts = withDeployments.requestBecauseTheDeploymentLogWasImported(scope("ORDERS", Set.of("SHOP")));
+
+        assertThat(parts).isEqualTo(3);
+        verify(requests).requestAll(eq(List.of(PartKey.shellOf(DEPLOYMENTS), PartKey.of(DEPLOYMENTS, "system-orders"),
+                        PartKey.of(DEPLOYMENTS, "changes-shop"))), eq(BuildTrigger.IMPORT), eq(NOW), isNull(),
+                eq(false));
+        verify(requests, times(1)).requestAll(any(), any(), any(), any(), anyBoolean());
     }
 
     /** Sites do not trigger each other: a model import reaches the deployment site's links with the hourly import. */
@@ -530,6 +578,17 @@ class DocumentationBuildTriggerTest {
 
         verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean());
         verify(requests, never()).requestAll(any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    /** Every part of the deployments site has been published: what the site looks like after its first pass. */
+    private void everyPartPublished() {
+        when(builds.publishedPartsOf(DEPLOYMENTS)).thenReturn(List.of(published(SitePart.SHELL),
+                published("system-orders"), published("system-shipping"), published("changes-ship"),
+                published("changes-shop")));
+    }
+
+    private static PublishedPart published(String part) {
+        return new PublishedPart(part, DEPLOYMENTS + "/" + part + "/1/", NOW.minusSeconds(3600), "digest", 40);
     }
 
     private static SiteProperties.Site deploymentsSite() {
@@ -580,7 +639,7 @@ class DocumentationBuildTriggerTest {
                 new SystemDocumentationContent(new NoArchitectureModel(), new NoCustomDocumentation()),
                 new StaticSiteContent(), extra), configured);
         return new DocumentationBuildTrigger(requests, configured, new ContentSourcePartition(sources),
-                new NoArchitectureModel(), sources, metrics, pickup, Clock.fixed(NOW, ZoneOffset.UTC));
+                new NoArchitectureModel(), sources, metrics, builds, pickup, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     /**
@@ -618,7 +677,7 @@ class DocumentationBuildTriggerTest {
                 new SystemDocumentationContent(model, new NoCustomDocumentation()), new StaticSiteContent()),
                 configured);
         return new DocumentationBuildTrigger(requests, configured, new ContentSourcePartition(sources), model,
-                sources, metrics, pickup, Clock.fixed(NOW, ZoneOffset.UTC));
+                sources, metrics, builds, pickup, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     /**

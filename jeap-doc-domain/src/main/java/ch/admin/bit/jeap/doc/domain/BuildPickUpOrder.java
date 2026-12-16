@@ -6,11 +6,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.ToIntFunction;
 
@@ -38,9 +37,10 @@ import java.util.function.ToIntFunction;
  * the shell still goes after them. It goes before the rest of the publication, which is what shows the deployment on
  * the start page and the stages. Those parts are served from their earlier publication meanwhile.
  * <p>
- * <b>A shell does not take the lead over a part that has never been published.</b> Nothing would serve that part's
- * pages once the new shell replaced the old one. That is what an upgrade from a whole-site publication looks like:
- * the old shell answers for every part until the new shell is published, after the parts.
+ * <b>A shell does not go before a part of its site that has never been published</b>, whatever led to either
+ * request. Nothing would serve that part's pages once the new shell replaced the old one. That is what an upgrade
+ * from a whole-site publication looks like: the old shell answers for every part until the new shell is published,
+ * after the parts. The shell is ranked at the last such part's second, so it keeps what is left of its lead.
  * <p>
  * <b>Parts of a similar size are shuffled.</b> Every instance reads the same pending requests in the same
  * order, and a full publication writes all of them with one instant - so a strict order puts all of them on
@@ -75,11 +75,11 @@ final class BuildPickUpOrder {
      * @param pagesOf how many pages a part was published with, or {@link #NEVER_PUBLISHED}
      */
     static List<BuildRequest> of(List<BuildRequest> pending, ToIntFunction<PartKey> pagesOf, Random random) {
-        Set<String> sitesAwaitingAFirstPublication = sitesAwaitingAFirstPublication(pending, pagesOf);
+        Map<String, Instant> firstPublicationsDue = firstPublicationsDue(pending, pagesOf);
         Map<Instant, Map<Long, List<BuildRequest>>> bySecondThenBand = new TreeMap<>();
         for (BuildRequest request : pending) {
             bySecondThenBand
-                    .computeIfAbsent(secondOf(request, sitesAwaitingAFirstPublication),
+                    .computeIfAbsent(secondOf(request, firstPublicationsDue),
                             second -> new TreeMap<>(Comparator.reverseOrder()))
                     .computeIfAbsent(bandOf(request.part(), pagesOf), band -> new ArrayList<>())
                     .add(request);
@@ -96,17 +96,27 @@ final class BuildPickUpOrder {
 
     /**
      * The second a request is ranked by: when it was asked for, or the call it serves less the lead where that is
-     * earlier.
+     * earlier - and for a shell, no earlier than the last part of its site that waits for a first publication.
      * <p>
      * A second rather than the instant itself: the fifty requests of one publication are written one statement
      * at a time and their instants differ by microseconds, which is not a difference anything should order by.
      * A joined request keeps the instant of its first ask, so the call ranks it, not that ask: the webhook's parts
      * and its shell then share one second.
      */
-    private static Instant secondOf(BuildRequest request, Set<String> sitesAwaitingAFirstPublication) {
+    private static Instant secondOf(BuildRequest request, Map<String, Instant> firstPublicationsDue) {
+        Instant rank = rankOf(request);
+        if (request.part().isShell()) {
+            Instant due = firstPublicationsDue.get(request.site());
+            if (due != null && due.isAfter(rank)) {
+                rank = due;
+            }
+        }
+        return rank;
+    }
+
+    private static Instant rankOf(BuildRequest request) {
         Instant rank = request.requestedAt();
-        boolean heldBack = request.part().isShell() && sitesAwaitingAFirstPublication.contains(request.site());
-        if (request.notifiedAt() != null && !heldBack) {
+        if (request.notifiedAt() != null) {
             Instant led = request.notifiedAt().minus(WEBHOOK_LEAD);
             if (led.isBefore(rank)) {
                 rank = led;
@@ -116,19 +126,23 @@ final class BuildPickUpOrder {
     }
 
     /**
-     * The sites with a part that has never been published and waits without a webhook call, which the site's
-     * shell must not overtake.
+     * Per site, the last second a part that has never been published is ranked at, which the site's shell must
+     * not come before.
+     * <p>
+     * Whatever led to the part's request: a part a later webhook call named waits for its first publication just
+     * as much as one an import asked for, and the shell of an earlier call must not overtake it. The shell is put
+     * at that part's second rather than losing its lead altogether, so that the first deployment of a new system
+     * still goes before a full publication - the shell right after the new part.
      */
-    private static Set<String> sitesAwaitingAFirstPublication(List<BuildRequest> pending,
-                                                              ToIntFunction<PartKey> pagesOf) {
-        Set<String> sites = new HashSet<>();
+    private static Map<String, Instant> firstPublicationsDue(List<BuildRequest> pending,
+                                                             ToIntFunction<PartKey> pagesOf) {
+        Map<String, Instant> due = new HashMap<>();
         for (BuildRequest request : pending) {
-            if (!request.part().isShell() && request.notifiedAt() == null
-                && pagesOf.applyAsInt(request.part()) < 0) {
-                sites.add(request.site());
+            if (!request.part().isShell() && pagesOf.applyAsInt(request.part()) < 0) {
+                due.merge(request.site(), rankOf(request), (one, other) -> one.isAfter(other) ? one : other);
             }
         }
-        return sites;
+        return due;
     }
 
     /**

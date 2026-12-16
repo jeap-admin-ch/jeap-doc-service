@@ -202,14 +202,19 @@ keeps its details.
 
 ## When it is generated
 
-| Import                       | Asks for                                                                  |
-|------------------------------|---------------------------------------------------------------------------|
-| Scoped, after a webhook call | The shell, and the parts of the systems and Jira projects the calls named |
-| Hourly and full              | Every part, as a publication                                              |
+| Import                       | Asks for                                                                                                          |
+|------------------------------|-------------------------------------------------------------------------------------------------------------------|
+| Scoped, after a webhook call | The shell, the parts of the systems and Jira projects the calls named, and every part that was never published    |
+| Hourly and full              | Every part, as a publication                                                                                      |
 
 A scoped import asks only when it stored something. A deployment changes the pages of its system, the pages of
 the Jira projects its changelog names, and the shell's lists, and nothing else. A system or Jira project the
 indexes do not list yet has no part; the next hourly import reads the indexes and asks for it.
+
+A part that has never been published is asked for by a scoped import too. The new shell must not replace the
+earlier publication before such a part is published, or nothing serves its pages. That is the first publication
+after an upgrade from a whole-site publication: without it, the first webhook call would publish the new shell
+with only the parts it named.
 
 The hourly and the full import ask every time, even when no data changed: the windows a page shows move with
 time. A part over content that did not move is skipped by its digest, so an hour usually rebuilds only the parts

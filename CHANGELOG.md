@@ -15,7 +15,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   change. A part whose system or Jira project has left the site builds a placeholder page until it is removed.
 - A build request that a webhook call led to is taken before requests without one, so a deployment does not wait
   behind a full publication. It counts as asked for two hours before the call, so the lead ends and nothing is
-  held up for ever. A shell does not take the lead over a part of its site that was never published.
+  held up for ever. A shell does not go before a part of its site that was never published.
 - Migration `V1_17_0` stores the link lookup of the deployment details and excerpts per part, from the published
   build of each part (`deploymentlog_link_lookup`, `deploymentlog_link_page`). The existing lookups become the
   shell's. A part that leaves the site, or is removed, takes its rows with it.
@@ -36,7 +36,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one for the builds of the whole site can set it back to `1`, and size its task by the largest part of any site
   (see `docs/configuration.md`).
 - The first publication after the upgrade builds every part of the deployment site. The earlier whole-site
-  publication is served until the parts and the new shell are published.
+  publication is served until the parts and the new shell are published. A webhook call also asks for every
+  part that has never been published, so the first call after the upgrade does not publish the new shell before
+  them.
 - During a rolling update, an instance of an earlier version that still runs after the migration fails to store
   the deployment link lookup. That only costs links in the details and excerpts until the instance is replaced.
 
