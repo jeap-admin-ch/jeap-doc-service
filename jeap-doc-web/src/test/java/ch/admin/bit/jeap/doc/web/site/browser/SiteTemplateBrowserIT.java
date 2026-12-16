@@ -299,11 +299,15 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
         sidebarResizeHandle().dblclick();
         awaitSidebarWidth(initial);
 
+        // The drag starts where hover put the pointer: on the handle, scrolled into view and checked to receive
+        // the events. The handle is a few pixels wide and as tall as the page, so a point computed from its box
+        // alone can miss it - and a missed press drags nothing.
+        sidebarResizeHandle().hover(new Locator.HoverOptions().setPosition(4.5, 200));
         BoundingBox handle = sidebarResizeHandle().boundingBox();
-        double x = handle.x + handle.width / 2;
+        double x = handle.x + 4.5;
         double y = handle.y + 200;
-        page.mouse().move(x, y);
         page.mouse().down();
+        assertThat(page.locator("html")).hasClass(DRAGGING);
         page.mouse().move(x - 120, y, new Mouse.MoveOptions().setSteps(10));
         page.mouse().up();
 
@@ -334,6 +338,9 @@ class SiteTemplateBrowserIT extends SiteBrowserTestBase {
                 + " && Math.abs(sidebar.getBoundingClientRect().width - expected) < 0.5; }", expected);
     }
 
+    /** The class the handle puts on {@code <html>} while a drag is under way. */
+    private static final java.util.regex.Pattern DRAGGING =
+            java.util.regex.Pattern.compile("(^|\\s)doc-sidebar-resizing(\\s|$)");
     private static final String TRANSPARENT = "rgba(0, 0, 0, 0)";
     private static final java.util.regex.Pattern COLLAPSED =
             java.util.regex.Pattern.compile("menu__list-item--collapsed");
