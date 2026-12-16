@@ -431,7 +431,9 @@ const config = {
             rspackBundler: true,
             // Off: it needs ./node_modules/.cache kept between builds, and there is nothing to keep. Every
             // build gets a fresh workspace that is discarded afterwards, and node_modules is a symlink to the
-            // image's read-only toolchain, so the cache could not be written even once.
+            // image's read-only toolchain, so the cache could not be written even once. A cache directory
+            // outside node_modules would not help either: the cache version hashes the theme aliases, which are
+            // absolute paths into the workspace, so a build in another workspace finds nothing it may reuse.
             rspackPersistentCache: false,
             // Off unless an instance asks for it - `jeap.doc.build.ssg-worker-threads`. Each worker thread is
             // its own V8 isolate with its own heap, and --max-old-space-size bounds an isolate rather than the
