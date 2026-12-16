@@ -273,9 +273,6 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
     /** What the build produced, kept so that the row can be written again without building anything. */
     private static BuiltSite builtSite;
 
-    /** Where that build ran, so that it can be removed once its output has reached the object storage. */
-    private static Path workspaceRoot;
-
     /** Static, because what it guards is - two test classes are two instances sharing these fields. */
     private static final Object BUILDING = new Object();
 
@@ -1276,11 +1273,14 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
         // The performance log changes nothing the browser sees, and costs a third of the build. Minification
         // stays on: this is the site the browser tests run, and they have to run the scripts an instance serves.
         properties.setPerfLog(false);
+        Path workspaceRoot;
         try {
             workspaceRoot = Files.createTempDirectory("jeap-doc-browser-test");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        // At the end of the JVM, not of a class: every class publishes the built directory again.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteQuietly(workspaceRoot)));
         properties.setWorkspaceDirectory(workspaceRoot);
         SiteSources sources = fixtureSources(urls, properties);
         DocusaurusSiteBuilder builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties),
@@ -1300,6 +1300,14 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
         builder.describeRun(built, DocumentationStatus.of(1L, GENERATED_AT,
                 92_000L, built));
         return built;
+    }
+
+    private static void deleteQuietly(Path directory) {
+        try {
+            FileSystemUtils.deleteRecursively(directory);
+        } catch (IOException e) {
+            // A leftover temporary directory fails no test, and the JVM is on its way out.
+        }
     }
 
     /**
