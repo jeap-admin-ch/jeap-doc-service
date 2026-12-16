@@ -115,10 +115,9 @@ public class BuildProperties {
 
     /**
      * Whether the site generator reports how long each phase of a build took and what it did to the Node heap.
-     * The lines are logged at {@code INFO} with the prefix {@code [PERF]}, and each reading is taken after a
-     * full garbage collection, so that it says what a phase retains rather than what it happened to allocate.
-     * On by default: it is what an operator needs when a build gets slow or large, and the collections cost a
-     * big site seconds, not minutes.
+     * The lines are logged at {@code DEBUG} with the prefix {@code [PERF]}. The heap readings are taken without
+     * a garbage collection first, so they show what the heap held at that moment, not what a phase retains.
+     * On by default: it is what an operator needs when a build gets slow or large, and it costs next to nothing.
      */
     private boolean perfLog = true;
 

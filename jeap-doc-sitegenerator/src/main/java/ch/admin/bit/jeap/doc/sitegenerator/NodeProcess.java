@@ -192,10 +192,9 @@ public class NodeProcess {
         environment.put("CI", "true");
         String nodeOptions = "--max-old-space-size=" + properties.getMaxNodeMemory().toMegabytes();
         if (properties.isPerfLog()) {
-            // Docusaurus' performance logger reads the heap before and after each phase of the build, and it
-            // collects garbage first - but only when Node exposes the collector. Without that flag the readings
-            // are whatever the heap happened to hold, and the difference between two of them says nothing.
-            nodeOptions += " --expose-gc";
+            // Without --expose-gc on purpose: the logger would then force a full collection before every heap
+            // reading, and those cost a build seconds. The timings are what an operator needs; the heap readings
+            // stay what the heap happened to hold.
             environment.put("DOCUSAURUS_PERF_LOGGER", "true");
         }
         environment.put("NODE_OPTIONS", nodeOptions);

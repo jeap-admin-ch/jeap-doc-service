@@ -186,7 +186,7 @@ class NodeProcessTest {
     }
 
     @Test
-    void run_thenTheHeapOfTheChildIsCappedAndTheCollectorExposedForThePerfLog() throws IOException {
+    void run_thenTheHeapOfTheChildIsCappedAndThePerfLogOnWithoutForcedCollections() throws IOException {
         script("options.mjs", """
                 import {writeFileSync} from 'node:fs';
                 writeFileSync('options.txt', process.env.NODE_OPTIONS ?? '');
@@ -197,9 +197,9 @@ class NodeProcessTest {
         node.run(workingDirectory, "options.mjs");
 
         assertThat(Files.readString(workingDirectory.resolve("options.txt")))
-                .isEqualTo("--max-old-space-size=1024 --expose-gc");
+                .isEqualTo("--max-old-space-size=1024");
         assertThat(Files.readString(workingDirectory.resolve("perf.txt"))).isEqualTo("true");
-        assertThat(Files.readString(workingDirectory.resolve("gc.txt"))).isEqualTo("function");
+        assertThat(Files.readString(workingDirectory.resolve("gc.txt"))).isEqualTo("undefined");
     }
 
     @Test
