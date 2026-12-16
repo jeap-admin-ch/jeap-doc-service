@@ -24,6 +24,7 @@ Apache License Version 2.0
  * ch.admin.bit.jeap:jeap-doc-objectstorage - [ch.admin.bit.jeap:jeap-doc-objectstorage](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-objectstorage)
  * ch.admin.bit.jeap:jeap-doc-persistence - [ch.admin.bit.jeap:jeap-doc-persistence](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-persistence)
  * ch.admin.bit.jeap:jeap-doc-reactionobserver - [ch.admin.bit.jeap:jeap-doc-reactionobserver](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-reactionobserver)
+ * ch.admin.bit.jeap:jeap-doc-service-instance - [ch.admin.bit.jeap:jeap-doc-service-instance](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-service-instance)
  * ch.admin.bit.jeap:jeap-doc-site - [ch.admin.bit.jeap:jeap-doc-site](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-site)
  * ch.admin.bit.jeap:jeap-doc-sitegenerator - [ch.admin.bit.jeap:jeap-doc-sitegenerator](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-sitegenerator)
  * ch.admin.bit.jeap:jeap-doc-template-arc42 - [ch.admin.bit.jeap:jeap-doc-template-arc42](https://github.com/jeap-admin-ch/jeap-doc-service/tree/main/jeap-doc-template-arc42)
