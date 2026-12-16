@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.10.0] - 2026-12-16
+
+### Added
+- `jeap.doc.build.minify` (default `true`): `false` builds sites without JavaScript and CSS minification. Meant for
+  test builds; an instance has no reason to turn it off.
+
+### Changed
+- The `[PERF]` lines of `jeap.doc.build.perf-log` no longer force a garbage collection before each heap reading. A
+  build is seconds faster; the heap readings show what the heap held at that moment, not what a phase retains.
+- The component scan of the web module skips classes excluded by `TypeExcludeFilter`, as `@SpringBootApplication`
+  does, so a test's own configuration classes no longer end up in its context.
+
 ## [6.9.1] - 2026-12-14
 
 ### Changed
