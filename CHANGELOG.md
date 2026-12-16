@@ -7,11 +7,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [7.0.0] - 2026-12-16
 
-### Dependencies
-- **ch.admin.bit.jeap:jeap-spring-boot-parent**: 42.7.0 → 43.0.0 (major)
-
-## [6.11.0] - 2026-12-16
-
 ### Added
 - The deployment site is built in parts: a shell with the start page, the systems index, the stages, the changes
   index and the details page, a part per system at `/systems/<slug>/` and a part per Jira project at
@@ -24,6 +19,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Migration `V1_17_0` stores the link lookup of the deployment details and excerpts per part, from the published
   build of each part (`deploymentlog_link_lookup`, `deploymentlog_link_page`). The existing lookups become the
   shell's. A part that leaves the site, or is removed, takes its rows with it.
+- `jeap.doc.build.minify` (default `true`): `false` builds sites without JavaScript and CSS minification. Meant for
+  test builds; an instance has no reason to turn it off.
 
 ### Changed
 - The navigation of the deployment site: the shell's Systems and Changes categories link to every part. Inside a
@@ -46,18 +43,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   them.
 - During a rolling update, an instance of an earlier version that still runs after the migration fails to store
   the deployment link lookup. That only costs links in the details and excerpts until the instance is replaced.
-
-## [6.10.0] - 2026-12-16
-
-### Added
-- `jeap.doc.build.minify` (default `true`): `false` builds sites without JavaScript and CSS minification. Meant for
-  test builds; an instance has no reason to turn it off.
-
-### Changed
 - The `[PERF]` lines of `jeap.doc.build.perf-log` no longer force a garbage collection before each heap reading. A
   build is seconds faster; the heap readings show what the heap held at that moment, not what a phase retains.
 - The component scan of the web module skips classes excluded by `TypeExcludeFilter`, as `@SpringBootApplication`
   does, so a test's own configuration classes no longer end up in its context.
+
+### Dependencies
+- **ch.admin.bit.jeap:jeap-spring-boot-parent**: 42.7.0 → 43.0.0 (major)
 
 ## [6.9.1] - 2026-12-14
 
