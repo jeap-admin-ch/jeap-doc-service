@@ -385,6 +385,24 @@ class DeploymentLogContentWriterTest {
         assertThat(Files.readString(tree().resolve("changes/index.md"))).doesNotContain("SHIP");
     }
 
+    /**
+     * The pages are tables with few headings: none has a table of contents, which would take width from them on
+     * the right-hand side.
+     */
+    @Test
+    void write_thenNoPageHasATableOfContents() throws IOException {
+        landscape();
+
+        writer().write(SITE, wholeSite(), content, NOW);
+
+        List<String> pages = filesBelow(tree()).stream().filter(file -> file.endsWith(".md")).toList();
+        assertThat(pages).isNotEmpty();
+        for (String page : pages) {
+            assertThat(Files.readString(tree().resolve(page))).describedAs(page)
+                    .contains("hide_table_of_contents: true");
+        }
+    }
+
     /** One page for every deployment's details: it keeps the sidebar but is not in it, nor in the search. */
     @Test
     void write_thenTheDetailsPageIsOutOfTheSidebarAndTheSearch() throws IOException {
@@ -421,6 +439,7 @@ class DeploymentLogContentWriterTest {
 
         assertThat(shell.siteMetadata())
                 .containsEntry(DeploymentLogContentWriter.DIAGRAM_PLUGINS, false)
+                .containsEntry(DeploymentLogContentWriter.WIDE_CONTENT, true)
                 .containsEntry(DeploymentLogContentWriter.PART_WAY_OUT, List.of(
                         new DeploymentLogContentWriter.SiteLink("Start page", "/"),
                         new DeploymentLogContentWriter.SiteLink("Systems", "/systems/"),

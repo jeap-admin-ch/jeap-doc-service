@@ -127,6 +127,12 @@ category to every Jira project's part.
 links to the start page, the systems, the stages and the changes. Another system is reached through the systems
 index. Every link from one part into another loads a page, as links between parts always do.
 
+**No page has a table of contents, and the pages take the whole width beside the sidebar.** The pages are tables
+with few headings, so the table of contents on the right would only take width from them; the content writer
+hides it (`hide_table_of_contents`) and asks the site template for the whole width (`wideContent` in
+`site.json`), so that the columns wrap as little as the window allows. Other sites keep the theme's reading
+width.
+
 ## The details of a deployment
 
 The site has **one** details page, `deployment/`, rather than a page per deployment: a page per deployment would

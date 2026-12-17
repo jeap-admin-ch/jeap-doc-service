@@ -352,6 +352,35 @@ class DocusaurusConfigTest {
                  "onBrokenLinks":"throw"}""");
     }
 
+    /**
+     * A content whose pages are tables takes the whole width beside the sidebar: the template adds its wide
+     * stylesheet. Every other site keeps the theme's reading width.
+     */
+    @Test
+    void config_whenTheContentAsksForTheWholeWidth_thenTheWideStylesheetIsAdded() throws IOException {
+        installTemplate();
+        writeSingleTreeSite("""
+                "part": {"id": "shell", "shell": true, "carriesWholeEnvironments": true, "tree": "",
+                         "environments": []}""", """
+                , "wideContent": true""");
+        writeStylesheetProbe();
+
+        assertThat(node.runAndCapture(workspace, "styles.js").strip())
+                .isEqualTo("[\"custom.css\",\"jeap.css\",\"wide.css\"]");
+    }
+
+    @Test
+    void config_whenTheContentSaysNothingAboutTheWidth_thenTheThemesReadingWidthStays() throws IOException {
+        installTemplate();
+        writeSingleTreeSite("""
+                "part": {"id": "shell", "shell": true, "carriesWholeEnvironments": true, "tree": "",
+                         "environments": []}""", "");
+        writeStylesheetProbe();
+
+        assertThat(node.runAndCapture(workspace, "styles.js").strip())
+                .isEqualTo("[\"custom.css\",\"jeap.css\"]");
+    }
+
     /** Every other site builds with them, as it always did. */
     @Test
     void config_whenTheContentSaysNothingAboutDiagramPlugins_thenTheyAreThere() throws IOException {
@@ -392,6 +421,16 @@ class DocusaurusConfigTest {
                     docs: [],
                 }))).then((items) => console.log(JSON.stringify(items)));
                 """.formatted(generatedItems), StandardCharsets.UTF_8);
+    }
+
+    /** Prints the file names of the stylesheets the classic preset is given. */
+    private void writeStylesheetProbe() throws IOException {
+        Files.writeString(workspace.resolve("styles.js"), """
+                const path = require('path');
+                const config = require('./docusaurus.config.js');
+                const classic = config.presets.find((preset) => preset[0] === 'classic')[1];
+                console.log(JSON.stringify(classic.theme.customCss.map((file) => path.basename(file))));
+                """, StandardCharsets.UTF_8);
     }
 
     /** Prints the plugins and themes a build registers, and which of the remark plugins its docs run. */

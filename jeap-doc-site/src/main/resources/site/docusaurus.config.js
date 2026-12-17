@@ -48,6 +48,12 @@ const hasReactions = reactionEnvironments.length > 0;
  */
 const diagramPlugins = site.diagramPlugins !== false;
 
+/**
+ * Whether the pages take the whole width beside the sidebar (`src/css/wide.css`) rather than the theme's reading
+ * width. A content writer whose pages are tables writes `wideContent: true`; every other site keeps the theme's.
+ */
+const wideContent = site.wideContent === true;
+
 if (perEnvironment && !environments.some((environment) => environment.main)) {
     throw new Error('No environment is marked as the main one; the site generator guarantees exactly one.');
 }
@@ -543,6 +549,7 @@ const config = {
                     customCss: [
                         require.resolve('./src/css/custom.css'),
                         require.resolve(`./src/css/schemes/${colorScheme}.css`),
+                        ...(wideContent ? [require.resolve('./src/css/wide.css')] : []),
                     ],
                 },
                 // No sitemap. A site is built one part at a time and the plugin writes `sitemap.xml` at the

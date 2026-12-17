@@ -6,6 +6,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
+import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.ColorScheme;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -267,6 +268,39 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
         page.reload();
         assertThat(backgroundOf(currentStateCell("orders-api", PROD_COLUMN))).isEqualTo("rgb(28, 59, 46)");
         assertNothingWentWrongInTheBrowser();
+    }
+
+    /**
+     * The pages are tables: no table of contents takes the right-hand side, and the content takes the whole width
+     * beside the sidebar instead of the theme's reading width, so the current state's columns wrap as little as
+     * the window allows.
+     */
+    @Test
+    void aPageHasNoTableOfContentsAndTakesTheWholeWidthBesideTheSidebar() {
+        page.setViewportSize(2000, 900);
+        open(OVERVIEW);
+
+        PlaywrightAssertions.assertThat(page.locator(".table-of-contents")).hasCount(0);
+        double main = widthOf(page.locator("main"));
+        double content = widthOf(page.locator("main .container").first());
+        assertThat(content).describedAs("the content, in a main column %s wide", main)
+                .isGreaterThan(main - 100);
+        assertThat(content).describedAs("wider than the theme's reading width").isGreaterThan(1320);
+
+        // Hiding the sidebar to make room for the tables widens them: the theme then limits the container with a
+        // rule of its own, which the site's must still beat.
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Collapse sidebar")).click();
+        page.waitForFunction("width => document.querySelector('main').getBoundingClientRect().width > width", main);
+        double hiddenMain = widthOf(page.locator("main"));
+        double hiddenContent = widthOf(page.locator("main .container").first());
+        assertThat(hiddenContent).describedAs("the content, in a main column %s wide", hiddenMain)
+                .isGreaterThan(hiddenMain - 100)
+                .isGreaterThan(content);
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    private static double widthOf(Locator element) {
+        return ((Number) element.evaluate("element => element.getBoundingClientRect().width")).doubleValue();
     }
 
     /** Sorting and filtering move toned cells as they are: the color stays with its cell. */

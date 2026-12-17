@@ -103,6 +103,12 @@ public class DeploymentLogContentWriter implements ContentWriter {
     static final String DIAGRAM_PLUGINS = "diagramPlugins";
 
     /**
+     * The key of {@code site.json} that tells the site template to give the pages the whole width beside the
+     * sidebar: they are tables, and their pages hide the table of contents that would take the right-hand side.
+     */
+    static final String WIDE_CONTENT = "wideContent";
+
+    /**
      * The key of {@code site.json} with the fixed links at the top of the sidebar of a system's or a Jira project's
      * part: the start page, the systems, the stages and the changes, which the shell builds.
      */
@@ -199,12 +205,13 @@ public class DeploymentLogContentWriter implements ContentWriter {
 
     /**
      * What the site template is told about this content, the same for every part so that it moves no part's
-     * digest: the zone the details page writes its times in, that the pages need none of the diagram plugins, and
-     * the way out of a system's or a Jira project's part.
+     * digest: the zone the details page writes its times in, that the pages need none of the diagram plugins, that
+     * they take the whole width, and the way out of a system's or a Jira project's part.
      */
     private static Map<String, Object> siteMetadata() {
         return Map.of(DISPLAY_TIME_ZONE, DisplayTime.zone().getId(),
                 DIAGRAM_PLUGINS, false,
+                WIDE_CONTENT, true,
                 PART_WAY_OUT, List.of(
                         new SiteLink("Start page", DeploymentLogPaths.overview()),
                         new SiteLink(SYSTEMS_LABEL, DeploymentLogPaths.systems()),
@@ -886,7 +893,9 @@ public class DeploymentLogContentWriter implements ContentWriter {
         if (position != null) {
             frontMatter = frontMatter.put("sidebar_position", position);
         }
+        // The pages are tables and their headings few: the table of contents would only take width from them.
         return frontMatter
+                .put("hide_table_of_contents", true)
                 .put("doc_status", "generated")
                 .put("doc_source", SOURCE)
                 .put("doc_generated_at", writing.generatedAt().toString())
