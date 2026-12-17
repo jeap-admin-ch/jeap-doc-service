@@ -290,7 +290,11 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
         // Hiding the sidebar to make room for the tables widens them: the theme then limits the container with a
         // rule of its own, which the site's must still beat.
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Collapse sidebar")).click();
-        page.waitForFunction("width => document.querySelector('main').getBoundingClientRect().width > width", main);
+        // Measured once the sidebar has finished collapsing: halfway, the main column is still narrow enough for a
+        // capped container to pass.
+        page.waitForFunction("width => document.querySelector('main').getBoundingClientRect().width > width"
+                + " && document.querySelector('aside.theme-doc-sidebar-container').getAnimations().length === 0"
+                + " && document.querySelector('main').getAnimations({subtree: true}).length === 0", main);
         double hiddenMain = widthOf(page.locator("main"));
         double hiddenContent = widthOf(page.locator("main .container").first());
         assertThat(hiddenContent).describedAs("the content, in a main column %s wide", hiddenMain)
