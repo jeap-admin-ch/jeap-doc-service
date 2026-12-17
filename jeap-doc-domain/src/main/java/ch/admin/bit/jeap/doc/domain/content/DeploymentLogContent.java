@@ -1,7 +1,9 @@
 package ch.admin.bit.jeap.doc.domain.content;
 
+import ch.admin.bit.jeap.doc.domain.DeploymentLogPresentationProperties;
 import ch.admin.bit.jeap.doc.domain.Site;
 import ch.admin.bit.jeap.doc.domain.SitePart;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogActiveProjects;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPartition;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
@@ -9,6 +11,7 @@ import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -33,9 +36,11 @@ public class DeploymentLogContent implements ContentSource {
     private final DeploymentLogUpstream upstream;
 
     public DeploymentLogContent(DeploymentLogUpstream upstream, DeploymentLogResourceRepository resources,
-                                DeploymentLogResourceContent content) {
+                                DeploymentLogResourceContent content, DeploymentLogPresentationProperties properties,
+                                Clock clock) {
         this.upstream = upstream;
-        this.partition = new DeploymentLogPartition(resources, content);
+        this.partition = new DeploymentLogPartition(resources, content,
+                new DeploymentLogActiveProjects(resources, content, properties, clock));
     }
 
     @Override

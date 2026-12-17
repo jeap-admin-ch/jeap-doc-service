@@ -28,7 +28,8 @@ import java.util.Optional;
  *     details page.</li>
  * </ul>
  * The parts come from the systems and the Jira projects indexes the deployment-log import stored, never from an
- * architecture model, and are slugged as the site plan slugs them ({@link DeploymentLogSlugs}).
+ * architecture model, and are slugged as the site plan slugs them ({@link DeploymentLogSlugs}). A Jira project
+ * has a part only while it is active ({@link DeploymentLogActiveProjects}), as the plan has its pages only then.
  */
 public final class DeploymentLogPartition implements SitePartition {
 
@@ -40,10 +41,13 @@ public final class DeploymentLogPartition implements SitePartition {
 
     private final DeploymentLogResourceRepository resources;
     private final DeploymentLogResourceContent content;
+    private final DeploymentLogActiveProjects activeProjects;
 
-    public DeploymentLogPartition(DeploymentLogResourceRepository resources, DeploymentLogResourceContent content) {
+    public DeploymentLogPartition(DeploymentLogResourceRepository resources, DeploymentLogResourceContent content,
+                                  DeploymentLogActiveProjects activeProjects) {
         this.resources = resources;
         this.content = content;
+        this.activeProjects = activeProjects;
     }
 
     @Override
@@ -54,7 +58,7 @@ public final class DeploymentLogPartition implements SitePartition {
     /**
      * The shell, then a part per system and a part per Jira project, each in the order of their names.
      * <p>
-     * It reads the two indexes - two rows - and nothing else.
+     * It reads the two indexes, and the stored issues of each listed Jira project to tell whether it is active.
      */
     @Override
     public List<SitePart> partsOf(Site site) {
@@ -170,8 +174,6 @@ public final class DeploymentLogPartition implements SitePartition {
     }
 
     private List<String> projects() {
-        return resources.find(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null)
-                .flatMap(resource -> content.jiraProjects(resource.content()))
-                .orElse(List.of());
+        return activeProjects.keys();
     }
 }

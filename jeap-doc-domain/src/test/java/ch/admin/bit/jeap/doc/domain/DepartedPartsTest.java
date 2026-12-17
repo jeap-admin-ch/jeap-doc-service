@@ -1,7 +1,10 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogActiveProjects;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPartition;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
@@ -30,7 +33,9 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -317,7 +322,16 @@ class DepartedPartsTest {
         when(content.systems(index)).thenReturn(Optional.of(new DeploymentLogSystems(systems.stream()
                 .map(name -> new DeploymentLogSystems.SystemEntry(name, null, List.of(), List.of())).toList())));
         when(content.jiraProjects(index)).thenReturn(Optional.of(projects));
-        return new DeploymentLogPartition(resources, content);
+        byte[] issues = new byte[]{1};
+        when(resources.find(eq(DeploymentLogResourceKind.JIRA_ISSUES), notNull())).thenAnswer(invocation ->
+                Optional.of(new DeploymentLogResource(DeploymentLogResourceKind.JIRA_ISSUES,
+                        invocation.getArgument(1), "\"issues\"", issues, 1, NOW)));
+        // Every project has an issue deployed now, so that it is active and has a part.
+        when(content.jiraIssues(issues)).thenReturn(Optional.of(new DeploymentLogJiraIssues("any", List.of(
+                new DeploymentLogJiraIssues.Issue("ANY-1", null, null, null,
+                        new DeploymentLogJiraIssues.LatestDeployment("d-1", NOW), List.of())))));
+        return new DeploymentLogPartition(resources, content, new DeploymentLogActiveProjects(resources, content,
+                new DeploymentLogPresentationProperties(), Clock.fixed(NOW, ZoneOffset.UTC)));
     }
 
     /** The axis is not what is under test here, so the parts of a site are simply said. */

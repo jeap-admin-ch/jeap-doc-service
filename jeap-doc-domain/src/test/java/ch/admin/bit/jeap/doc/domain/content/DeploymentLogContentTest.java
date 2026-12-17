@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.content;
 
 import ch.admin.bit.jeap.doc.domain.ContentSourcePartition;
+import ch.admin.bit.jeap.doc.domain.DeploymentLogPresentationProperties;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.NoCustomDocumentation;
 import ch.admin.bit.jeap.doc.domain.Site;
@@ -11,6 +12,7 @@ import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
 import ch.admin.bit.jeap.doc.domain.SiteEnvironment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
@@ -20,8 +22,10 @@ import ch.admin.bit.jeap.doc.domain.port.DeploymentLogUpstream;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModelFixture.system;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.notNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -40,6 +47,9 @@ import static org.mockito.Mockito.when;
  * no Deployment Log Service is configured for it.
  */
 class DeploymentLogContentTest {
+
+    /** When the issue of every project was deployed, and the time the parts are asked for. */
+    private static final Instant ACTIVE_AT = Instant.parse("2026-12-10T10:00:00Z");
 
     @Test
     void id_thenDeploymentLog() {
@@ -140,7 +150,16 @@ class DeploymentLogContentTest {
         when(content.systems(systemsIndex)).thenReturn(Optional.of(new DeploymentLogSystems(systems.stream()
                 .map(name -> new DeploymentLogSystems.SystemEntry(name, null, List.of(), List.of())).toList())));
         when(content.jiraProjects(projectsIndex)).thenReturn(Optional.of(projects));
-        return new DeploymentLogContent(upstream, resources, content);
+        // Every project has an issue deployed now, so that it is active and has a part.
+        byte[] issues = "issues".getBytes(StandardCharsets.UTF_8);
+        lenient().when(resources.find(eq(DeploymentLogResourceKind.JIRA_ISSUES), notNull())).thenAnswer(invocation ->
+                Optional.of(new DeploymentLogResource(DeploymentLogResourceKind.JIRA_ISSUES, invocation.getArgument(1),
+                        "\"i\"", issues, issues.length, Instant.EPOCH)));
+        lenient().when(content.jiraIssues(issues)).thenReturn(Optional.of(new DeploymentLogJiraIssues("any", List.of(
+                new DeploymentLogJiraIssues.Issue("ANY-1", null, null, null,
+                        new DeploymentLogJiraIssues.LatestDeployment("d-1", ACTIVE_AT), List.of())))));
+        return new DeploymentLogContent(upstream, resources, content, new DeploymentLogPresentationProperties(),
+                Clock.fixed(ACTIVE_AT, ZoneOffset.UTC));
     }
 
     private static Site site(List<SiteEnvironment> environments) {

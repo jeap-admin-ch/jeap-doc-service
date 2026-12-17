@@ -46,6 +46,20 @@ final class StoredDeploymentLog implements DeploymentLogResourceRepository, Depl
         return resource(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null, List.of(keys));
     }
 
+    /**
+     * Lists the Jira projects and gives each one issue deployed at the given time, so that the site documents them
+     * while that is within the activity period ({@link DeploymentLogActiveProjects}).
+     */
+    StoredDeploymentLog activeJiraProjects(Instant deployedAt, String... keys) {
+        jiraProjects(keys);
+        for (String key : keys) {
+            jiraIssues(new DeploymentLogJiraIssues(key, List.of(new DeploymentLogJiraIssues.Issue(key + "-1", null,
+                    null, null, new DeploymentLogJiraIssues.LatestDeployment(key + "-deployment", deployedAt),
+                    List.of()))));
+        }
+        return this;
+    }
+
     StoredDeploymentLog jiraIssues(DeploymentLogJiraIssues issues) {
         return resource(DeploymentLogResourceKind.JIRA_ISSUES, issues.project(), issues);
     }

@@ -91,7 +91,7 @@ class DeploymentLogContentWriterTest {
     private final StructureTemplate template = mock(StructureTemplate.class);
     /** The source over what was stored, whose partition names the parts. */
     private final DeploymentLogContent source = new DeploymentLogContent(mock(DeploymentLogUpstream.class), stored,
-            stored);
+            stored, limits, Clock.fixed(NOW, ZoneId.of("Europe/Zurich")));
 
     /** No architecture model was imported, unless a case says otherwise. */
     @BeforeEach
@@ -365,8 +365,13 @@ class DeploymentLogContentWriterTest {
         assertThat(filesBelow(tree())).contains("changes/ship/ship-8.md").doesNotContain("changes/ship/ship-7.md");
     }
 
+    /**
+     * A project without an issue deployed in the activity period is not on the site: no view, no issue pages and
+     * no entry in the changes index, as the Confluence pages leave it out. The index lists misspelt project keys
+     * of old commit messages too.
+     */
     @Test
-    void write_whenNoIssueOfAProjectWasDeployedRecently_thenItsViewSaysSo() throws IOException {
+    void write_whenNoIssueOfAProjectWasDeployedRecently_thenTheProjectIsNotOnTheSite() throws IOException {
         landscape();
         stored.jiraIssues(new DeploymentLogJiraIssues("SHIP", List.of(new DeploymentLogJiraIssues.Issue("SHIP-7",
                 "https://jira.example.com/browse/SHIP-7", "REF", null,
@@ -374,9 +379,8 @@ class DeploymentLogContentWriterTest {
 
         writer().write(SITE, wholeSite(), content, NOW);
 
-        assertThat(Files.readString(tree().resolve("changes/ship/index.md")))
-                .contains("No issue of SHIP was deployed in the last 30 days.")
-                .doesNotContain("| Issue |");
+        assertThat(filesBelow(tree())).noneMatch(file -> file.startsWith("changes/ship"));
+        assertThat(Files.readString(tree().resolve("changes/index.md"))).doesNotContain("SHIP");
     }
 
     /** One page for every deployment's details: it keeps the sidebar but is not in it, nor in the search. */
@@ -741,7 +745,8 @@ class DeploymentLogContentWriterTest {
         DeploymentLogPages pages = new DeploymentLogPages(log, log, log, limits,
                 Clock.fixed(NOW, ZoneId.of("Europe/Zurich")));
         return new DeploymentLogContentWriter(pages, new DeploymentLogPlans(pages, log),
-                new DeploymentLogContent(mock(DeploymentLogUpstream.class), log, log), architecture, limits,
+                new DeploymentLogContent(mock(DeploymentLogUpstream.class), log, log, limits,
+                        Clock.fixed(NOW, ZoneId.of("Europe/Zurich"))), architecture, limits,
                 new StructureTemplates(List.of(template)), new SiteUrls(publication, "/docs"));
     }
 

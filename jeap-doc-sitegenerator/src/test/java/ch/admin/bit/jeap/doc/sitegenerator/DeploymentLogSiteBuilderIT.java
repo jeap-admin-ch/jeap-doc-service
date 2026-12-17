@@ -110,7 +110,8 @@ class DeploymentLogSiteBuilderIT {
         when(architecture.architectureSite()).thenReturn(Optional.empty());
         SiteUrls urls = new SiteUrls(publication, "/docs");
 
-        DeploymentLogContent content = new DeploymentLogContent(mock(DeploymentLogUpstream.class), stored, stored);
+        DeploymentLogContent content = new DeploymentLogContent(mock(DeploymentLogUpstream.class), stored, stored,
+                limits, Clock.fixed(GENERATED_AT, ZoneId.of("Europe/Zurich")));
         SiteSources writing = new SiteSources(urls, new DefaultResourceLoader(),
                 List.of(new DeploymentLogContentWriter(pages, new DeploymentLogPlans(pages, stored), content,
                         architecture, limits, new StructureTemplates(List.of()), urls)), sites,

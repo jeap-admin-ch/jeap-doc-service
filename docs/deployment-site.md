@@ -57,7 +57,7 @@ an earlier one gets a numbered slug, such as `orders-2`, and a name without a le
 | Component       | `systems/<system>/components/<component>/` | The versions of the component as they moved through the stages, the most recently deployed first, each with its latency and its deployments. Only for a component with a deployment |
 | Stages          | `stages/`                                  | Every environment, in staging order                                                                                                                                                 |
 | Stage           | `stages/<environment>/`                    | The recent deployments of all systems on one environment, the newest first                                                                                                          |
-| Changes         | `changes/`                                 | Every Jira project whose issues deployments named                                                                                                                                   |
+| Changes         | `changes/`                                 | Every Jira project with an issue deployed within `changes.activity-period`                                                                                                          |
 | Jira project    | `changes/<project>/`                       | The issues of the project deployed recently, those not yet on a productive environment first, with the highest stage each reached and failed on                                     |
 | Jira issue      | `changes/<project>/<issue>/`               | The deployments whose changelog names the issue, the newest first. Only for the most recently active issues                                                                         |
 | Deployment      | `deployment/?id=<external ID>`             | The details of one deployment - see below                                                                                                                                           |
@@ -103,6 +103,12 @@ See [Generating the documentation](generation.md#what-a-build-is) for what a par
 
 - **The parts come from the systems and the Jira projects indexes** the import stored, never from an
   architecture model. Their slugs are the slugs of the pages, so a part follows from its identifier alone.
+- **A Jira project is on the site only while it is active**: while one of its issues was deployed within
+  `changes.activity-period` (30 days by default, at most `max-age`). The index lists every project a changelog
+  has ever named, misspelt keys of old commit messages too; an inactive one would only add an empty page and an
+  entry in the navigation. A project that turns inactive leaves the site like a project the index no longer
+  lists, and comes back with its next deployment. The Confluence pages of the Deployment Log Service list the
+  projects the same way.
 - **The stages are in the shell.** A deployment changes them in any case.
 - **A system or Jira project the Deployment Log Service no longer lists** leaves the site. A request for its part
   that is still pending builds a placeholder page, which links to the systems and the changes. The part is

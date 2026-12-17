@@ -63,6 +63,7 @@ public class DeploymentLogPages {
     private final DeploymentLogResourceContent content;
     private final DeploymentLogPresentationProperties properties;
     private final Clock clock;
+    private final DeploymentLogActiveProjects activeProjects;
 
     public DeploymentLogPages(DeploymentLogResourceRepository resources, DeploymentLogDeploymentRepository deployments,
                               DeploymentLogResourceContent content, DeploymentLogPresentationProperties properties,
@@ -73,6 +74,7 @@ public class DeploymentLogPages {
         this.content = content;
         this.properties = properties;
         this.clock = clock;
+        this.activeProjects = new DeploymentLogActiveProjects(resources, content, properties, clock);
     }
 
     /**
@@ -106,8 +108,8 @@ public class DeploymentLogPages {
                         activityBySystem.getOrDefault(entry.getKey(), List.of())))
                 .toList();
 
-        List<String> projectKeys = read(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null, content::jiraProjects)
-                .orElse(List.of());
+        // Only the projects with a recent deployment, as the partition has them (DeploymentLogActiveProjects).
+        List<String> projectKeys = activeProjects.keys(now);
         Map<String, String> projectSlugs = DeploymentLogSlugs.ofProjects(projectKeys);
         List<PlannedProject> projects = projectSlugs.entrySet().stream()
                 .map(entry -> new PlannedProject(projectKeyOf(projectKeys, entry.getKey()), entry.getValue()))
@@ -236,8 +238,7 @@ public class DeploymentLogPages {
 
     /** When an issue must have been deployed last to be listed on its project's view. */
     public Instant activitySince(DeploymentLogSitePlan plan) {
-        Instant own = back(plan.generatedAt(), properties.getChanges().getActivityPeriod());
-        return own.isAfter(plan.since()) ? own : plan.since();
+        return activeProjects.since(plan.generatedAt());
     }
 
     /** The view of one project and the views of its issues. */
@@ -395,7 +396,7 @@ public class DeploymentLogPages {
     }
 
     private static Instant startOfLatest(DeploymentLogJiraIssues.Issue issue) {
-        return issue.latestDeployment() == null ? null : issue.latestDeployment().startedAt();
+        return DeploymentLogActiveProjects.startOfLatest(issue);
     }
 
     private static String projectKeyOf(List<String> keys, String folded) {

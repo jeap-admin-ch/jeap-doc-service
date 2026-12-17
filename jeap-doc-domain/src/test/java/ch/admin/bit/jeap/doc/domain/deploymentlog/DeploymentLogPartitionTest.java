@@ -26,13 +26,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class DeploymentLogPartitionTest {
 
     private static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneId.of("Europe/Zurich"));
     private static final Site SITE = new Site("deployments", "Deployments", null, null, null, null, List.of(),
             false, false, 1, null, "deployment-log");
 
     private final StoredDeploymentLog stored = new StoredDeploymentLog()
             .systems(new DeploymentLogSystems(List.of(system("Shipping"), system("orders"))))
-            .jiraProjects("SHIP", "ORD");
-    private final DeploymentLogPartition partition = new DeploymentLogPartition(stored, stored);
+            .activeJiraProjects(NOW.minusSeconds(3600), "SHIP", "ORD");
+    private final DeploymentLogPartition partition = partitionOver(stored);
 
     @Test
     void partsOf_thenTheShellFirstThenEverySystemThenEveryProject() {
@@ -70,7 +71,8 @@ class DeploymentLogPartitionTest {
     void partOf_thenItAnswersFromTheIdAloneWithoutARead() {
         DeploymentLogResourceRepository resources = mock(DeploymentLogResourceRepository.class);
         DeploymentLogResourceContent content = mock(DeploymentLogResourceContent.class);
-        DeploymentLogPartition reading = new DeploymentLogPartition(resources, content);
+        DeploymentLogPartition reading = new DeploymentLogPartition(resources, content,
+                new DeploymentLogActiveProjects(resources, content, new DeploymentLogPresentationProperties(), CLOCK));
 
         assertThat(reading.partOf(SITE, "shell")).contains(reading.shellOf(SITE));
         assertThat(reading.partOf(SITE, "system-billing")).hasValueSatisfying(part -> {
@@ -97,10 +99,10 @@ class DeploymentLogPartitionTest {
     void partsOf_thenTheSlugsAreThePlans() {
         stored.systems(new DeploymentLogSystems(List.of(system("Orders"), system("orders "), system("Ord-ers"),
                         system("Ord ers"), system("!!"))))
-                .jiraProjects("SHIP", "ship");
+                .activeJiraProjects(NOW.minusSeconds(3600), "SHIP", "ship");
 
         DeploymentLogSitePlan plan = new DeploymentLogPages(stored, stored.deployments, stored,
-                new DeploymentLogPresentationProperties(), Clock.fixed(NOW, ZoneId.of("Europe/Zurich"))).plan(NOW);
+                new DeploymentLogPresentationProperties(), CLOCK).plan(NOW);
 
         assertThat(partition.partsOf(SITE)).isEqualTo(partition.partsOf(SITE, plan));
         assertThat(partition.partsOf(SITE)).extracting(SitePart::id)
@@ -132,8 +134,51 @@ class DeploymentLogPartitionTest {
     void partsOf_whenNothingWasImported_thenTheShellAlone() {
         StoredDeploymentLog empty = new StoredDeploymentLog();
 
-        assertThat(new DeploymentLogPartition(empty, empty).partsOf(SITE)).extracting(SitePart::id)
+        assertThat(partitionOver(empty).partsOf(SITE)).extracting(SitePart::id)
                 .containsExactly("shell");
+    }
+
+    /**
+     * The index lists every project a changelog ever named, misspelt keys of old commit messages too. Only a
+     * project with an issue deployed within the activity period has a part, as only then the plan has its pages.
+     */
+    @Test
+    void partsOf_whenAProjectHadNoDeploymentWithinTheActivityPeriod_thenItHasNoPart() {
+        Instant longAgo = NOW.minus(java.time.Duration.ofDays(31));
+        stored.jiraProjects("SHIP", "ORD", "SHPI")
+                .jiraIssues(issuesOf("ORD", longAgo))
+                .jiraIssues(issuesOf("SHPI", longAgo));
+
+        assertThat(partition.partsOf(SITE)).extracting(SitePart::id)
+                .containsExactly("shell", "system-orders", "system-shipping", "changes-ship");
+        assertThat(partition.partsNaming(SITE, List.of(), List.of("ORD", "SHIP"))).extracting(SitePart::id)
+                .containsExactly("changes-ship");
+        DeploymentLogSitePlan plan = new DeploymentLogPages(stored, stored.deployments, stored,
+                new DeploymentLogPresentationProperties(), CLOCK).plan(NOW);
+        assertThat(plan.projects()).extracting(DeploymentLogSitePlan.PlannedProject::key).containsExactly("SHIP");
+        assertThat(partition.partsOf(SITE)).isEqualTo(partition.partsOf(SITE, plan));
+    }
+
+    /** A project whose issues were never deployed, as far as the Deployment Log Service knows, is not active. */
+    @Test
+    void partsOf_whenAProjectHasNoIssueWithADeployment_thenItHasNoPart() {
+        stored.jiraProjects("SHIP", "ORD")
+                .jiraIssues(new DeploymentLogJiraIssues("ORD", List.of(new DeploymentLogJiraIssues.Issue("ORD-1",
+                        null, null, null, null, List.of()))));
+
+        assertThat(partition.partsOf(SITE)).extracting(SitePart::id).contains("changes-ship")
+                .doesNotContain("changes-ord");
+    }
+
+    private static DeploymentLogPartition partitionOver(StoredDeploymentLog log) {
+        return new DeploymentLogPartition(log, log,
+                new DeploymentLogActiveProjects(log, log, new DeploymentLogPresentationProperties(), CLOCK));
+    }
+
+    private static DeploymentLogJiraIssues issuesOf(String project, Instant deployedAt) {
+        return new DeploymentLogJiraIssues(project, List.of(new DeploymentLogJiraIssues.Issue(project + "-1", null,
+                null, null, new DeploymentLogJiraIssues.LatestDeployment(project + "-deployment", deployedAt),
+                List.of())));
     }
 
     private static DeploymentLogSystems.SystemEntry system(String name) {

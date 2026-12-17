@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.domain.deploymentlog;
 
+import ch.admin.bit.jeap.doc.domain.DeploymentLogPresentationProperties;
 import ch.admin.bit.jeap.doc.domain.DeploymentLogExcerptProperties;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.NoArchitectureModel;
@@ -346,7 +347,8 @@ class DeploymentExcerptsTest {
         when(upstream.isConfigured()).thenReturn(true);
         ContentSources sources = new ContentSources(List.of(
                 new SystemDocumentationContent(new NoArchitectureModel(), new NoCustomDocumentation()),
-                new StaticSiteContent(), new DeploymentLogContent(upstream, stored, stored)), configured);
+                new StaticSiteContent(), new DeploymentLogContent(upstream, stored, stored,
+                new DeploymentLogPresentationProperties(), CLOCK)), configured);
         return new DeploymentExcerpts(stored, stored.deployments, stored, new DeploymentLogLinkLookups(lookups),
                 configured, sources, properties, CLOCK);
     }

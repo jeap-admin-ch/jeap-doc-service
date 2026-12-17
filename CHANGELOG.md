@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.1.0] - 2026-12-17
+
+### Changed
+- The deployment site lists a Jira project only while one of its issues was deployed within
+  `changes.activity-period` (30 days by default), as the Confluence pages of the Deployment Log Service do. The
+  Jira projects index lists every project a changelog has ever named, misspelt keys of old commit messages too;
+  those without a recent deployment no longer get an empty page and an entry in the navigation. A project that
+  turns inactive leaves the site, and comes back with its next deployment.
+
 ## [7.0.0] - 2026-12-16
 
 ### Added
