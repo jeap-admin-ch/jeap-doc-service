@@ -348,7 +348,8 @@ class DeploymentExcerptsTest {
         ContentSources sources = new ContentSources(List.of(
                 new SystemDocumentationContent(new NoArchitectureModel(), new NoCustomDocumentation()),
                 new StaticSiteContent(), new DeploymentLogContent(upstream, stored, stored,
-                new DeploymentLogPresentationProperties(), CLOCK)), configured);
+                new DeploymentLogActiveProjects(stored, stored, new DeploymentLogPresentationProperties(), CLOCK))),
+                configured);
         return new DeploymentExcerpts(stored, stored.deployments, stored, new DeploymentLogLinkLookups(lookups),
                 configured, sources, properties, CLOCK);
     }

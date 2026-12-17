@@ -67,14 +67,14 @@ public class DeploymentLogPages {
 
     public DeploymentLogPages(DeploymentLogResourceRepository resources, DeploymentLogDeploymentRepository deployments,
                               DeploymentLogResourceContent content, DeploymentLogPresentationProperties properties,
-                              Clock clock) {
+                              Clock clock, DeploymentLogActiveProjects activeProjects) {
         properties.check();
         this.resources = resources;
         this.deployments = deployments;
         this.content = content;
         this.properties = properties;
         this.clock = clock;
-        this.activeProjects = new DeploymentLogActiveProjects(resources, content, properties, clock);
+        this.activeProjects = activeProjects;
     }
 
     /**

@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPartition;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceRef;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
@@ -330,6 +331,9 @@ class DepartedPartsTest {
         when(content.jiraIssues(issues)).thenReturn(Optional.of(new DeploymentLogJiraIssues("any", List.of(
                 new DeploymentLogJiraIssues.Issue("ANY-1", null, null, null,
                         new DeploymentLogJiraIssues.LatestDeployment("d-1", NOW), List.of())))));
+        when(resources.findRefs(DeploymentLogResourceKind.JIRA_ISSUES)).thenAnswer(invocation -> projects.stream()
+                .map(key -> new DeploymentLogResourceRef(DeploymentLogResourceKind.JIRA_ISSUES, key, "\"issues\""))
+                .toList());
         return new DeploymentLogPartition(resources, content, new DeploymentLogActiveProjects(resources, content,
                 new DeploymentLogPresentationProperties(), Clock.fixed(NOW, ZoneOffset.UTC)));
     }

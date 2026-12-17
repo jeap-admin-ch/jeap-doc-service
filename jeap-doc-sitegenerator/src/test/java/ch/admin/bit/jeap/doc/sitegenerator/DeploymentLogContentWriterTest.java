@@ -21,6 +21,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Environment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogActiveProjects;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPages;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPlans;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
@@ -91,7 +92,8 @@ class DeploymentLogContentWriterTest {
     private final StructureTemplate template = mock(StructureTemplate.class);
     /** The source over what was stored, whose partition names the parts. */
     private final DeploymentLogContent source = new DeploymentLogContent(mock(DeploymentLogUpstream.class), stored,
-            stored, limits, Clock.fixed(NOW, ZoneId.of("Europe/Zurich")));
+            stored, new DeploymentLogActiveProjects(stored, stored, limits,
+            Clock.fixed(NOW, ZoneId.of("Europe/Zurich"))));
 
     /** No architecture model was imported, unless a case says otherwise. */
     @BeforeEach
@@ -433,8 +435,9 @@ class DeploymentLogContentWriterTest {
     void write_thenThePagesWrittenAreHandedOnForTheDetailsToLinkTo() throws IOException {
         WrittenContent written = writer().write(SITE, wholeSite(), content, NOW);
 
-        DeploymentLogPages pages = new DeploymentLogPages(stored, stored, stored, limits,
-                Clock.fixed(NOW, ZoneId.of("Europe/Zurich")));
+        Clock clock = Clock.fixed(NOW, ZoneId.of("Europe/Zurich"));
+        DeploymentLogPages pages = new DeploymentLogPages(stored, stored, stored, limits, clock,
+                new DeploymentLogActiveProjects(stored, stored, limits, clock));
         assertThat(written.deploymentLinks()).isEqualTo(DeploymentLogLinkLookup.of(pages.plan(NOW)));
     }
 
@@ -742,11 +745,12 @@ class DeploymentLogContentWriterTest {
         when(template.id()).thenReturn("arc42");
         PublicationProperties publication = new PublicationProperties();
         publication.setUrl("https://doc.example.ch");
-        DeploymentLogPages pages = new DeploymentLogPages(log, log, log, limits,
-                Clock.fixed(NOW, ZoneId.of("Europe/Zurich")));
+        Clock clock = Clock.fixed(NOW, ZoneId.of("Europe/Zurich"));
+        DeploymentLogActiveProjects activeProjects = new DeploymentLogActiveProjects(log, log, limits, clock);
+        DeploymentLogPages pages = new DeploymentLogPages(log, log, log, limits, clock, activeProjects);
         return new DeploymentLogContentWriter(pages, new DeploymentLogPlans(pages, log),
-                new DeploymentLogContent(mock(DeploymentLogUpstream.class), log, log, limits,
-                        Clock.fixed(NOW, ZoneId.of("Europe/Zurich"))), architecture, limits,
+                new DeploymentLogContent(mock(DeploymentLogUpstream.class), log, log, activeProjects), architecture,
+                limits,
                 new StructureTemplates(List.of(template)), new SiteUrls(publication, "/docs"));
     }
 

@@ -20,6 +20,7 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogEnvironments.Envi
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinkLookup;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogLinks;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogActiveProjects;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPages;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogPlans;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
@@ -103,15 +104,16 @@ class DeploymentLogSiteBuilderIT {
         fillTheSite();
         DeploymentLogPresentationProperties limits = new DeploymentLogPresentationProperties();
         limits.getHistory().setMaxRows(1);
-        DeploymentLogPages pages = new DeploymentLogPages(stored, stored, stored, limits,
-                Clock.fixed(GENERATED_AT, ZoneId.of("Europe/Zurich")));
+        Clock clock = Clock.fixed(GENERATED_AT, ZoneId.of("Europe/Zurich"));
+        DeploymentLogActiveProjects activeProjects = new DeploymentLogActiveProjects(stored, stored, limits, clock);
+        DeploymentLogPages pages = new DeploymentLogPages(stored, stored, stored, limits, clock, activeProjects);
         DeploymentLogArchitecture architecture = mock(DeploymentLogArchitecture.class);
         when(architecture.read()).thenReturn(new DeploymentLogArchitecture.Models(List.of()));
         when(architecture.architectureSite()).thenReturn(Optional.empty());
         SiteUrls urls = new SiteUrls(publication, "/docs");
 
         DeploymentLogContent content = new DeploymentLogContent(mock(DeploymentLogUpstream.class), stored, stored,
-                limits, Clock.fixed(GENERATED_AT, ZoneId.of("Europe/Zurich")));
+                activeProjects);
         SiteSources writing = new SiteSources(urls, new DefaultResourceLoader(),
                 List.of(new DeploymentLogContentWriter(pages, new DeploymentLogPlans(pages, stored), content,
                         architecture, limits, new StructureTemplates(List.of()), urls)), sites,

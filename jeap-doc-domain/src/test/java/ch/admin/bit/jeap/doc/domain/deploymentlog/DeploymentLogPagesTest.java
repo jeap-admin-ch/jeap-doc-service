@@ -384,7 +384,9 @@ class DeploymentLogPagesTest {
     }
 
     private DeploymentLogPages pages() {
-        return new DeploymentLogPages(stored, stored.deployments, stored, properties, Clock.fixed(NOW, ZURICH));
+        Clock clock = Clock.fixed(NOW, ZURICH);
+        return new DeploymentLogPages(stored, stored.deployments, stored, properties, clock,
+                new DeploymentLogActiveProjects(stored, stored, properties, clock));
     }
 
     private static Instant daysAgo(int days) {

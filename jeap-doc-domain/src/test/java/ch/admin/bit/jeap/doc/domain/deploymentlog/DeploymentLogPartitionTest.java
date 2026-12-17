@@ -102,7 +102,7 @@ class DeploymentLogPartitionTest {
                 .activeJiraProjects(NOW.minusSeconds(3600), "SHIP", "ship");
 
         DeploymentLogSitePlan plan = new DeploymentLogPages(stored, stored.deployments, stored,
-                new DeploymentLogPresentationProperties(), CLOCK).plan(NOW);
+                new DeploymentLogPresentationProperties(), CLOCK, activeOver(stored)).plan(NOW);
 
         assertThat(partition.partsOf(SITE)).isEqualTo(partition.partsOf(SITE, plan));
         assertThat(partition.partsOf(SITE)).extracting(SitePart::id)
@@ -154,7 +154,7 @@ class DeploymentLogPartitionTest {
         assertThat(partition.partsNaming(SITE, List.of(), List.of("ORD", "SHIP"))).extracting(SitePart::id)
                 .containsExactly("changes-ship");
         DeploymentLogSitePlan plan = new DeploymentLogPages(stored, stored.deployments, stored,
-                new DeploymentLogPresentationProperties(), CLOCK).plan(NOW);
+                new DeploymentLogPresentationProperties(), CLOCK, activeOver(stored)).plan(NOW);
         assertThat(plan.projects()).extracting(DeploymentLogSitePlan.PlannedProject::key).containsExactly("SHIP");
         assertThat(partition.partsOf(SITE)).isEqualTo(partition.partsOf(SITE, plan));
     }
@@ -171,8 +171,11 @@ class DeploymentLogPartitionTest {
     }
 
     private static DeploymentLogPartition partitionOver(StoredDeploymentLog log) {
-        return new DeploymentLogPartition(log, log,
-                new DeploymentLogActiveProjects(log, log, new DeploymentLogPresentationProperties(), CLOCK));
+        return new DeploymentLogPartition(log, log, activeOver(log));
+    }
+
+    private static DeploymentLogActiveProjects activeOver(StoredDeploymentLog log) {
+        return new DeploymentLogActiveProjects(log, log, new DeploymentLogPresentationProperties(), CLOCK);
     }
 
     private static DeploymentLogJiraIssues issuesOf(String project, Instant deployedAt) {

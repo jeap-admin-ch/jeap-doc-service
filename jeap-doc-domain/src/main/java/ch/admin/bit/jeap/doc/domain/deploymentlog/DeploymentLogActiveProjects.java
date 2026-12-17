@@ -3,11 +3,18 @@ package ch.admin.bit.jeap.doc.domain.deploymentlog;
 import ch.admin.bit.jeap.doc.domain.DeploymentLogPresentationProperties;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
+import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.Period;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Jira projects the deployment site documents: those with an issue a deployment named within the activity
@@ -17,15 +24,22 @@ import java.util.List;
  * commit messages. A project without a recent deployment would only add an empty view and a navigation entry, so
  * it is left out, as the Confluence pages of the Deployment Log Service leave it out.
  * <p>
- * The site plan and the partition both ask this, so that a project has a part exactly when the plan writes its
- * pages. It reads the stored issues of every listed project, from the Doc Service's own database.
+ * The site plan and the partition both ask this one instance, so that a project has a part exactly when the plan
+ * writes its pages.
+ * <p>
+ * <b>A project's issues are parsed again only when they changed.</b> The partition is asked several times for
+ * every webhook call, and the index only grows. So the latest deployment of each project is kept with the tag of
+ * the stored issues it was read from, and one query for the tags - without the content - says which projects to
+ * read again.
  */
-public final class DeploymentLogActiveProjects {
+@Service
+public class DeploymentLogActiveProjects {
 
     private final DeploymentLogResourceRepository resources;
     private final DeploymentLogResourceContent content;
     private final DeploymentLogPresentationProperties properties;
     private final Clock clock;
+    private final Map<String, Latest> latestByProject = new ConcurrentHashMap<>();
 
     public DeploymentLogActiveProjects(DeploymentLogResourceRepository resources,
                                        DeploymentLogResourceContent content,
@@ -46,8 +60,14 @@ public final class DeploymentLogActiveProjects {
         List<String> listed = resources.find(DeploymentLogResourceKind.JIRA_PROJECTS_INDEX, null)
                 .flatMap(resource -> content.jiraProjects(resource.content()))
                 .orElse(List.of());
+        Map<String, String> tags = new HashMap<>();
+        resources.findRefs(DeploymentLogResourceKind.JIRA_ISSUES).forEach(ref -> tags.put(ref.key(), ref.etag()));
+        latestByProject.keySet().retainAll(tags.keySet());
         Instant since = since(now);
-        return listed.stream().filter(key -> isActive(key, since)).toList();
+        return listed.stream()
+                .filter(key -> tags.containsKey(key))
+                .filter(key -> latestOf(key, tags.get(key)).map(latest -> !latest.isBefore(since)).orElse(false))
+                .toList();
     }
 
     /** When an issue must have been deployed last to count: the activity period, but never before the window. */
@@ -62,17 +82,31 @@ public final class DeploymentLogActiveProjects {
         return issue.latestDeployment() == null ? null : issue.latestDeployment().startedAt();
     }
 
-    private boolean isActive(String key, Instant since) {
-        return resources.find(DeploymentLogResourceKind.JIRA_ISSUES, key)
-                .flatMap(resource -> content.jiraIssues(resource.content()))
+    /** When the latest deployment naming one of the project's issues started, from the cache while its tag holds. */
+    private Optional<Instant> latestOf(String key, String tag) {
+        Latest cached = latestByProject.get(key);
+        if (cached != null && Objects.equals(cached.tag(), tag)) {
+            return Optional.ofNullable(cached.startedAt());
+        }
+        Optional<DeploymentLogResource> stored = resources.find(DeploymentLogResourceKind.JIRA_ISSUES, key);
+        Instant latest = stored.flatMap(resource -> content.jiraIssues(resource.content()))
                 .map(DeploymentLogJiraIssues::issues)
                 .orElse(List.of())
                 .stream()
                 .map(DeploymentLogActiveProjects::startOfLatest)
-                .anyMatch(started -> started != null && !started.isBefore(since));
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+        // The tag of what was read, not of the listing: an import between the two must not be cached as the older.
+        stored.ifPresent(resource -> latestByProject.put(key, new Latest(resource.etag(), latest)));
+        return Optional.ofNullable(latest);
     }
 
     private Instant back(Instant from, Period period) {
         return from.atZone(clock.getZone()).minus(period).toInstant();
+    }
+
+    /** The latest deployment of a project's issues, null for none, as read from the stored issues of this tag. */
+    private record Latest(String tag, Instant startedAt) {
     }
 }

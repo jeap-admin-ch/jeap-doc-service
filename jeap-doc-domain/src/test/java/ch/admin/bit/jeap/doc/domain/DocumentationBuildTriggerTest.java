@@ -5,6 +5,8 @@ import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceRef;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogActiveProjects;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
@@ -632,8 +634,11 @@ class DocumentationBuildTriggerTest {
                         new DeploymentLogJiraIssues.LatestDeployment("d-1", NOW), List.of())))));
         DeploymentLogUpstream upstream = mock(DeploymentLogUpstream.class);
         when(upstream.isConfigured()).thenReturn(true);
-        return new DeploymentLogContent(upstream, resources, content, new DeploymentLogPresentationProperties(),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        when(resources.findRefs(DeploymentLogResourceKind.JIRA_ISSUES)).thenAnswer(invocation -> List.of("SHOP", "SHIP").stream()
+                .map(key -> new DeploymentLogResourceRef(DeploymentLogResourceKind.JIRA_ISSUES, key, "\"issues\""))
+                .toList());
+        return new DeploymentLogContent(upstream, resources, content, new DeploymentLogActiveProjects(resources,
+                content, new DeploymentLogPresentationProperties(), Clock.fixed(NOW, ZoneOffset.UTC)));
     }
 
     /** A site of the content source {@code FakeGovernanceContent} resolves to, without environments. */

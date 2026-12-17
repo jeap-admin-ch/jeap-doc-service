@@ -11,10 +11,12 @@ import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
 import ch.admin.bit.jeap.doc.domain.SiteEnvironment;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogActiveProjects;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceRef;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogSystems;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceContent;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
@@ -158,8 +160,11 @@ class DeploymentLogContentTest {
         lenient().when(content.jiraIssues(issues)).thenReturn(Optional.of(new DeploymentLogJiraIssues("any", List.of(
                 new DeploymentLogJiraIssues.Issue("ANY-1", null, null, null,
                         new DeploymentLogJiraIssues.LatestDeployment("d-1", ACTIVE_AT), List.of())))));
-        return new DeploymentLogContent(upstream, resources, content, new DeploymentLogPresentationProperties(),
-                Clock.fixed(ACTIVE_AT, ZoneOffset.UTC));
+        lenient().when(resources.findRefs(DeploymentLogResourceKind.JIRA_ISSUES)).thenAnswer(invocation -> projects.stream()
+                .map(key -> new DeploymentLogResourceRef(DeploymentLogResourceKind.JIRA_ISSUES, key, "\"issues\""))
+                .toList());
+        return new DeploymentLogContent(upstream, resources, content, new DeploymentLogActiveProjects(resources,
+                content, new DeploymentLogPresentationProperties(), Clock.fixed(ACTIVE_AT, ZoneOffset.UTC)));
     }
 
     private static Site site(List<SiteEnvironment> environments) {

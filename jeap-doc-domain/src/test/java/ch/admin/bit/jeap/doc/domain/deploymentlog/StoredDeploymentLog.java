@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -79,7 +80,9 @@ final class StoredDeploymentLog implements DeploymentLogResourceRepository, Depl
     private StoredDeploymentLog resource(DeploymentLogResourceKind kind, String key, Object value) {
         String token = kind + ":" + key;
         parsed.put(token, value);
-        resources.put(identity(kind, key), new DeploymentLogResource(kind, key, "\"" + token + "\"", bytes(token),
+        // The tag follows the value, as the docs API's follows the content: replaced content has a new tag.
+        resources.put(identity(kind, key), new DeploymentLogResource(kind, key,
+                "\"" + token + "#" + Objects.hashCode(value) + "\"", bytes(token),
                 token.length(), Instant.EPOCH));
         return this;
     }
@@ -89,9 +92,13 @@ final class StoredDeploymentLog implements DeploymentLogResourceRepository, Depl
         return Optional.ofNullable(resources.get(identity(kind, key)));
     }
 
+    /** The stored resources of one kind, without their content: what tells which projects' issues changed. */
     @Override
     public List<DeploymentLogResourceRef> findRefs(DeploymentLogResourceKind kind) {
-        throw new UnsupportedOperationException("the pages read resources, they do not list them");
+        return resources.values().stream()
+                .filter(resource -> resource.kind() == kind)
+                .map(resource -> new DeploymentLogResourceRef(kind, resource.key(), resource.etag()))
+                .toList();
     }
 
     @Override
