@@ -185,7 +185,7 @@ class DeploymentLogContentWriterTest {
                 .contains("[shipping-api](/systems/shipping/components/shipping-api/)")
                 .contains("`1.2.0` · [" + DisplayTime.of(hoursAgo(5)) + "](/deployment/?id=s2)")
                 .contains("[REF](/systems/shipping/history/ref/): 2 deployments in the last 12 months");
-        assertThat(overview).describedAs("never deployed: listed, but no link").contains("| shipping-ui |");
+        assertThat(overview).describedAs("never deployed: not listed, as in Confluence").doesNotContain("shipping-ui");
     }
 
     /** A cell's drift is its tone, and the legend below the table says what every tone means. */

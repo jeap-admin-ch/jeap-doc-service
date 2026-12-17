@@ -109,13 +109,12 @@ class DeploymentLogPagesTest {
 
         assertThat(overview.environments()).containsExactly(DEV, REF, PROD);
         assertThat(overview.rows().shown()).extracting(Row::component)
-                .containsExactly("shipping-api", "shipping-ui", "shipping-worker");
+                .describedAs("shipping-ui is listed by the index and deployed nowhere")
+                .containsExactly("shipping-api", "shipping-worker");
         assertThat(overview.rows().shown().getFirst().cells()).extracting(cell -> cell == null ? null : cell.version())
                 .containsExactly(null, "1.2.0", "1.1.0");
         assertThat(overview.rows().shown().getFirst().cells().get(1).drift())
                 .isEqualTo(DeploymentLogDrift.MISSING_NEXT_STAGE);
-        assertThat(overview.rows().shown().get(1).cells()).describedAs("listed by the index, deployed nowhere")
-                .containsOnlyNulls();
         assertThat(overview.rows().isCut()).isFalse();
     }
 
@@ -146,9 +145,12 @@ class DeploymentLogPagesTest {
                 .containsExactly("0.9.0", daysAgo(800));
     }
 
+    /**
+     * By default only the components running somewhere are listed, as in Confluence: the systems index also lists
+     * components that only ever had configuration or infrastructure deployments.
+     */
     @Test
-    void systemOverview_whenUndeployedComponentsAreLeftOut_thenOnlyThoseRunningSomewhereAreListed() {
-        properties.getSystemOverview().setIncludeUndeployed(false);
+    void systemOverview_thenOnlyTheComponentsRunningSomewhereAreListed() {
         stored.currentState(new DeploymentLogCurrentState("Shipping", List.of(
                 new DeploymentLogCurrentState.Component("shipping-api", true, List.of(
                         cell("REF", "1.2.0", "s1", null))))));
@@ -156,9 +158,25 @@ class DeploymentLogPagesTest {
         assertThat(overviewOfShipping().rows().shown()).extracting(Row::component).containsExactly("shipping-api");
     }
 
+    /** An instance that wants every component of the index switches the undeployed ones on: they get empty rows. */
+    @Test
+    void systemOverview_whenUndeployedComponentsAreIncluded_thenEveryComponentOfTheIndexHasARow() {
+        properties.getSystemOverview().setIncludeUndeployed(true);
+        stored.currentState(new DeploymentLogCurrentState("Shipping", List.of(
+                new DeploymentLogCurrentState.Component("shipping-api", true, List.of(
+                        cell("REF", "1.2.0", "s1", null))))));
+
+        List<Row> rows = overviewOfShipping().rows().shown();
+
+        assertThat(rows).extracting(Row::component).contains("shipping-api").hasSizeGreaterThan(1);
+        assertThat(rows.stream().filter(row -> !row.component().equals("shipping-api")))
+                .allSatisfy(row -> assertThat(row.cells()).containsOnlyNulls());
+    }
+
     @Test
     void systemOverview_whenThereAreMoreComponentsThanRows_thenTheListIsCutAndSaysHowMany() {
         properties.getSystemOverview().setMaxComponentRows(1);
+        properties.getSystemOverview().setIncludeUndeployed(true);
 
         Listing<Row> rows = overviewOfShipping().rows();
 

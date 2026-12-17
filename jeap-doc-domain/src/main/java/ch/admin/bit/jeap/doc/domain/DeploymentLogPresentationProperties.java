@@ -78,8 +78,13 @@ public class DeploymentLogPresentationProperties {
     @Data
     public static class SystemOverview {
         private int maxComponentRows = 500;
-        /** Whether a component that runs on no environment any more keeps its row. */
-        private boolean includeUndeployed = true;
+        /**
+         * Whether a component that runs on no environment keeps its row. Off, as the Confluence pages of the
+         * Deployment Log Service list a system's components: only those with a code deployment somewhere. The
+         * systems index also lists the components that only ever had configuration or infrastructure
+         * deployments, such as infrastructure-as-code workspaces.
+         */
+        private boolean includeUndeployed = false;
     }
 
     /** Refuses values that cannot work, naming the property. */

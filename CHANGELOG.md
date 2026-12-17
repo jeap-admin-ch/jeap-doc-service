@@ -11,6 +11,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The pages of the deployment site have no table of contents and take the whole width beside the sidebar, so
   that their tables wrap as little as the window allows. The site template loads its wide stylesheet for a site
   whose content asks for it (`wideContent` in `site.json`); every other site keeps the theme's reading width.
+- `jeap.doc.deploymentlog.presentation.system-overview.include-undeployed` defaults to `false`: a system's current
+  state lists only the components running somewhere, as the Confluence pages do. The systems index also lists
+  components that only ever had configuration or infrastructure deployments, such as infrastructure-as-code
+  workspaces, which got empty rows. Set it to `true` to keep them.
 
 ## [7.1.0] - 2026-12-17
 

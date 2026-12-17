@@ -573,7 +573,7 @@ project - each small beside the whole site. It needs no
 | `jeap.doc.deploymentlog.presentation.changes.activity-period`            | `P30D`  | How recently an issue must have been deployed to be listed on its project's page, and for its project to be on the site at all. At most `max-age` takes effect           |
 | `jeap.doc.deploymentlog.presentation.changes.project-max-rows`           | `500`   | The issues the page of one Jira project lists                                                                                                                            |
 | `jeap.doc.deploymentlog.presentation.system-overview.max-component-rows` | `500`   | The components the current state of one system lists                                                                                                                     |
-| `jeap.doc.deploymentlog.presentation.system-overview.include-undeployed` | `true`  | Whether a component that runs on no environment any more keeps its row in the current state                                                                              |
+| `jeap.doc.deploymentlog.presentation.system-overview.include-undeployed` | `false` | Whether a component running on no environment keeps its row in the current state. Off, as in Confluence: the index also lists config-only components                     |
 | `jeap.doc.deploymentlog.excerpts.site`                                   | -       | The site with `content: deployment-log` the [excerpts](deployment-site.md#excerpts-on-the-architecture-pages) link into. Required where there is more than one such site |
 
 The service refuses to start with a period that is not positive or is longer than 12 months, or with a count
