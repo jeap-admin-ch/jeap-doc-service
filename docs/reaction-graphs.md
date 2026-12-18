@@ -295,7 +295,9 @@ The most recently used viewer owns the link. Initial rendering and activating an
 not overwrite it; an older asynchronous encoder cannot replace a newer viewer's address. Each unique target
 is validated once per encoding, even when many steps refer to it. Automatic updates never write the clipboard
 or add undo steps. If encoding fails or reaches a limit, the previous reaction-view fragment is removed
-and the viewer shows the reason; the current graph remains usable.
+and the viewer shows the reason; the current graph remains usable. Once the reader dismisses that warning,
+automatic updates that fail with the same reason do not show it again until an address is published again;
+**Share link** still shows it.
 
 **Share link** generates the current link immediately, offers it in a selectable field and copies it to the
 clipboard where the browser permits. Both automatic and manual updates replace the browser address without

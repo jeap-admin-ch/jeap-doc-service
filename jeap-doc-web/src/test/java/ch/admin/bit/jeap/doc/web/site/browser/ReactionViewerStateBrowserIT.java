@@ -189,8 +189,12 @@ class ReactionViewerStateBrowserIT extends SiteBrowserTestBase {
         assertThat(first.getByRole(AriaRole.TEXTBOX, new Locator.GetByRoleOptions().setName("Shared view link").setExact(true))).hasCount(0);
         String projection = semanticProjection(first);
         error.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Dismiss message")).click();
+        // Dismissed, it stays away: the automatic updates of the expansion's animation fail the same way.
         assertThat(error).hasCount(0);
         awaitSemanticProjection(page, 0, projection);
+        // An explicit share still says why there is no link.
+        first.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Share link").setExact(true)).click();
+        assertThat(error).isVisible();
         assertNothingWentWrongInTheBrowser();
     }
 

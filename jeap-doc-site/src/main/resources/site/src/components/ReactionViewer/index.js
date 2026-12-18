@@ -57,6 +57,9 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const [notice, setNotice] = useState('');
     const [pngError, setPngError] = useState('');
     const [addressError, setAddressError] = useState('');
+    // The address warning the reader dismissed. Automatic updates fail again on every pan while the cause lasts,
+    // so the same warning stays dismissed until an address is published again; an explicit share still shows it.
+    const dismissedAddressError = useRef('');
     const [sharedLink, setSharedLink] = useState('');
     const [sharing, setSharing] = useState(false);
     const [copyFeedback, setCopyFeedback] = useState(null);
@@ -77,7 +80,7 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const [menu, setMenu] = useState(null), [dialog, setDialog] = useState(null);
     useEffect(() => { setEditedView(null); setDialog(null); setMenu(null); setHover(null); setNotice('');
         setMinimapOpen(false); setSourceOpen(false); setTableReady(false); setSharedLink('');
-        setAddressError(''); setPngError(''); addressPath.current = pathname;
+        setAddressError(''); dismissedAddressError.current = ''; setPngError(''); addressPath.current = pathname;
         setSharing(false); setCopyFeedback(null); shareRequest.current++;
         return () => { shareRequest.current++; addressUpdates.cancel(addressOwner); }; }, [entry, url, sharedHash, addressUpdates]);
     const container = useRef(null), panel = useRef(null), controls = useRef(null);
@@ -142,9 +145,14 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
             {site: current.docSite, environment: current.environment, baseUrl: current.baseUrl, path: addressPath.current},
             current.entry, window.location.href, controls.current?.viewport());
     };
+    const dismissAddressError = () => {
+        if (addressError) dismissedAddressError.current = addressError;
+        setAddressError('');
+    };
     const publishAddress = link => {
         if (window.location.pathname !== addressPath.current) return;
         window.history.replaceState(window.history.state, '', link);
+        dismissedAddressError.current = '';
         setAddressError('');
     };
     const scheduleAddress = () => {
@@ -156,7 +164,8 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
                 if (window.location.pathname !== addressPath.current) return;
                 const withoutView = withoutViewFragment(window.location.href);
                 if (withoutView) window.history.replaceState(window.history.state, '', withoutView);
-                setSharedLink(''); setAddressError(error.message);
+                setSharedLink('');
+                if (error.message !== dismissedAddressError.current) setAddressError(error.message);
             },
         });
     };
@@ -332,7 +341,7 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
         {(notice || addressError) && <div role="status" className={`${styles.explorerError} ${notice ? styles.errorFeedback : styles.warningFeedback}`}>
             <span>{notice || addressError}</span>
             <button type="button" aria-label="Dismiss message" title="Dismiss message"
-                onClick={() => { setNotice(''); setAddressError(''); }}><CloseIcon/></button>
+                onClick={() => { setNotice(''); dismissAddressError(); }}><CloseIcon/></button>
         </div>}
     </>;
     const currentEntry = view.state.entry;
@@ -350,7 +359,7 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const summary = `${count} ${direct ? 'directly connected ' : ''}${count === 1 ? 'reaction' : 'reactions'}`;
     const {message: feedback, tone} = feedbackOf({pngError, notice, addressError, copyFeedback});
     const feedbackStyle = {error: styles.errorFeedback, warning: styles.warningFeedback}[tone] ?? '';
-    const dismissFeedback = () => { setPngError(''); setAddressError(''); setNotice(''); setCopyFeedback(null); };
+    const dismissFeedback = () => { setPngError(''); dismissAddressError(); setNotice(''); setCopyFeedback(null); };
     const closeDialog = () => { setDialog(null); container.current?.focus({preventScroll: true}); };
     return <>{entrySearch}<section ref={panel} className={styles.viewer} aria-label="Reaction chains"
         data-reaction-state={tableReady ? 'ready' : activatedView === viewKey ? 'rendering' : 'idle'}>

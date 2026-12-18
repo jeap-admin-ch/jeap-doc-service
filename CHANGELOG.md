@@ -8,6 +8,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [7.4.1] - 2026-12-18
 
 ### Changed
+- The reaction viewer keeps a dismissed address warning dismissed: automatic address updates that fail with the
+  same reason - on every pan, while the cause lasts, for example in a browser without `CompressionStream` - no
+  longer bring it back. It shows again once an address was published in between, and **Share link** shows it.
 - Browser tests of the reaction viewer no longer hand a Cytoscape object back from the page. Playwright
   serialized it whole, which took seconds and grew a browser tab to about 4 GB, so the tab could crash under
   load. No change to the service.
