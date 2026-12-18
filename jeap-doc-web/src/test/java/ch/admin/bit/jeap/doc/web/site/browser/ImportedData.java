@@ -60,6 +60,8 @@ final class ImportedData {
 
     /** Built on 18.11., so the excerpt shortens it. */
     static final String BUILT_VERSION = "1.3.0-20261118090000";
+    /** A version with a commit hash: one word, wider than a column of the excerpt. */
+    static final String HASHED_VERSION = "2.0.0-9e6d1afc2b79b8605c9435c538d46851b07f2b37";
     static final Instant ON_PROD = NOW.minus(10, ChronoUnit.DAYS);
     static final Instant ON_REF = NOW.minus(2, ChronoUnit.DAYS);
     static final Instant FAILED = NOW.minus(1, ChronoUnit.DAYS);
@@ -240,8 +242,9 @@ final class ImportedData {
                 ON_REF, PREFIX, ON_PROD, PREFIX));
         store(DeploymentLogResourceKind.CURRENT_STATE, OPS_SYSTEM, """
                 {"system": "%s", "components": [{"name": "%s", "active": true, "environments": [
-                   {"environment": "PROD", "version": "2.0.0", "deployedAt": "%s", "externalId": "%sprinter-PROD-1",
-                    "drift": "CONSISTENT"}]}]}""".formatted(OPS_SYSTEM, BUSY_COMPONENT, PRINTER_ON_PROD, PREFIX));
+                   {"environment": "PROD", "version": "%s", "deployedAt": "%s", "externalId": "%sprinter-PROD-1",
+                    "drift": "CONSISTENT"}]}]}""".formatted(OPS_SYSTEM, BUSY_COMPONENT, HASHED_VERSION,
+                PRINTER_ON_PROD, PREFIX));
         store(DeploymentLogResourceKind.CURRENT_STATE, CHANGING_SYSTEM, """
                 {"system": "%s", "components": [{"name": "%s", "active": true, "environments": [
                    {"environment": "REF", "version": "1.3.0", "deployedAt": "%s", "externalId": "%sintake-REF-1",

@@ -107,7 +107,10 @@ class ExcerptBrowserIT extends SiteBrowserTestBase {
         Locator printer = rows.nth(1).locator("td");
         PlaywrightAssertions.assertThat(printer.nth(0)).hasText(BUSY_COMPONENT);
         PlaywrightAssertions.assertThat(printer.nth(2)).hasText("–");
-        PlaywrightAssertions.assertThat(printer.nth(4)).containsText("2.0.0");
+        PlaywrightAssertions.assertThat(printer.nth(4)).containsText(HASHED_VERSION);
+        // A version with a commit hash breaks within its cell: the table stays inside the excerpt's box.
+        assertThat((Boolean) excerpt.evaluate("box => box.querySelector('table').getBoundingClientRect().right"
+                                              + " <= box.getBoundingClientRect().right + 0.5")).isTrue();
         // A system's page has no table of contents: its few headings are in view, beside its tables.
         PlaywrightAssertions.assertThat(page.locator(".table-of-contents")).hasCount(0);
 

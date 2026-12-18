@@ -126,9 +126,12 @@
     white-space: nowrap;
 }
 
+/* A version may break anywhere: a table is as wide as its longest word, and a version with a commit hash is one
+   word wider than the excerpt's box. */
 .version {
     font-family: var(--ifm-font-family-monospace);
     font-size: 0.85rem;
+    overflow-wrap: anywhere;
 }
 
 .versionNote {
