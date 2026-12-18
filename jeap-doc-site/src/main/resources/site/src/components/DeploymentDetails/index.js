@@ -6,6 +6,8 @@ import {
     changelogOf, isUndeployment,
 } from './model.mjs';
 import {contextPathOf} from '../Excerpts/model.mjs';
+import {setSidebarMarks} from '../SidebarMarks';
+import {marksOf} from '../SidebarMarks/model.mjs';
 import styles from './styles.module.css';
 
 /**
@@ -145,12 +147,27 @@ function Details({deployment, links, baseUrl, timeZone}) {
 }
 
 /**
+ * Marks the deployment's system in the sidebar once it has loaded - its stage where the system has no page - so a
+ * reader sees where it belongs: the page is no entry of the sidebar, and which deployment it shows only the
+ * address says.
+ */
+function useSidebarMarksOf(state, baseUrl) {
+    const system = state.status === 'loaded' ? state.links?.system : null;
+    const environment = state.status === 'loaded' ? state.deployment?.environment : null;
+    useEffect(() => {
+        setSidebarMarks(marksOf(baseUrl, system, environment));
+        return () => setSidebarMarks(null);
+    }, [baseUrl, system, environment]);
+}
+
+/**
  * The details of one deployment, on the one details page of the deployment site. Nothing on it links into the
  * architecture documentation: the component's page, one step away, does.
  */
 export default function DeploymentDetails() {
     const {siteConfig: {baseUrl, customFields: {docSite, displayTimeZone}}} = useDocusaurusContext();
     const state = useDeployment(contextPathOf(baseUrl, docSite));
+    useSidebarMarksOf(state, baseUrl);
     const title = titleOf(state.deployment, displayTimeZone);
     return (
         <div className={styles.details} data-jeap-deployment-details={state.status}>

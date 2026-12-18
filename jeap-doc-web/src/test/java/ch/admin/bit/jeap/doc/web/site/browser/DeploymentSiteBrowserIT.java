@@ -273,6 +273,34 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
     }
 
     /**
+     * The details page is no entry of the sidebar, and which deployment it shows only its address says. Once the
+     * deployment has loaded, the sidebar marks where it belongs: its system, under the opened Systems category.
+     * Before, everything stayed closed.
+     */
+    @Test
+    void aDeploymentsDetailsMarkItsSystemInTheSidebar() {
+        open(DETAILS + "?id=" + EXTERNAL_ID);
+        details("loaded");
+
+        Locator sidebar = page.locator("nav.menu");
+        Locator system = sidebar.locator("a.menu__link[href='" + OVERVIEW + "']");
+        PlaywrightAssertions.assertThat(system).isVisible();
+        PlaywrightAssertions.assertThat(system).hasClass(java.util.regex.Pattern.compile("menu__link--active"));
+        // The system and, as the theme does for any page in a category, the Systems category above it; no stage.
+        PlaywrightAssertions.assertThat(sidebar.locator("a.menu__link--active"))
+                .hasText(new String[]{"Systems", "orders"});
+
+        // Away from the details, within the shell and without a page load, the mark goes with them.
+        markThisPageLoad();
+        sidebar.locator("a.menu__link[href='" + ROOT + "/stages/']").first().click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/stages/"));
+        PlaywrightAssertions.assertThat(page.locator("article h1").first()).hasText("Stages");
+        assertThat(page.evaluate("() => window.jeapJourneyMark === true")).describedAs("no page load").isEqualTo(true);
+        PlaywrightAssertions.assertThat(system).not().hasClass(java.util.regex.Pattern.compile("menu__link--active"));
+        assertNothingWentWrongInTheBrowser();
+    }
+
+    /**
      * The pages are tables: no table of contents takes the right-hand side, and the content takes the whole width
      * beside the sidebar instead of the theme's reading width, so the current state's columns wrap as little as
      * the window allows.

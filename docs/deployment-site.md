@@ -157,7 +157,10 @@ written in - the time zone of the doc service - so a deployment shows the same t
 page.
 
 It keeps the sidebar, so a reader arriving from a link can go on from it, but it is not an entry of the sidebar,
-and the search does not index it: without a deployment to show it shows nothing. It says so instead of the
+and the search does not index it: without a deployment to show it shows nothing. Once the deployment has loaded,
+the sidebar marks where it belongs: its system, under the opened Systems category, or, for a system without a
+page, its stage under Stages. One mark, because the sidebar keeps one category open at a time; the page itself
+names the environment. It says so instead of the
 details in three cases:
 
 | Case                         | What the page says                                                                                             |
