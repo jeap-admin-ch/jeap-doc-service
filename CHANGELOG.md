@@ -11,6 +11,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Inside a system's part of the deployment site, the sidebar shows the system's pages under Systems, before
   Stages and Changes, rather than after all the fixed links; a Jira project's pages stay under Changes. The site
   template places a part's pages under the way-out link whose path is above the part's subtree.
+- A system's page in the architecture documentation has no table of contents: its few headings are in view, and
+  the table of contents took width from its tables and excerpts.
 - The details page of a deployment marks the deployment's system in the sidebar, under the opened Systems
   category, once the deployment has loaded; for a system without a page, it marks the stage instead. Before, the
   sidebar stayed closed: the page is no entry of it.

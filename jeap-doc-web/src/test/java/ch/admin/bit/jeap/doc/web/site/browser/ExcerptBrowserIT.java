@@ -108,6 +108,8 @@ class ExcerptBrowserIT extends SiteBrowserTestBase {
         PlaywrightAssertions.assertThat(printer.nth(0)).hasText(BUSY_COMPONENT);
         PlaywrightAssertions.assertThat(printer.nth(2)).hasText("–");
         PlaywrightAssertions.assertThat(printer.nth(4)).containsText("2.0.0");
+        // A system's page has no table of contents: its few headings are in view, beside its tables.
+        PlaywrightAssertions.assertThat(page.locator(".table-of-contents")).hasCount(0);
 
         PlaywrightAssertions.assertThat(excerpt).containsText("Last deployment: " + REACTING_COMPONENT + " "
                                                               + BUILT_VERSION + " on Production · "

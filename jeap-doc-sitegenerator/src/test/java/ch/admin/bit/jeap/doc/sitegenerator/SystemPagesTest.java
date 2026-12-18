@@ -129,6 +129,8 @@ class SystemPagesTest {
                 .contains("[orders-intake](/systems/orders/written/orders-intake/)");
         assertThat(landingPage.indexOf("## Components")).isGreaterThan(landingPage.indexOf("| Commands |"))
                 .isLessThan(landingPage.indexOf("```jeap-excerpts"));
+        assertThat(landingPage).describedAs("its few headings need no table of contents beside its tables")
+                .contains("hide_table_of_contents: true");
     }
 
     /** A template that wrote nothing for the system has no page to link, so the name stands alone. */

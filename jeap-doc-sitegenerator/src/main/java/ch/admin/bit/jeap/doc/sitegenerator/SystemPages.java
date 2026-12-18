@@ -569,6 +569,9 @@ public class SystemPages {
                         .put("sidebar_label", name)
                         .put("sidebar_position", 0)
                         .put("description", description)
+                        // Its few headings are in view anyway; the table of contents would only take width from
+                        // the tables of the page and its excerpts.
+                        .put("hide_table_of_contents", true)
                         .put("doc_status", "generated")
                         // Where the facts on this page come from. A system the architecture model does not
                         // hold has none from it, and a page saying otherwise would name a source it has not
