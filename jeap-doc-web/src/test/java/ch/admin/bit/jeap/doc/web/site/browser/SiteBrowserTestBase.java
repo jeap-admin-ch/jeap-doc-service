@@ -778,7 +778,7 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
         String previousAddress = document.url();
         document.evaluate("window.reactionTestScrollTo(0, 0)");
         viewer.locator("div[aria-label^='Reaction graph.']")
-                .evaluate("element => element._cyreg.cy.panBy({x: 40, y: 30})");
+                .evaluate("element => { element._cyreg.cy.panBy({x: 40, y: 30}); }");
         // Wait for the debounced address publication and its render frames, not an elapsed interval.
         document.waitForURL(address -> !address.equals(previousAddress));
         document.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");

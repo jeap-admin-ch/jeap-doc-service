@@ -540,7 +540,7 @@ class ReactionViewerPagesBrowserIT extends SiteBrowserTestBase {
         assertThat(viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Back").setExact(true))).isEnabled();
 
         // A graph too large to export legibly reports a status instead of downloading.
-        canvas.evaluate("el => el._cyreg.cy.nodes('[kind=\"message\"]').first().position('x', 100000)");
+        canvas.evaluate("el => { el._cyreg.cy.nodes('[kind=\"message\"]').first().position('x', 100000); }");
         var downloads = new AtomicInteger();
         page.onDownload(ignored -> downloads.incrementAndGet());
         downloadButton.click();

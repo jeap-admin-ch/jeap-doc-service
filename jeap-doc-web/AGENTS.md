@@ -65,6 +65,9 @@ the current checkout. Node 24, Docker and Chrome are prerequisites, not reasons 
 - Assert expected diagram content, not a toolbar SVG. For shell-index changes, reach the page
   through the index rather than opening its URL directly.
 - Do not hold a diagram element across a re-render. Scroll and wait together in `page.waitForFunction`.
+- An `evaluate` must not return a Cytoscape object. Setters such as `cy.zoom(x)`, `cy.panBy(...)` or
+  `node.position(...)` return the instance or a collection, and Playwright serializes all of it: seconds of
+  work and gigabytes in the tab, which crashes it under load. Use a block body, `el => { el._cyreg.cy.zoom(x); }`.
 - Exercise query-dependent frame and link attributes in light mode as well as dark mode.
 - For asynchronous link decoding, use `page.waitForCondition` around an awaited `page.evaluate`
   rather than relying on a Promise's truthiness in a `waitForFunction` predicate.

@@ -45,7 +45,7 @@ class ReactionViewerZoomBrowserIT extends SiteBrowserTestBase {
                 }
                 """);
         assertWheelZoomOutKeepsViewport(canvas);
-        canvas.evaluate("el => el._cyreg.cy.zoom(0.05)");
+        canvas.evaluate("el => { el._cyreg.cy.zoom(0.05); }");
         Assertions.assertThat(canvas.evaluate("el => el._cyreg.cy.minZoom()")).isEqualTo(0.03);
         wheelOverGraph(canvas, 500);
         page.waitForFunction("""
@@ -54,7 +54,7 @@ class ReactionViewerZoomBrowserIT extends SiteBrowserTestBase {
                     return zoom >= 0.03 && zoom < 0.05;
                 }
                 """);
-        canvas.evaluate("el => el._cyreg.cy.zoom(0.03)");
+        canvas.evaluate("el => { el._cyreg.cy.zoom(0.03); }");
         assertWheelZoomOutKeepsViewport(canvas);
         viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Zoom out").setExact(true)).click();
         Assertions.assertThat(canvas.evaluate("el => el._cyreg.cy.zoom()")).isEqualTo(0.03);
@@ -72,7 +72,7 @@ class ReactionViewerZoomBrowserIT extends SiteBrowserTestBase {
         menuAction(viewer, "Focus");
         openFixtureInterfaceMenu(viewer, "A");
         menuAction(viewer, "Expand outgoing paths…");
-        canvas.evaluate("el => el._cyreg.cy.zoom(3)");
+        canvas.evaluate("el => { el._cyreg.cy.zoom(3); }");
         var dialog = page.getByRole(AriaRole.DIALOG);
         var expand = dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Expand").setExact(true));
         assertThat(expand).isDisabled();

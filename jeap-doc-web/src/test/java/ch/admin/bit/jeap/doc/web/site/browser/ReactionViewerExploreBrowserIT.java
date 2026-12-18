@@ -32,7 +32,7 @@ class ReactionViewerExploreBrowserIT extends SiteBrowserTestBase {
         search.fill(" c ");
         var cResult = viewer.getByRole(AriaRole.OPTION, new Locator.GetByRoleOptions().setName("C (Topic unknown) — C").setExact(true));
         assertThat(cResult).isVisible();
-        viewer.locator("div[aria-label^='Reaction graph.']").evaluate("element => element._cyreg.cy.pan({x: 5000, y: 5000})");
+        viewer.locator("div[aria-label^='Reaction graph.']").evaluate("element => { element._cyreg.cy.pan({x: 5000, y: 5000}); }");
         assertThat(cResult).isVisible();
         assertThat(back).isEnabled();
         search.press("Escape");
