@@ -5,15 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.3.0] - 2026-12-18
+
+### Changed
+- Inside a system's part of the deployment site, the sidebar shows the system's pages under Systems, before
+  Stages and Changes, rather than after all the fixed links; a Jira project's pages stay under Changes. The site
+  template places a part's pages under the way-out link whose path is above the part's subtree.
+
 ## [7.2.0] - 2026-12-17
 
 ### Changed
 - The pages of the deployment site have no table of contents and take the whole width beside the sidebar, so
   that their tables wrap as little as the window allows. The site template loads its wide stylesheet for a site
   whose content asks for it (`wideContent` in `site.json`); every other site keeps the theme's reading width.
-- Inside a system's part of the deployment site, the sidebar shows the system's pages under Systems, before
-  Stages and Changes, rather than after all the fixed links; a Jira project's pages stay under Changes. The site
-  template places a part's pages under the way-out link whose path is above the part's subtree.
 - `jeap.doc.deploymentlog.presentation.system-overview.include-undeployed` defaults to `false`: a system's current
   state lists only the components running somewhere, as the Confluence pages do. The systems index also lists
   components that only ever had configuration or infrastructure deployments, such as infrastructure-as-code
