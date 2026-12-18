@@ -308,11 +308,12 @@ class DocusaurusConfigTest {
     }
 
     /**
-     * A system's or a Jira project's part shows its own pages after the fixed way out the content names: the
-     * same links in every such part, to pages the shell builds.
+     * A system's part shows the fixed way out the content names - the same links in every such part, to pages the
+     * shell builds - with its own pages under Systems, where they sit in the shell's tree, before Stages and
+     * Changes.
      */
     @Test
-    void config_whenAPartCarriesOneSubtreeAndTheSiteNamesAWayOut_thenItsSidebarStartsWithIt() throws IOException {
+    void config_whenAPartCarriesOneSubtreeAndTheSiteNamesAWayOut_thenItsPagesAreUnderTheirLink() throws IOException {
         installTemplate();
         writeSingleTreeSite("""
                 "part": {"id": "system-orders", "shell": false, "carriesWholeEnvironments": false,
@@ -320,6 +321,28 @@ class DocusaurusConfigTest {
                 , "partWayOut": [{"label": "Start page", "path": "/"}, {"label": "Systems", "path": "/systems/"},
                                  {"label": "Stages", "path": "/stages/"}, {"label": "Changes", "path": "/changes/"}]""");
         Files.createDirectories(workspace.resolve("content/" + SiteSources.SINGLE_TREE + "/systems/orders"));
+        writeSidebarProbe("[{type: 'doc', id: 'index'}]");
+
+        String sidebar = node.runAndCapture(workspace, "sidebar.js");
+
+        assertThat(sidebar).isEqualToIgnoringWhitespace("""
+                [[{"type":"link","label":"Start page","href":"pathname:///docs/site/deployments/"},
+                  {"type":"link","label":"Systems","href":"pathname:///docs/site/deployments/systems/"},
+                  {"type":"doc","id":"index"},
+                  {"type":"link","label":"Stages","href":"pathname:///docs/site/deployments/stages/"},
+                  {"type":"link","label":"Changes","href":"pathname:///docs/site/deployments/changes/"}]]""");
+    }
+
+    /** A Jira project's part has its pages under Changes, the last of the way out. */
+    @Test
+    void config_whenAJiraProjectsPartNamesAWayOut_thenItsPagesAreUnderChanges() throws IOException {
+        installTemplate();
+        writeSingleTreeSite("""
+                "part": {"id": "changes-ship", "shell": false, "carriesWholeEnvironments": false,
+                         "tree": "changes/ship", "environments": []}""", """
+                , "partWayOut": [{"label": "Start page", "path": "/"}, {"label": "Systems", "path": "/systems/"},
+                                 {"label": "Stages", "path": "/stages/"}, {"label": "Changes", "path": "/changes/"}]""");
+        Files.createDirectories(workspace.resolve("content/" + SiteSources.SINGLE_TREE + "/changes/ship"));
         writeSidebarProbe("[{type: 'doc', id: 'index'}]");
 
         String sidebar = node.runAndCapture(workspace, "sidebar.js");

@@ -203,7 +203,9 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
         PlaywrightAssertions.assertThat(page.locator("article h1").first()).containsText("orders");
         assertThisIsANewPageLoad();
         PlaywrightAssertions.assertThat(sidebar.locator("a.menu__link").first()).hasAttribute("href", ROOT + "/");
-        assertThat(sidebarLabels()).startsWith("Start page", "Systems", "Stages", "Changes").contains("Components");
+        // The system's pages under Systems, before Stages and Changes.
+        assertThat(sidebarLabels()).containsExactly("Start page", "Systems", "orders", "History", "Components",
+                "Stages", "Changes");
         PlaywrightAssertions.assertThat(sidebar.locator("a[href='" + COMPONENT_PAGE + "']")).hasCount(0);
         sidebar.locator("a.menu__link", new Locator.LocatorOptions().setHasText("Components")).click();
         PlaywrightAssertions.assertThat(sidebar.locator("a[href='" + COMPONENT_PAGE + "']")).isVisible();

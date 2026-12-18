@@ -199,6 +199,26 @@ function escapePointOf(environment) {
 }
 
 /**
+ * The sidebar of a part that carries one subtree: its own pages below the way-out link they belong under.
+ *
+ * That is the link with the longest path above the part's subtree - `/systems/` for `/systems/orders/`,
+ * `/changes/` for `/changes/ship/` - so a system's overview, history and components sit under Systems, before
+ * Stages and Changes, as they sit in the shell's tree. Where no link is above the subtree, the part's pages come
+ * after the way out. Derived from the links and the part alone, so it moves no part's content.
+ */
+function withTheWayOut(environment, items) {
+    const wayOut = escapePointOf(environment);
+    const subtree = `pathname://${site.baseUrl.replace(/\/$/, '')}${routePrefixOf(environment)}/${part.tree}/`;
+    let parent = -1;
+    wayOut.forEach((link, index) => {
+        if (subtree.startsWith(link.href) && (parent < 0 || link.href.length > wayOut[parent].href.length)) {
+            parent = index;
+        }
+    });
+    return [...wayOut.slice(0, parent + 1), ...items, ...wayOut.slice(parent + 1)];
+}
+
+/**
  * One sidebar link per system of an environment, for the shell part's own sidebar.
  *
  * A reader landing on the root page sees the site's own pages and a "Systems" category holding nothing but
@@ -320,11 +340,9 @@ function docsOptions(environment) {
         ],
         // The folder layout the generator writes is the information architecture, so the items themselves are
         // the default generator's - what is added is the way out of a part, which needs this environment.
-        sidebarItemsGenerator: async ({defaultSidebarItemsGenerator, ...args}) => [
-            ...escapePointOf(environment),
-            ...withTheAboutPageLast(withPartsListed(environment, withSystemsListed(environment,
-                withoutHiddenPages(await defaultSidebarItemsGenerator(args), args.docs)))),
-        ],
+        sidebarItemsGenerator: async ({defaultSidebarItemsGenerator, ...args}) => withTheWayOut(environment,
+            withTheAboutPageLast(withPartsListed(environment, withSystemsListed(environment,
+                withoutHiddenPages(await defaultSidebarItemsGenerator(args), args.docs))))),
     };
 }
 

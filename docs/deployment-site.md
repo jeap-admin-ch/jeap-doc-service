@@ -123,8 +123,9 @@ See [Generating the documentation](generation.md#what-a-build-is) for what a par
 **The shell's sidebar lists every part.** The Systems category links to every system's part, the Changes
 category to every Jira project's part.
 
-**Inside a system's or a Jira project's part, the sidebar shows that part's own pages**, and above them fixed
-links to the start page, the systems, the stages and the changes. Another system is reached through the systems
+**Inside a system's or a Jira project's part, the sidebar shows that part's own pages** among fixed links to the
+start page, the systems, the stages and the changes: a system's pages under Systems, before Stages and Changes, and
+a Jira project's under Changes, as they sit in the shell's tree. Another system is reached through the systems
 index. Every link from one part into another loads a page, as links between parts always do.
 
 **No page has a table of contents, and the pages take the whole width beside the sidebar.** The pages are tables

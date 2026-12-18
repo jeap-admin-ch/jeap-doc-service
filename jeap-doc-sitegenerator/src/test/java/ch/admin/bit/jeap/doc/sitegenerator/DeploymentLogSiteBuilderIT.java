@@ -214,10 +214,11 @@ class DeploymentLogSiteBuilderIT {
     void generate_thenTheSidebarOfASystemOrJiraProjectShowsItsOwnPagesAndTheWayOut() throws Exception {
         List<String> wayOut = List.of(BASE, BASE + "systems/", BASE + "stages/", BASE + "changes/");
 
+        // A system's pages are under Systems, before Stages and Changes, as they sit in the shell's tree.
         assertThat(sidebarLinksOf(read(systemDirectory.resolve("systems/shipping/index.html"))))
-                .startsWith(wayOut.toArray(String[]::new))
-                .contains(BASE + "systems/shipping/", BASE + "systems/shipping/components/shipping-api/")
-                .doesNotContain(BASE + "changes/ship/");
+                .containsExactly(BASE, BASE + "systems/", BASE + "systems/shipping/",
+                        BASE + "systems/shipping/history/ref/", BASE + "systems/shipping/components/shipping-api/",
+                        BASE + "stages/", BASE + "changes/");
         assertThat(sidebarLinksOf(read(projectDirectory.resolve("changes/ship/index.html"))))
                 .startsWith(wayOut.toArray(String[]::new))
                 .contains(BASE + "changes/ship/", BASE + "changes/ship/ship-7/")
