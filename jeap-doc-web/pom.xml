@@ -7,7 +7,7 @@
     <parent>
         <groupId>ch.admin.bit.jeap</groupId>
         <artifactId>jeap-doc-service</artifactId>
-        <version>7.5.1-SNAPSHOT</version>
+        <version>7.6.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>jeap-doc-web</artifactId>
@@ -17,7 +17,7 @@
         <!-- Not managed by jeap-spring-boot-parent, so the version is declared here, as
              jeap-error-handling-service does. It has to agree with the browser in the build image: the
              Jenkinsfile builds on bit/eclipse-temurin-node-extras:25-node-24-browsers. -->
-        <playwright.version>1.65.2</playwright.version>
+        <playwright.version>1.66.0</playwright.version>
         <!-- Fixed rather than per core: every fork runs its own PostgreSQL, object storage, Chrome and site
              generations, and the agent may be running other modules' tests next to it. -->
         <web.it.forkCount>2</web.it.forkCount>
