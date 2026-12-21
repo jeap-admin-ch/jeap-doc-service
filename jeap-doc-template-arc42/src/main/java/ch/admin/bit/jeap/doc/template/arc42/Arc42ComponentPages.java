@@ -1,6 +1,5 @@
 package ch.admin.bit.jeap.doc.template.arc42;
 
-import ch.admin.bit.jeap.doc.domain.DisplayTime;
 import ch.admin.bit.jeap.doc.domain.architecture.ApiGroup;
 import ch.admin.bit.jeap.doc.domain.architecture.ApiOperation;
 import ch.admin.bit.jeap.doc.domain.architecture.ContractRole;
@@ -25,6 +24,7 @@ import ch.admin.bit.jeap.doc.domain.template.GenerationContext;
 import ch.admin.bit.jeap.doc.domain.template.SystemDocumentation;
 import ch.admin.bit.jeap.doc.domain.template.StructureChapter;
 import ch.admin.bit.jeap.doc.domain.upload.SubjectKind;
+import ch.admin.bit.jeap.doc.markdown.LastSeenEntry;
 import ch.admin.bit.jeap.doc.markdown.Markdown;
 import ch.admin.bit.jeap.doc.markdown.MarkdownWriter;
 import ch.admin.bit.jeap.doc.markdown.ReactionEntry;
@@ -211,17 +211,10 @@ final class Arc42ComponentPages {
         rows.add(List.of(Md.text("System"),
                 Md.link(DocumentationPaths.system(system.slug()), system.name())));
         rows.add(List.of(Md.text("Known from"), Md.textOr(component.importer(), NOT_KNOWN)));
-        rows.add(List.of(Md.text("Last seen"), component.lastSeen() == null
-                ? Markdown.EMPTY
-                : Md.text(DisplayTime.of(component.lastSeen()))));
         page.table(List.of("", ""), rows);
-
-        if (component.isStaleAt(context.generatedAt())) {
-            page.admonition("warning", "Not seen recently", Md.sentence(
-                    "No importer has seen this component since {}. What is documented here may describe "
-                    + "something that no longer exists.",
-                    Md.code(DisplayTime.of(component.lastSeen()))));
-        }
+        // Read live, as on the component's page in the system's tree: when it was last seen moves without the
+        // documentation moving, and written here it would generate every system again - see LastSeenEntry.
+        page.lastSeen(new LastSeenEntry(system.name(), context.environment(), component.name()));
         Arc42Pages.write(directory, Arc42Pages.INDEX, page);
     }
 

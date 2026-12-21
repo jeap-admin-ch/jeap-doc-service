@@ -20,6 +20,8 @@ public final class UiApiPaths {
     public static final String DEPLOYMENT_DETAILS = UI_API + "/deployment-log/deployments";
     /** The components are query parameters, one {@code component} each. */
     public static final String DEPLOYMENT_EXCERPT = UI_API + "/excerpts/deployments";
+    /** The environment and the system are query parameters, like the excerpts' system. */
+    public static final String COMPONENT_SIGHTINGS = UI_API + "/architecture/component-sightings";
 
     /** Spelled in the domain, because the site generator writes it into the About page as well. */
     public static final String LIVE_STATUS = DocumentationLiveStatus.PATH;

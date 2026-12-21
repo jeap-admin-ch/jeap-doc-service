@@ -1106,18 +1106,22 @@ class Arc42SystemTreeTest {
     }
 
     /**
-     * A component nothing has seen for a fortnight may describe something that no longer exists, and a reader
-     * has to be told.
+     * When a component was last seen moves whenever an importer sees it again, so the page asks for it live and
+     * carries neither the time nor a warning a later view could contradict: a page that is not generated again
+     * would keep both.
      */
     @Test
-    void aStaleComponentIsMarkedAsStale() throws IOException {
+    void aComponentsPageAsksForWhenItWasLastSeenRatherThanCarryingIt() throws IOException {
         generate();
 
-        assertThat(read("system-architecture/5-building-block-view/components/orders-intake/index.md"))
-                .contains(":::warning[Not seen recently]")
-                .describedAs("the time as a reader reads it, not the instant")
-                .contains("since `" + DisplayTime.of(Instant.parse("2026-01-01T00:00:00Z")) + "`")
-                .doesNotContain("2026-01-01T00:00:00Z");
+        String page = read("system-architecture/5-building-block-view/components/orders-intake/index.md");
+        assertThat(page).contains("""
+                        ```jeap-last-seen
+                        {"system": "%s", "environment": "dev", "component": "orders-intake"}
+                        ```""".formatted(orders.name()))
+                .doesNotContain("Last seen")
+                .doesNotContain("Not seen recently")
+                .doesNotContain(DisplayTime.of(Instant.parse("2026-01-01T00:00:00Z")));
     }
 
     /**

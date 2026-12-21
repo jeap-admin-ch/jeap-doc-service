@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSighting;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportKind;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportState;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureImportRepository;
@@ -61,5 +62,11 @@ public record DisplayReadsOf(DocumentationBuildRepository builds, DocumentationB
     @Override
     public ArchitectureImportState importState(String environment, ArchitectureImportKind kind) {
         return imports.state(environment, kind);
+    }
+
+    /** No test that uses these reads asks when a component was last seen. */
+    @Override
+    public List<ComponentSighting> sightingsOf(String environment, String system) {
+        return List.of();
     }
 }

@@ -6,6 +6,7 @@ import ch.admin.bit.jeap.doc.domain.DocumentationParts;
 import ch.admin.bit.jeap.doc.domain.DocumentationProvenance;
 import ch.admin.bit.jeap.doc.domain.DocumentationSiteStatus;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSightings;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportJob;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportQueue;
 import ch.admin.bit.jeap.doc.domain.custom.CustomDocumentationRemoval;
@@ -85,6 +86,8 @@ public abstract class WebSliceTestBase {
     protected DepartedParts departedParts;
     @MockitoBean
     protected DocumentationProvenance provenance;
+    @MockitoBean
+    protected ComponentSightings componentSightings;
     @MockitoBean
     protected ArchitectureImportJob architectureImportJob;
     @MockitoBean

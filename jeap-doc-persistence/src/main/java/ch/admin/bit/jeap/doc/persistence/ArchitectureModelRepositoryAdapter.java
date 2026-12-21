@@ -2,6 +2,7 @@ package ch.admin.bit.jeap.doc.persistence;
 
 import ch.admin.bit.jeap.doc.domain.Slugs;
 import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSighting;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
 import ch.admin.bit.jeap.doc.domain.architecture.ComponentType;
 import ch.admin.bit.jeap.doc.domain.architecture.ContractRole;
@@ -73,6 +74,19 @@ class ArchitectureModelRepositoryAdapter implements ArchitectureModelRepository 
     @Transactional(readOnly = true)
     public List<String> systemSlugsOf(String environment) {
         return systems.findSlugsByEnvironment(environment);
+    }
+
+    /** One statement, like the slugs: a sighting belongs to one landscape or to the one replacing it. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ComponentSighting> sightingsOf(String environment, String system) {
+        if (system == null || system.isBlank()) {
+            return List.of();
+        }
+        return components.findSightings(environment, system).stream()
+                .map(row -> new ComponentSighting((String) row[0], row[1] == null ? null
+                        : ((Instant) row[1]).atZone(zoneOf((String) row[2]))))
+                .toList();
     }
 
     /**

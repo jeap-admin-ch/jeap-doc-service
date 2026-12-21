@@ -28,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.ToIntFunction;
 
 /**
@@ -75,8 +77,18 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
 
     @Override
     public ImportOutcome run(String environment, Deadline deadline) {
+        return runReporting(environment, deadline).outcome();
+    }
+
+    /**
+     * Imports the model and says which systems' documentation it changed: those whose documentation differs
+     * from the stored landscape, and their neighbors - see {@link LandscapeChanges}. Everything on a first
+     * import, or when the stored landscape cannot be read to compare with.
+     */
+    @Override
+    public StepRun runReporting(String environment, Deadline deadline) {
         if (!upstream.environments().contains(environment)) {
-            return ImportOutcome.NOT_CONFIGURED;
+            return StepRun.of(ImportOutcome.NOT_CONFIGURED);
         }
         Instant startedAt = clock.instant();
         ArchitectureImportState before = imports.state(environment, kind());
@@ -85,15 +97,16 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
         try {
             Fetch fetched = fetch(environment, deadline);
             if (fetched == null) {
-                return recordOutcome(environment, before, startedAt, ImportOutcome.PARTIAL,
+                return reported(environment, before, startedAt, ImportOutcome.PARTIAL,
                         "The import stopped before it had read the whole landscape: %s."
                                 .formatted(deadline.reason()));
             }
             if (fetched.contentHash().equals(before.contentHash())) {
                 log.debug("The architecture model of the environment {} is unchanged ({} systems).",
                         environment, fetched.model().systems().size());
-                return recordOutcome(environment, before, startedAt, ImportOutcome.UNCHANGED, null);
+                return reported(environment, before, startedAt, ImportOutcome.UNCHANGED, null);
             }
+            ImportScope scope = scopeOf(environment, before, fetched.model());
             // The landscape first, then the row that says the repository was read, then the builds. The middle
             // one is the key the landscape a build reads is held under - see StoredArchitectureModel - so a
             // build must not be asked for until it has moved, or the first part to start would hold the
@@ -108,25 +121,25 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
             // environment are replicated by the steps after this one, and a build started now would publish
             // the landscape beside artifacts that are still being fetched - so the whole chain asks, once,
             // when it is done: see ArchitectureImportJob.
-            return recordOutcome(environment, before.withContentHash(fetched.contentHash()), startedAt,
-                    ImportOutcome.REPLACED, null, fetched.model().systems().size());
+            return new StepRun(recordOutcome(environment, before.withContentHash(fetched.contentHash()),
+                    startedAt, ImportOutcome.REPLACED, null, fetched.model().systems().size()), scope);
         } catch (ImpossibleNameException e) {
             // The one thing here that somebody has to act on: it will not fix itself, and renaming it in the
             // architecture repository is what resolves it.
             log.error("The architecture model of the environment {} was not imported: {} {}",
                     environment, e.getMessage(), LANDSCAPE_IS_KEPT);
-            return recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage());
+            return reported(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage());
         } catch (ArchitectureModelUnavailableException e) {
             log.warn("The architecture model of the environment {} was not imported: {} {}",
                     environment, e.getMessage(), LANDSCAPE_IS_KEPT);
-            return recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage());
+            return reported(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage());
         } catch (RuntimeException e) {
             // Anything the write throws - a constraint the upstream data violates, a database that went away.
             // It has to reach the state row and the meter all the same, or the staleness gauge reads healthy
             // for an environment whose import has been failing since the last deployment.
             log.error("The architecture model of the environment {} could not be stored. {}",
                     environment, LANDSCAPE_IS_KEPT, e);
-            return recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage());
+            return reported(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage());
         }
     }
 
@@ -362,6 +375,46 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
         return slug;
     }
 
+    /**
+     * Which documentation the fetched landscape changes, logged so that what moves the landscape of an
+     * environment can be followed. Read before the replace, because the replace is what makes it the past.
+     */
+    private ImportScope scopeOf(String environment, ArchitectureImportState before, ArchitectureModel fetched) {
+        if (before.contentHash() == null) {
+            return ImportScope.everything();
+        }
+        ArchitectureModel stored;
+        try {
+            stored = models.read(environment).model();
+        } catch (RuntimeException e) {
+            log.debug("The stored landscape of the environment {} could not be read to compare with, so all its "
+                      + "documentation is asked for.", environment, e);
+            return ImportScope.everything();
+        }
+        LandscapeChanges changes = LandscapeChanges.between(stored, fetched);
+        if (changes.isEmpty()) {
+            log.info("The architecture model of the environment {} changed only in when components were last "
+                     + "seen, which the pages read live. No documentation is asked for.", environment);
+        } else {
+            log.info("The architecture model of the environment {} changed the systems [{}]. Their "
+                     + "documentation is asked for, and that of their neighbors [{}].", environment,
+                    LandscapeChanges.listed(changes.changed()), LandscapeChanges.listed(neighborsOf(changes)));
+        }
+        return ImportScope.ofSystems(changes.affected());
+    }
+
+    private static Set<String> neighborsOf(LandscapeChanges changes) {
+        Set<String> neighbors = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        neighbors.addAll(changes.affected());
+        neighbors.removeAll(changes.changed());
+        return neighbors;
+    }
+
+    private StepRun reported(String environment, ArchitectureImportState before, Instant startedAt,
+                             ImportOutcome outcome, String failureReason) {
+        return StepRun.of(recordOutcome(environment, before, startedAt, outcome, failureReason));
+    }
+
     private ImportOutcome recordOutcome(String environment, ArchitectureImportState before, Instant startedAt,
                                  ImportOutcome outcome, String failureReason) {
         return recordOutcome(environment, before, startedAt, outcome, failureReason, before.itemCount());
@@ -388,12 +441,9 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
      * upstream happened to list its systems in: how a repository orders its answer is not part of the
      * landscape, and reading it differently twice must not look like a landscape that changed.
      * <p>
-     * <b>A component's {@code lastSeen} counts by the day.</b> An importer upstream advances it continuously,
-     * so hashing it to the second is hashing a clock - the comparison would never match, and every hourly run
-     * of every environment would delete and re-insert every row to store what was already there, which is
-     * exactly the cost the hash exists to avoid. By the day it fires for twenty-three runs out of twenty-four,
-     * the "Last seen" a page shows is at most a day behind, and the fortnight
-     * {@link DocumentedComponent#STALE_AFTER} measures is far coarser than that anyway.
+     * <b>A component's {@code lastSeen} counts to the second.</b> The pages read it live from what is stored,
+     * so a run that sees it move stores it. Such a run asks for no documentation: {@link LandscapeChanges}
+     * leaves it out when it decides which systems changed.
      * <p>
      * Everything else is the record's own {@code toString}, deliberately. A field added anywhere in the tree is
      * hashed without anybody having to remember this method; the price is that adding one invalidates every
@@ -403,8 +453,7 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
     private static String fingerprintOf(ArchitectureModel model) {
         StringBuilder fingerprint = new StringBuilder();
         for (DocumentedSystem system : model.systems()) {
-            fingerprint.append(system.withComponents(system.components().stream()
-                    .map(DocumentedComponent::seenByTheDay).toList())).append('\n');
+            fingerprint.append(system).append('\n');
         }
         return fingerprint.toString();
     }

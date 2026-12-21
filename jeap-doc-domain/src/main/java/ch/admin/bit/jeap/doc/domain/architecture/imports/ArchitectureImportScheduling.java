@@ -8,6 +8,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.SchedulingConfigurer;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 
+import java.time.Clock;
 import java.time.Duration;
 
 /**
@@ -38,12 +39,15 @@ class ArchitectureImportScheduling implements SchedulingConfigurer {
     private final ArchitectureImportProperties properties;
     /** Where an import is put: it collapses a second ask for one environment and reports a full queue. */
     private final ArchitectureImportQueue queue;
+    /** When the schedule fired, which every instance reads alike - see {@link ArchitectureImportJob#importScheduledRound}. */
+    private final Clock clock;
 
     ArchitectureImportScheduling(ArchitectureImportJob job, ArchitectureImportProperties properties,
-                                 ArchitectureImportQueue queue) {
+                                 ArchitectureImportQueue queue, Clock clock) {
         this.job = job;
         this.properties = properties;
         this.queue = queue;
+        this.clock = clock;
     }
 
     @Override
@@ -60,10 +64,10 @@ class ArchitectureImportScheduling implements SchedulingConfigurer {
                      + "'jeap.doc.archrepo.import.cron' is empty.");
             return;
         }
+        // One round for every environment, so that what they change is asked for once. Handed off, never run
+        // here: the scheduler thread is back within a millisecond, and the round runs on the one import thread.
+        registrar.addCronTask(() -> queue.submitScheduledRound(clock.instant()), cron);
         for (String environment : job.environments()) {
-            // Handed off, never run here: the scheduler thread is back within a millisecond, and the imports
-            // queue on the one import thread and run one after the other.
-            registrar.addCronTask(() -> queue.submit(environment), cron);
             log.info("The architecture repository of the environment {} is imported on the schedule '{}'.",
                     environment, cron);
         }

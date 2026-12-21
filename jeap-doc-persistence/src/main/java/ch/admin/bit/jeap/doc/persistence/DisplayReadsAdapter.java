@@ -4,9 +4,11 @@ import ch.admin.bit.jeap.db.tx.TransactionalReadReplica;
 import ch.admin.bit.jeap.doc.domain.BuildRequest;
 import ch.admin.bit.jeap.doc.domain.DocumentationBuild;
 import ch.admin.bit.jeap.doc.domain.PartKey;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSighting;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportKind;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportState;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureImportRepository;
+import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelRepository;
 import ch.admin.bit.jeap.doc.domain.port.DisplayReads;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
@@ -33,6 +35,7 @@ class DisplayReadsAdapter implements DisplayReads {
     private final DocumentationBuildRequestRepository requests;
     private final SearchIndexRepository searchIndexes;
     private final ArchitectureImportRepository imports;
+    private final ArchitectureModelRepository models;
 
     @Override
     @TransactionalReadReplica
@@ -86,5 +89,11 @@ class DisplayReadsAdapter implements DisplayReads {
     @TransactionalReadReplica
     public ArchitectureImportState importState(String environment, ArchitectureImportKind kind) {
         return imports.state(environment, kind);
+    }
+
+    @Override
+    @TransactionalReadReplica
+    public List<ComponentSighting> sightingsOf(String environment, String system) {
+        return models.sightingsOf(environment, system);
     }
 }

@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -54,6 +55,15 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
 
     @Override
     public ImportOutcome run(String environment, Deadline deadline) {
+        return runReporting(environment, deadline).outcome();
+    }
+
+    /**
+     * Replicates the schemas and says which systems' documentation that changed: the systems defining what it
+     * stored or removed. A schema is shown on the pages of the system that defines its message only.
+     */
+    @Override
+    public StepRun runReporting(String environment, Deadline deadline) {
         Instant startedAt = clock.instant();
         ArchitectureImportState before = imports.state(environment, kind());
         try {
@@ -65,25 +75,26 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
         } catch (ArchitectureModelUnavailableException e) {
             log.warn("The message schemas of the environment {} were not replicated: {} What is stored is "
                      + "kept.", environment, e.getMessage());
-            return recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage(), false,
-                    before.itemCount());
+            return StepRun.of(recordOutcome(environment, before, startedAt, ImportOutcome.FAILED,
+                    e.getMessage(), false, before.itemCount()));
         } catch (RuntimeException e) {
             // Anything the writes throw. It has to reach the state row and the meter all the same, or the
             // staleness gauge reads healthy for an environment whose replication has been failing all day.
             log.error("The message schemas of the environment {} could not be stored. What is stored is kept.",
                     environment, e);
-            return recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage(), false,
-                    before.itemCount());
+            return StepRun.of(recordOutcome(environment, before, startedAt, ImportOutcome.FAILED,
+                    e.getMessage(), false, before.itemCount()));
         }
     }
 
-    private ImportOutcome replicate(String environment, ArchitectureImportState before, Instant startedAt,
-                                    Deadline deadline, List<MessageVersionRef> listed) {
+    private StepRun replicate(String environment, ArchitectureImportState before, Instant startedAt,
+                              Deadline deadline, List<MessageVersionRef> listed) {
         Map<String, MessageVersionRef> wanted = byIdentity(listed);
         List<MessageVersionRef> stored = schemas.findRefs(environment);
 
-        int removed = prune(environment, wanted, stored, listed);
-        Fetched fetched = revalidate(environment, wanted.values(), byIdentity(stored), deadline);
+        Set<String> touched = new HashSet<>();
+        int removed = prune(environment, wanted, stored, listed, touched);
+        Fetched fetched = revalidate(environment, wanted.values(), byIdentity(stored), deadline, touched);
 
         metrics.items(environment, kind(), "stored", fetched.stored());
         metrics.items(environment, kind(), "unchanged", fetched.unchanged().total());
@@ -101,10 +112,10 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
             } else {
                 log.warn(message, environment, fetched.reached(), wanted.size(), deadline.reason());
             }
-            return recordOutcome(environment, before, startedAt, ImportOutcome.PARTIAL,
+            return StepRun.of(recordOutcome(environment, before, startedAt, ImportOutcome.PARTIAL,
                     "The replication stopped after %d of %d versions: %s."
                             .formatted(fetched.reached(), wanted.size(), deadline.reason()),
-                    false, wanted.size());
+                    false, wanted.size()));
         }
         // What "complete" claims is that the run got through its whole list and stored or confirmed every entry
         // in it - so a run that skipped one is not complete, whatever else it managed. The run that stopped
@@ -116,14 +127,15 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
             // version failed - which is the one thing the gauge is there to show. A run that skipped some of
             // its versions and got the rest is a success: one version nobody can fetch must not have the
             // gauge climbing for the whole environment, for ever.
-            return recordOutcome(environment, before, startedAt, ImportOutcome.PARTIAL,
+            return StepRun.of(recordOutcome(environment, before, startedAt, ImportOutcome.PARTIAL,
                     "None of the %d version(s) of the index were replicated: %s."
                             .formatted(wanted.size(), fetched.couldNotBeFetched()),
-                    false, wanted.size());
+                    false, wanted.size()));
         }
         ImportOutcome outcome = fetched.stored() > 0 || removed > 0
                 ? ImportOutcome.REPLACED : ImportOutcome.UNCHANGED;
-        return recordOutcome(environment, before, startedAt, outcome, null, complete, wanted.size());
+        return new StepRun(recordOutcome(environment, before, startedAt, outcome, null, complete, wanted.size()),
+                ImportScope.ofSystems(touched));
     }
 
     /**
@@ -138,7 +150,7 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
      * which is what a withdrawn version looks like.
      */
     private int prune(String environment, Map<String, MessageVersionRef> wanted,
-                      List<MessageVersionRef> stored, List<MessageVersionRef> listed) {
+                      List<MessageVersionRef> stored, List<MessageVersionRef> listed, Set<String> touched) {
         Set<String> messageTypesInTheIndex = new LinkedHashSet<>();
         listed.forEach(ref -> messageTypesInTheIndex.add(messageTypeOf(ref)));
         List<MessageVersionRef> gone = stored.stream()
@@ -149,6 +161,7 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
             return 0;
         }
         schemas.remove(gone);
+        gone.forEach(ref -> touched.add(ref.system()));
         // Counted here rather than with the others: remove is its own transaction, so a failure in the fetch
         // that follows would otherwise lose the count of what has already gone.
         metrics.items(environment, kind(), "removed", gone.size());
@@ -171,7 +184,7 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
      * store of it would be a second insert against the unique index.
      */
     private Fetched revalidate(String environment, Collection<MessageVersionRef> listed,
-                               Map<String, MessageVersionRef> stored, Deadline deadline) {
+                               Map<String, MessageVersionRef> stored, Deadline deadline, Set<String> touched) {
         Set<String> storedInThisRun = new LinkedHashSet<>();
         Tally tally = new Tally();
         for (MessageVersionRef ref : inFetchOrder(listed, stored)) {
@@ -179,14 +192,14 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
                 return tally.fetched(true);
             }
             tally.reached++;
-            revalidate(environment, ref, stored.get(keyOf(ref)), storedInThisRun, tally);
+            revalidate(environment, ref, stored.get(keyOf(ref)), storedInThisRun, tally, touched);
         }
         return tally.fetched(false);
     }
 
     /** One listed version: confirmed from the index, from the store, or asked about. */
     private void revalidate(String environment, MessageVersionRef ref, MessageVersionRef known,
-                            Set<String> storedInThisRun, Tally tally) {
+                            Set<String> storedInThisRun, Tally tally, Set<String> touched) {
         if (storedInThisRun.contains(keyOf(ref))) {
             // Another entry of the index resolved to this row a moment ago. Asking again would fetch the same
             // version twice and store it twice.
@@ -202,6 +215,8 @@ public class MessageSchemaImportStep implements ArchitectureImportStep {
         }
         switch (upstream.version(environment, ref, known == null ? null : known.etag())) {
             case SchemaFetch.Stored(MessageVersionSchemas version) -> {
+                touched.add(version.system());
+                touched.add(ref.system());
                 if (store(environment, ref, version, storedInThisRun)) {
                     tally.withoutATag++;
                 }

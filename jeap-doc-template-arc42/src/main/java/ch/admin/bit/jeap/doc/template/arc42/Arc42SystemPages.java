@@ -1,6 +1,5 @@
 package ch.admin.bit.jeap.doc.template.arc42;
 
-import ch.admin.bit.jeap.doc.domain.DisplayTime;
 import ch.admin.bit.jeap.doc.domain.architecture.DocumentedComponent;
 import ch.admin.bit.jeap.doc.domain.architecture.DocumentedSystem;
 import ch.admin.bit.jeap.doc.domain.architecture.MessageKind;
@@ -14,6 +13,7 @@ import ch.admin.bit.jeap.doc.domain.template.StructureChapter;
 import ch.admin.bit.jeap.doc.domain.template.SystemDocumentation;
 import ch.admin.bit.jeap.doc.domain.upload.SubjectKind;
 import ch.admin.bit.jeap.doc.markdown.ExcerptsEntry;
+import ch.admin.bit.jeap.doc.markdown.LastSeenEntry;
 import ch.admin.bit.jeap.doc.markdown.Markdown;
 import ch.admin.bit.jeap.doc.markdown.MarkdownWriter;
 import ch.admin.bit.jeap.doc.markdown.ReactionEntry;
@@ -612,21 +612,14 @@ final class Arc42SystemPages {
         rows.add(List.of(Md.text("System"), Md.link(
                 DocumentationPaths.system(system.slug()), system.name())));
         rows.add(List.of(Md.text("Known from"), Md.textOr(component.importer(), NOT_KNOWN)));
-        rows.add(List.of(Md.text("Last seen"), component.lastSeen() == null
-                ? Markdown.EMPTY
-                : Md.text(DisplayTime.of(component.lastSeen()))));
         rows.add(List.of(Md.text("REST API"),
                 Md.text(component.hasRestApi() ? "yes" : "no")));
         rows.add(List.of(Md.text("Database schema"),
                 Md.text(component.databaseSchema() == null ? "no" : "yes")));
         page.table(List.of("", ""), rows);
-
-        if (component.isStaleAt(context.generatedAt())) {
-            page.admonition("warning", "Not seen recently", Md.sentence(
-                    "No importer has seen this component since {}. What is documented here may describe "
-                    + "something that no longer exists.",
-                    Md.code(DisplayTime.of(component.lastSeen()))));
-        }
+        // When the component was last seen, and whether that is long ago, is read live as well: an importer
+        // moves it whenever it sees the component, and written here it would generate every system again.
+        page.lastSeen(new LastSeenEntry(system.name(), context.environment(), component.name()));
         // Read live by the page, as on the system's page - the placeholder names nothing but the model's names.
         page.excerpts(new ExcerptsEntry(ExcerptsEntry.Page.COMPONENT, system.name(), context.environment(),
                 List.of(component.name())));

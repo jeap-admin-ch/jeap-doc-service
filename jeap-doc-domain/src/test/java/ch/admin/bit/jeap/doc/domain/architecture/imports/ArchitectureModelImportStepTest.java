@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.architecture.imports;
 
 import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSighting;
 import ch.admin.bit.jeap.doc.domain.architecture.ComponentType;
 import ch.admin.bit.jeap.doc.domain.architecture.DocumentedComponent;
 import ch.admin.bit.jeap.doc.domain.architecture.DocumentedMessage;
@@ -328,13 +329,11 @@ class ArchitectureModelImportStepTest {
     }
 
     /**
-     * <b>What the content hash may not notice.</b> An importer upstream advances a component's {@code lastSeen}
-     * continuously, so a hash that reads it to the second is a hash of a clock: it would never match, and every
-     * hourly run of every environment would delete and re-insert every row to store what was already there -
-     * which is the entire cost the hash exists to avoid.
+     * <b>When a component was last seen is stored, and asks for nothing.</b> The pages read it live from what is
+     * stored, so it has to be fresh; and no page carries it, so no part has to be built for it.
      */
     @Test
-    void run_whenOnlyTheLastSeenMovedWithinTheDay_thenNothingIsWritten() {
+    void runReporting_whenOnlyTheLastSeenMoved_thenItIsStoredAndNoDocumentationIsAskedFor() {
         upstream.has("Orders");
         upstream.componentsOf("Orders", "orders-scs");
         upstream.lastSaw(ZonedDateTime.parse("2026-08-28T06:00:00Z"));
@@ -342,24 +341,35 @@ class ArchitectureModelImportStepTest {
         models.writes = 0;
         upstream.lastSaw(ZonedDateTime.parse("2026-08-28T07:00:00Z"));
 
-        assertThat(step.run(ENVIRONMENT, Deadline.none())).isEqualTo(ImportOutcome.UNCHANGED);
+        StepRun run = step.runReporting(ENVIRONMENT, Deadline.none());
 
-        assertThat(models.writes).isZero();
+        assertThat(run.outcome()).isEqualTo(ImportOutcome.REPLACED);
+        assertThat(models.writes).isOne();
+        assertThat(models.stored.systems().getFirst().components().getFirst().lastSeen())
+                .isEqualTo(ZonedDateTime.parse("2026-08-28T07:00:00Z"));
+        assertThat(run.scope().isEmpty()).isTrue();
     }
 
-    /** And what it has to notice: a day later is a different day, so the page's "Last seen" is rewritten. */
+    /** A system that moved is what is asked for, and not the rest of the landscape. */
     @Test
-    void run_whenTheLastSeenMovesToAnotherDay_thenEverythingIsReplaced() {
+    void runReporting_whenASystemWasAdded_thenOnlyItIsAskedFor() {
         upstream.has("Orders");
-        upstream.componentsOf("Orders", "orders-scs");
-        upstream.lastSaw(ZonedDateTime.parse("2026-08-28T06:00:00Z"));
         step.run(ENVIRONMENT, Deadline.none());
-        models.writes = 0;
-        upstream.lastSaw(ZonedDateTime.parse("2026-08-29T06:00:00Z"));
+        upstream.has("Orders", "Shipping");
 
-        assertThat(step.run(ENVIRONMENT, Deadline.none())).isEqualTo(ImportOutcome.REPLACED);
+        StepRun run = step.runReporting(ENVIRONMENT, Deadline.none());
 
-        assertThat(models.writes).isOne();
+        assertThat(run.outcome()).isEqualTo(ImportOutcome.REPLACED);
+        assertThat(run.scope().wholeEnvironment()).isFalse();
+        assertThat(run.scope().systems()).containsExactly("Shipping");
+    }
+
+    /** A first import has nothing to compare with, so everything is asked for. */
+    @Test
+    void runReporting_whenTheEnvironmentWasNeverImported_thenEverythingIsAskedFor() {
+        upstream.has("Orders");
+
+        assertThat(step.runReporting(ENVIRONMENT, Deadline.none()).scope().wholeEnvironment()).isTrue();
     }
 
     /**
@@ -587,6 +597,11 @@ class ArchitectureModelImportStepTest {
         @Override
         public List<String> systemSlugsOf(String environment) {
             return stored.systems().stream().map(DocumentedSystem::slug).sorted().toList();
+        }
+
+        @Override
+        public List<ComponentSighting> sightingsOf(String environment, String system) {
+            return List.of();
         }
 
         @Override

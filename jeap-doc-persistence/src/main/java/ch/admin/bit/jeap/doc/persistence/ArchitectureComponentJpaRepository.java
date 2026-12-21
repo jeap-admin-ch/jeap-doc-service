@@ -23,4 +23,15 @@ interface ArchitectureComponentJpaRepository extends JpaRepository<ArchitectureC
     @Query(value = "select * from architecture_component where system_id = any(:systemIds) order by ordinal",
             nativeQuery = true)
     List<ArchitectureComponentEntity> findBySystemIdInOrderByOrdinal(@Param("systemIds") Long[] systemIds);
+
+    /**
+     * The name and the last sighting of each component of one system, and nothing else: a page asks for it every
+     * time it is shown, so it must not load a landscape to answer.
+     */
+    @Query("""
+            select c.name, c.lastSeen, c.lastSeenZone
+            from ArchitectureComponentEntity c, ArchitectureSystemEntity s
+            where c.systemId = s.id and s.environment = :environment and lower(s.name) = lower(:system)
+            order by c.name""")
+    List<Object[]> findSightings(@Param("environment") String environment, @Param("system") String system);
 }

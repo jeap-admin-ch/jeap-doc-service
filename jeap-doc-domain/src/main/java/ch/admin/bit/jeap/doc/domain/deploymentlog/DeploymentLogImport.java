@@ -86,8 +86,8 @@ public class DeploymentLogImport {
      * every time, and does not keep the hourly run reading every day for ever.
      *
      * @return whether a build should be asked for: always, unless nothing at all could be read. The display
-     * windows of the pages are measured back from now, so they move without any change of the data, and a
-     * build over unchanged pages is skipped by its content hash.
+     * windows of the pages are measured back in whole days, so they move at midnight without any change of the
+     * data, and a build over unchanged pages is skipped by its content hash.
      */
     public boolean hourly() {
         if (!isConfigured()) {

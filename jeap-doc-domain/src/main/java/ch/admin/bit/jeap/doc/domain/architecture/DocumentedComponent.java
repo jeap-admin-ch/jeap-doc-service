@@ -1,9 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.architecture;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
@@ -45,11 +43,6 @@ public record DocumentedComponent(
         restApis = restApis == null ? List.of() : List.copyOf(restApis);
     }
 
-    /** Whether nothing has seen this component for a fortnight. The page says so when it has not. */
-    public boolean isStaleAt(Instant now) {
-        return lastSeen != null && lastSeen.toInstant().isBefore(now.minus(STALE_AFTER));
-    }
-
     /**
      * The same component, addressed under the given slug. The upstream serves the name; how it becomes a path
      * segment is this service's decision, so the importer fills it in.
@@ -71,16 +64,13 @@ public record DocumentedComponent(
     }
 
     /**
-     * The same component with {@code lastSeen} counted by the day rather than to the second.
-     * <p>
-     * It is the resolution the import compares a landscape at. An importer upstream advances {@code lastSeen}
-     * continuously, so a comparison that reads it to the second is comparing a clock and never matches - see
-     * {@code ArchitectureModelImportStep}. Nothing stored or rendered goes through here.
+     * The same component without {@code lastSeen}: what its documentation is made of. The pages read when a
+     * component was last seen live, so a change of it alone changes no page - see {@code LandscapeChanges}.
      */
-    public DocumentedComponent seenByTheDay() {
+    public DocumentedComponent unseen() {
         return lastSeen == null ? this
-                : new DocumentedComponent(name, slug, description, type, team, importer,
-                        lastSeen.truncatedTo(ChronoUnit.DAYS), restApis, openApi, databaseSchema, artifacts);
+                : new DocumentedComponent(name, slug, description, type, team, importer, null, restApis, openApi,
+                        databaseSchema, artifacts);
     }
 
     public boolean hasRestApi() {

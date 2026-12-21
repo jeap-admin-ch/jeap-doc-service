@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.port;
 
 import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSighting;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
 
 import java.time.Instant;
@@ -36,6 +37,17 @@ public interface ArchitectureModelRepository {
      * projection and not a landscape: a part per system is asked for far more often than a model is read.
      */
     List<String> systemSlugsOf(String environment);
+
+    /**
+     * When each component of one system was last seen, sorted by component name. Empty for a system the
+     * environment does not have.
+     * <p>
+     * A projection for the pages that show it live: the value moves whenever the architecture repository sees a
+     * component again, so it is not written into a page - see {@code ComponentSightings}.
+     *
+     * @param system the system's name in the architecture model, matched ignoring case
+     */
+    List<ComponentSighting> sightingsOf(String environment, String system);
 
     /**
      * Replaces everything stored for one environment with the given landscape, in one transaction.

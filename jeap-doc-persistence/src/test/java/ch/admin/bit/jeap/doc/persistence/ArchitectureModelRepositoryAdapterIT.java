@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.doc.persistence;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureArtifact;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportKind;
 import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSighting;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureSnapshot;
 import ch.admin.bit.jeap.doc.domain.architecture.ComponentType;
 import ch.admin.bit.jeap.doc.domain.architecture.ContractRole;
@@ -76,6 +77,19 @@ class ArchitectureModelRepositoryAdapterIT extends PostgresTestContainerBase {
         models.replace("bare", ArchitectureModel.of(List.of(bare)), IMPORTED_AT);
 
         assertThat(models.read("bare").model().systems()).containsExactly(bare);
+    }
+
+    @Test
+    void sightingsOf_thenEachComponentOfTheSystemWithWhenItWasLastSeen_matchingTheNameIgnoringCase() {
+        models.replace("sightings", ArchitectureModel.of(List.of(fullSystem(), namedSystem("Alpha"))), IMPORTED_AT);
+
+        assertThat(models.sightingsOf("sightings", "ORDERS")).containsExactly(
+                new ComponentSighting("orders-payment-scs",
+                        ZonedDateTime.of(2026, 8, 20, 9, 30, 0, 0, ZoneId.of("Europe/Zurich"))));
+        assertThat(models.sightingsOf("sightings", "Alpha"))
+                .containsExactly(new ComponentSighting("alpha-scs", null));
+        assertThat(models.sightingsOf("sightings", "Unknown")).isEmpty();
+        assertThat(models.sightingsOf("elsewhere", "Alpha")).isEmpty();
     }
 
     @Test

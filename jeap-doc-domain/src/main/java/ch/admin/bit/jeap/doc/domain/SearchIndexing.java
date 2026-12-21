@@ -17,7 +17,9 @@ import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Indexes the documentation for the search box.
@@ -36,6 +38,11 @@ import java.util.Optional;
  * <p>
  * What it costs a reader is a short window: while a pass is running, the pages it has already published are
  * not findable yet. That is bounded by the pass rather than by a clock.
+ * <p>
+ * <b>At most once per {@link SearchProperties#getMinInterval() interval} per site.</b> Indexing reads every page
+ * of the site, and a site whose parts are published every few minutes would be indexed every few minutes. A
+ * run that comes too soon is deferred, not dropped: this instance indexes the site when the interval is over,
+ * from {@link #indexWhatWasDeferred()}.
  */
 @Slf4j
 @Service
@@ -53,6 +60,12 @@ public class SearchIndexing {
     private final Clock clock;
     private final ExclusiveWork exclusiveWork;
 
+    /** The sites this instance deferred an index of, because the last one was too recent. */
+    private final Map<String, Site> deferred = new ConcurrentHashMap<>();
+
+    /** When this instance last started an index of each site, so that one that fails is not retried at once. */
+    private final Map<String, Instant> attemptedAt = new ConcurrentHashMap<>();
+
     /**
      * Indexes one site, if no other instance is already doing it and the site is not indexed already.
      *
@@ -68,10 +81,34 @@ public class SearchIndexing {
                 () -> indexUnderLock(site));
     }
 
+    /**
+     * Indexes the sites whose index this instance deferred and whose interval is over. Called between build
+     * passes; cheap when nothing was deferred.
+     */
+    public void indexWhatWasDeferred() {
+        for (Site site : List.copyOf(deferred.values())) {
+            if (lastIndexedAt(site).filter(this::isTooRecent).isPresent()) {
+                continue;
+            }
+            deferred.remove(site.id());
+            index(site);
+        }
+    }
+
     private void indexUnderLock(Site site) {
         if (isAlreadyCovered(site)) {
+            deferred.remove(site.id());
             return;
         }
+        Optional<Instant> last = lastIndexedAt(site).filter(this::isTooRecent);
+        if (last.isPresent()) {
+            log.debug("Not indexing {} yet: it was last indexed at {}, and it is indexed at most every {}.",
+                    site.id(), last.get(), properties.getMinInterval());
+            deferred.put(site.id(), site);
+            return;
+        }
+        deferred.remove(site.id());
+        attemptedAt.put(site.id(), clock.instant());
         long id = indexes.start(site.id(), instanceName(), clock.instant());
         BuiltSearchIndex built = null;
         boolean published = false;
@@ -127,6 +164,23 @@ public class SearchIndexing {
         log.debug("Not indexing {}: the index it is served from was built after its newest publication ({} "
                   + "after {}).", site.id(), indexedAt.get(), lastPublication.get());
         return true;
+    }
+
+    /** When the site's index was last started, by any instance, or by this one, failed or not. */
+    private Optional<Instant> lastIndexedAt(Site site) {
+        Optional<Instant> published = indexes.currentOf(site.id()).map(PublishedSearchIndex::startedAt);
+        Optional<Instant> attempted = Optional.ofNullable(attemptedAt.get(site.id()));
+        if (published.isEmpty()) {
+            return attempted;
+        }
+        if (attempted.isEmpty()) {
+            return published;
+        }
+        return Optional.of(published.get().isAfter(attempted.get()) ? published.get() : attempted.get());
+    }
+
+    private boolean isTooRecent(Instant indexedAt) {
+        return indexedAt.isAfter(clock.instant().minus(properties.getMinInterval()));
     }
 
     /**

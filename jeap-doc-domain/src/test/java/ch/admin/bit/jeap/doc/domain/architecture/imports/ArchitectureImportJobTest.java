@@ -17,8 +17,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +47,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class ArchitectureImportJobTest {
 
     private static final String ENVIRONMENT = "dev";
+    private static final Instant FIRED_AT = Instant.parse("2026-09-03T05:45:00Z");
 
     private RecordingStep model;
     private RecordingStep openApi;
@@ -55,6 +58,7 @@ class ArchitectureImportJobTest {
     private ArchitectureImportShutdown shutdown;
     private RecordingTrigger trigger;
     private CustomDocumentationDeployments documentationDeployments;
+    private Clock clock = Clock.fixed(FIRED_AT.plusSeconds(5), ZoneOffset.UTC);
 
     /**
      * The log of the job, because two of its guarantees are levels and nothing else can see them.
@@ -259,7 +263,7 @@ class ArchitectureImportJobTest {
 
     private ArchitectureImportJob jobOf(ArchitectureImportStep... steps) {
         return new ArchitectureImportJob(List.of(steps), new OneEnvironment(), imports, properties, locks,
-                trigger, shutdown, documentationDeployments);
+                trigger, shutdown, documentationDeployments, clock);
     }
 
     /**
@@ -427,6 +431,80 @@ class ArchitectureImportJobTest {
         assertThat(trigger.asked).containsExactly(ENVIRONMENT);
     }
 
+    /**
+     * <b>The schedule fires on every instance.</b> The lock keeps two from running a step at once, but the
+     * second ran it as soon as the first let go - every environment imported twice an hour.
+     */
+    @Test
+    void importScheduledRound_whenAnotherInstanceAttemptedAStepSinceTheRoundFired_thenItIsNotRunAgain() {
+        attempted(ArchitectureImportKind.MODEL, FIRED_AT.plusSeconds(90));
+
+        jobOf(model, openApi).importScheduledRound(FIRED_AT);
+
+        assertThat(ranInOrder()).containsExactly(ArchitectureImportKind.OPENAPI_SPEC);
+    }
+
+    /** An attempt of the round before is not this round's. */
+    @Test
+    void importScheduledRound_whenTheLastAttemptWasTheRoundBefore_thenTheStepRuns() {
+        attempted(ArchitectureImportKind.MODEL, FIRED_AT.minusSeconds(3600 - 90));
+
+        jobOf(model, openApi).importScheduledRound(FIRED_AT);
+
+        assertThat(ranInOrder()).containsExactly(ArchitectureImportKind.MODEL, ArchitectureImportKind.OPENAPI_SPEC);
+    }
+
+    /** Another instance having done the whole environment is said once, at INFO. */
+    @Test
+    void importScheduledRound_whenAnotherInstanceDidTheWholeEnvironment_thenNothingRunsAndNothingIsAskedFor() {
+        attempted(ArchitectureImportKind.MODEL, FIRED_AT.plusSeconds(90));
+        attempted(ArchitectureImportKind.OPENAPI_SPEC, FIRED_AT.plusSeconds(120));
+
+        jobOf(model, openApi).importScheduledRound(FIRED_AT);
+
+        assertThat(ranInOrder()).isEmpty();
+        assertThat(trigger.scoped).isEmpty();
+        assertThat(logged.list).anySatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.INFO);
+            assertThat(event.getFormattedMessage()).contains("already imported in this round");
+        });
+    }
+
+    /**
+     * <b>Only what moved, and once.</b> The first round of the day that stores anything asks for every part,
+     * so that a scope that missed a page costs a day at most; the rounds after it ask for what the steps name.
+     */
+    @Test
+    void importScheduledRound_thenTheFirstRoundOfTheDayAsksForEverythingAndTheNextOnesForWhatMoved() {
+        model.scope = ImportScope.ofSystems(List.of("orders"));
+        openApi.scope = ImportScope.ofSystems(List.of("shipping"));
+        ArchitectureImportJob job = jobOf(model, openApi);
+
+        job.importScheduledRound(FIRED_AT);
+        job.importScheduledRound(FIRED_AT.plusSeconds(3600));
+
+        assertThat(trigger.scoped).hasSize(2);
+        assertThat(trigger.scoped.getFirst()).containsExactly(Map.entry(ENVIRONMENT, ImportScope.everything()));
+        assertThat(trigger.scoped.get(1).get(ENVIRONMENT).systems()).containsExactlyInAnyOrder("orders", "shipping");
+    }
+
+    /** A round in which nothing moved asks for nothing, and spends nothing of the day's full ask. */
+    @Test
+    void importScheduledRound_whenNothingStored_thenNothingIsAskedFor() {
+        model.outcome = ImportOutcome.UNCHANGED;
+        openApi.outcome = ImportOutcome.UNCHANGED;
+
+        jobOf(model, openApi).importScheduledRound(FIRED_AT);
+
+        assertThat(trigger.scoped).isEmpty();
+        assertThat(trigger.asked).isEmpty();
+    }
+
+    private void attempted(ArchitectureImportKind kind, Instant at) {
+        imports.save(new ArchitectureImportState(ENVIRONMENT, kind, "hash", null, true, 1, at, at,
+                ImportOutcome.UNCHANGED, null));
+    }
+
     private List<ArchitectureImportKind> ranInOrder() {
         List<ArchitectureImportKind> ran = new ArrayList<>();
         for (RecordingStep step : List.of(model, openApi, databaseSchema)) {
@@ -462,9 +540,17 @@ class ArchitectureImportJobTest {
         /** Set to have the step stop the instance while it runs, as a deployment does. */
         private ArchitectureImportShutdown stopping;
         private Deadline deadline;
+        /** What this step says it changed, or null for a step that cannot tell. */
+        private ImportScope scope;
 
         private RecordingStep(ArchitectureImportKind kind) {
             this.kind = kind;
+        }
+
+        @Override
+        public StepRun runReporting(String environment, Deadline deadline) {
+            ImportOutcome reported = run(environment, deadline);
+            return scope == null ? StepRun.of(reported) : new StepRun(reported, scope);
         }
 
         @Override
@@ -493,6 +579,7 @@ class ArchitectureImportJobTest {
     private final class RecordingTrigger extends DocumentationBuildTrigger {
 
         private final List<String> asked = new ArrayList<>();
+        private final List<Map<String, ImportScope>> scoped = new ArrayList<>();
         /** Which kinds had already run when the documentation was asked for - the order is the point. */
         private List<ArchitectureImportKind> askedAfter = new ArrayList<>();
         private boolean failing;
@@ -509,6 +596,15 @@ class ArchitectureImportJobTest {
             askedAfter = ranInOrder();
             asked.add(environment);
             return 1;
+        }
+
+        @Override
+        public int requestBecauseTheArchitectureWasImported(Map<String, ImportScope> changed) {
+            if (failing) {
+                throw new IllegalStateException("the database went away");
+            }
+            scoped.add(Map.copyOf(changed));
+            return changed.size();
         }
     }
 

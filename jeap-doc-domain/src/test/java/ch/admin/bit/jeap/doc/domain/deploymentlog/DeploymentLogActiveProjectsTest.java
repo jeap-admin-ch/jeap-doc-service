@@ -55,9 +55,10 @@ class DeploymentLogActiveProjectsTest {
         DeploymentLogPresentationProperties properties = new DeploymentLogPresentationProperties();
         properties.setMaxAge(java.time.Period.ofDays(7));
 
-        assertThat(active.since(NOW)).isEqualTo(NOW.minus(Duration.ofDays(30)));
+        // Whole days: midnight in Zurich, 23:00 UTC the evening before.
+        assertThat(active.since(NOW)).isEqualTo(Instant.parse("2026-11-09T23:00:00Z"));
         assertThat(new DeploymentLogActiveProjects(stored, stored, properties, CLOCK).since(NOW))
-                .isEqualTo(NOW.minus(Duration.ofDays(7)));
+                .isEqualTo(Instant.parse("2026-12-02T23:00:00Z"));
     }
 
     @Test

@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.0] - 2026-12-22
+
+### Changed
+- *Last seen* and the *Not seen recently* warning of a component are read live from the new
+  `GET /ui-api/architecture/component-sightings`, no longer written into the pages. When a component was last
+  seen no longer changes any page, so it no longer rebuilds every part of the site.
+- The scheduled architecture import runs each step once per round across all instances, not once per instance.
+  It asks once for all environments, and only for the shell and the parts of the systems that changed and
+  their neighbors. Every part is still asked for once a day. The changed systems are logged at INFO.
+- A site's search index is built at most every 30 minutes (`jeap.doc.search.min-interval`). An index that
+  comes too soon is deferred, not dropped.
+- The time windows of the deployment site start at midnight, so its parts no longer change by the hour while
+  their data stands still.
+
 ## [8.0.0] - 2026-12-22
 
 ### Dependencies

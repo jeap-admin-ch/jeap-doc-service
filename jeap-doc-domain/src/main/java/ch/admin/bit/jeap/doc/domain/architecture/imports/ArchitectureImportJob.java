@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.architecture.imports;
 
 import ch.admin.bit.jeap.doc.domain.ArchitectureImportProperties;
+import ch.admin.bit.jeap.doc.domain.DisplayTime;
 import ch.admin.bit.jeap.doc.domain.DocumentationBuildTrigger;
 import ch.admin.bit.jeap.doc.domain.custom.CustomDocumentationDeployments;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureImportRepository;
@@ -10,8 +11,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -34,6 +41,15 @@ public class ArchitectureImportJob {
     static final String LOCK_PREFIX = "architectureImport-";
 
     /**
+     * How far apart the clocks of two instances may be for a step to count as imported in a round. The cron
+     * fires hourly, so a minute cannot mistake the previous round's attempt for this one's.
+     */
+    static final Duration ROUND_TOLERANCE = Duration.ofMinutes(1);
+
+    /** What a step reports when another instance has already imported it in this round. */
+    private static final StepRun DONE_IN_THIS_ROUND = new StepRun(null, ImportScope.nothing());
+
+    /**
      * Sorted so that the model runs first, whatever order the context happened to register the beans in: it is
      * what decides which systems and components exist, and therefore which artifacts are orphans.
      */
@@ -47,10 +63,8 @@ public class ArchitectureImportJob {
      * date, and this is what publishes it minutes later rather than at some later pass - a site fed by an
      * architecture repository is deliberately left out of the reconcile schedule, so nothing else would ask.
      * <p>
-     * <b>Every part of the site, and not the ones that moved.</b> Which systems a landscape changed is a
-     * question this variant does not ask: a part whose content hashes to what is published is not generated,
-     * so the price of not asking is the content of every part rather than a site rebuilt - and the asking
-     * would be more machinery than the rebuilding.
+     * <b>A scheduled round asks for the systems that moved</b>, and the shell; an import somebody asked for,
+     * and the catch-up at startup, ask for every part - see {@link #importScheduledRound}.
      */
     private final DocumentationBuildTrigger buildTrigger;
     /**
@@ -63,6 +77,13 @@ public class ArchitectureImportJob {
      * what has left - see {@link #followTheModel}.
      */
     private final CustomDocumentationDeployments documentationDeployments;
+    private final Clock clock;
+
+    /**
+     * The day this instance last asked for every part after a scheduled round, in the zone pages show times
+     * in. Not stored: an instance that starts asks for everything after its first round that stores anything.
+     */
+    private volatile LocalDate askedForEverythingOn;
 
     /** The steps of one environment, model first. */
     private List<ArchitectureImportStep> orderedSteps() {
@@ -81,19 +102,35 @@ public class ArchitectureImportJob {
      * anything.
      */
     public void importEnvironment(String environment) {
-        boolean stored = false;
-        for (ArchitectureImportStep step : orderedSteps()) {
-            if (giveUp(step, environment)) {
-                // What the steps before this one stored is still asked for. The rest of the chain is the next
-                // schedule's, on whichever instance is left, and that one asks for what it stores itself.
-                askForTheDocumentation(environment, stored);
-                return;
+        // What a chain that gave up stored is still asked for. The rest of the chain is the next schedule's, on
+        // whichever instance is left, and that one asks for what it stores itself.
+        askForTheDocumentation(environment, !importChain(environment, null).scope().isEmpty());
+    }
+
+    /**
+     * Imports every environment for one firing of the schedule, and asks once, at the end, for the
+     * documentation the round changed.
+     * <p>
+     * <b>The schedule fires on every instance.</b> A step that another instance attempted since the round
+     * fired is not run again: the lock only keeps two instances from running a step at once, and the second
+     * would otherwise run it as soon as the first let go.
+     * <p>
+     * <b>Only what moved is asked for</b>: the shell and the parts of the systems the steps name - see
+     * {@link ImportScope}. Once a day, the first round that stores anything asks for every part, so that a
+     * scope that missed a page costs a day at most. A part whose content did not move is not generated.
+     *
+     * @param firedAt when the schedule fired, the same moment on every instance
+     */
+    public void importScheduledRound(Instant firedAt) {
+        Map<String, ImportScope> changed = new LinkedHashMap<>();
+        for (String environment : environments()) {
+            Chain chain = importChain(environment, firedAt);
+            changed.put(environment, chain.scope());
+            if (chain.gaveUp()) {
+                break;
             }
-            ImportOutcome outcome = runUnderLock(step, environment);
-            stored |= storedAnything(outcome);
-            followTheModel(step, environment, outcome);
         }
-        askForTheDocumentation(environment, stored);
+        askForTheDocumentation(changed);
     }
 
     /**
@@ -113,12 +150,48 @@ public class ArchitectureImportJob {
                 }
                 log.info("The {} of the environment {} has never been imported; importing it now.",
                         step.kind(), environment);
-                ImportOutcome outcome = runUnderLock(step, environment);
-                stored |= storedAnything(outcome);
-                followTheModel(step, environment, outcome);
+                StepRun run = runUnderLock(step, environment, null);
+                stored |= storedAnything(run);
+                followTheModel(step, environment, run);
             }
             askForTheDocumentation(environment, stored);
         }
+    }
+
+    /**
+     * Runs every step of one environment, model first, and says what the steps changed.
+     *
+     * @param roundFiredAt when the scheduled round this chain belongs to fired, or null when it belongs to none
+     */
+    private Chain importChain(String environment, Instant roundFiredAt) {
+        ImportScope scope = ImportScope.nothing();
+        int doneElsewhere = 0;
+        List<ArchitectureImportStep> chain = orderedSteps();
+        for (ArchitectureImportStep step : chain) {
+            if (giveUp(step, environment)) {
+                return new Chain(scope, true);
+            }
+            StepRun run = runUnderLock(step, environment, roundFiredAt);
+            if (run == DONE_IN_THIS_ROUND) {
+                doneElsewhere++;
+                continue;
+            }
+            if (storedAnything(run)) {
+                scope = scope.and(run.scope());
+            }
+            followTheModel(step, environment, run);
+        }
+        if (doneElsewhere == chain.size()) {
+            log.info("The environment {} was already imported in this round by another instance.", environment);
+        }
+        return new Chain(scope, false);
+    }
+
+    /**
+     * What one environment's chain changed, and whether it gave up before its end because the instance is
+     * stopping.
+     */
+    private record Chain(ImportScope scope, boolean gaveUp) {
     }
 
     /**
@@ -130,18 +203,19 @@ public class ArchitectureImportJob {
      * The lock is taken before the first request and released after the last write, so that no two instances
      * are ever fetching and writing the same environment at once.
      */
-    private ImportOutcome runUnderLock(ArchitectureImportStep step, String environment) {
+    private StepRun runUnderLock(ArchitectureImportStep step, String environment, Instant roundFiredAt) {
         String lock = LOCK_PREFIX + environment + "-" + step.kind();
         try {
             // An empty result means another instance holds the lock, not that the step reported nothing.
-            Optional<ImportOutcome> outcome = exclusiveWork.underLock(lock, properties.getLockLease(),
-                    () -> step.run(environment, Deadline.of(properties.getTimeout(),
-                            shutdown::isStopping)));
-            if (outcome.isEmpty()) {
+            Optional<StepRun> run = exclusiveWork.underLock(lock, properties.getLockLease(),
+                    () -> attemptedInThisRound(step, environment, roundFiredAt) ? DONE_IN_THIS_ROUND
+                            : step.runReporting(environment, Deadline.of(properties.getTimeout(),
+                                    shutdown::isStopping)));
+            if (run.isEmpty()) {
                 log.debug("Another instance is importing the {} of the environment {}.", step.kind(),
                         environment);
             }
-            return outcome.orElse(null);
+            return run.orElse(null);
         } catch (RuntimeException e) {
             if (shutdown.isStopping() || Thread.currentThread().isInterrupted()) {
                 // The ordinary end of an import on a deployment: the thread was interrupted before the step
@@ -177,8 +251,26 @@ public class ArchitectureImportJob {
      * one artifact while another is still unfetchable; that one is not published until something else moves,
      * and telling the two apart needs a signal the outcome does not carry today.
      */
-    private static boolean storedAnything(ImportOutcome outcome) {
-        return outcome == ImportOutcome.REPLACED;
+    private static boolean storedAnything(StepRun run) {
+        return run != null && run.outcome() == ImportOutcome.REPLACED;
+    }
+
+    /**
+     * Whether another instance attempted this step since the round fired. Asked under the step's lock, so the
+     * answer cannot change before the step would run. Every outcome counts: a step that failed on one instance
+     * would fail the same way on the next a minute later.
+     */
+    private boolean attemptedInThisRound(ArchitectureImportStep step, String environment, Instant roundFiredAt) {
+        if (roundFiredAt == null) {
+            return false;
+        }
+        Instant attempted = imports.state(environment, step.kind()).lastAttemptAt();
+        if (attempted == null || attempted.isBefore(roundFiredAt.minus(ROUND_TOLERANCE))) {
+            return false;
+        }
+        log.debug("The {} of the environment {} was already imported in this round, at {}.", step.kind(),
+                environment, attempted);
+        return true;
     }
 
     /**
@@ -190,7 +282,8 @@ public class ArchitectureImportJob {
      * early or ran on another instance - what is stored is then not known to be the landscape, and the
      * instance that did import it follows it itself.
      */
-    private void followTheModel(ArchitectureImportStep step, String environment, ImportOutcome outcome) {
+    private void followTheModel(ArchitectureImportStep step, String environment, StepRun run) {
+        ImportOutcome outcome = run == null ? null : run.outcome();
         if (step.kind() != ArchitectureImportKind.MODEL
             || (outcome != ImportOutcome.REPLACED && outcome != ImportOutcome.UNCHANGED)) {
             return;
@@ -234,6 +327,36 @@ public class ArchitectureImportJob {
         } catch (RuntimeException e) {
             log.warn("The environment {} was imported, but the documentation it changes could not be asked "
                      + "for. The next import asks again.", environment, e);
+        }
+    }
+
+    /**
+     * Asks once for what a scheduled round changed, in every environment it imported. Once a day, every part
+     * instead - see {@link #importScheduledRound}.
+     */
+    private void askForTheDocumentation(Map<String, ImportScope> changed) {
+        if (changed.values().stream().allMatch(ImportScope::isEmpty)) {
+            return;
+        }
+        LocalDate today = LocalDate.ofInstant(clock.instant(), DisplayTime.zone());
+        boolean everything = !today.equals(askedForEverythingOn);
+        Map<String, ImportScope> asked = new LinkedHashMap<>();
+        changed.forEach((environment, scope) -> {
+            if (!scope.isEmpty()) {
+                asked.put(environment, everything ? ImportScope.everything() : scope);
+            }
+        });
+        try {
+            int parts = buildTrigger.requestBecauseTheArchitectureWasImported(asked);
+            if (everything) {
+                askedForEverythingOn = today;
+            }
+            log.info("The scheduled import of the environments {} asked for {} part(s) of the documentation to "
+                     + "be built{}.", asked.keySet(), parts, everything ? ", every part as it does once a day" : "");
+        } catch (RuntimeException e) {
+            log.warn("The environments {} were imported, but the documentation they change could not be asked "
+                     + "for. The next change asks for it, and every part is asked for once a day.",
+                    asked.keySet(), e);
         }
     }
 

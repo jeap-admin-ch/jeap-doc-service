@@ -2,11 +2,12 @@ package ch.admin.bit.jeap.doc.domain.architecture.imports;
 
 import ch.admin.bit.jeap.doc.domain.ArchitectureImportProperties;
 import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSighting;
+import ch.admin.bit.jeap.doc.domain.architecture.DocumentedMessage;
+import ch.admin.bit.jeap.doc.domain.architecture.SystemTopology;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureImportRepository;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelRepository;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelUpstream;
-import ch.admin.bit.jeap.doc.domain.architecture.DocumentedMessage;
-import ch.admin.bit.jeap.doc.domain.architecture.SystemTopology;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -150,6 +151,11 @@ class StoredArchitectureModelTest {
 
         @Override
         public List<String> systemSlugsOf(String environment) {
+            return List.of();
+        }
+
+        @Override
+        public List<ComponentSighting> sightingsOf(String environment, String system) {
             return List.of();
         }
 

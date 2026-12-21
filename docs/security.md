@@ -97,9 +97,12 @@ the roles above are for.
 beside `/api`, with a security filter chain of its own that answers `GET` and `HEAD` without a token and refuses
 every other method. `/api/**` stays "a bearer token, always", without an exception carved into it. Nothing below
 `/ui-api` answers what the open sites would not show: the live status of a site (see below), the governance
-excerpt of a system, which repeats what the governance site publishes, and the deployment excerpt of components
-and the details of a deployment, both answered only where a site shows the deployment log. Only the fields the deployment pages in Confluence showed are
-public, from a fixed list: importing a new upstream field does not publish it. See [The REST API](api.md).
+excerpt of a system, which repeats what the governance site publishes, when the components of a system were
+last seen, which the component pages printed themselves before and which is answered only for an environment a
+site documents, and the deployment excerpt of components and
+the details of a deployment, both answered only where a site shows the deployment log. Only the fields the
+deployment pages in Confluence showed are public, from a fixed list: importing a new upstream field does not
+publish it. See [The REST API](api.md).
 
 The actuator keeps its own chain from the jEAP monitoring starter, and `/actuator/prometheus` stays behind Basic
 auth - **its password has to be set per instance**, see [Observability](observability.md).

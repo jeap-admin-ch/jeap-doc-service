@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.springframework.scheduling.support.CronExpression;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -68,7 +69,7 @@ class ArchitectureImportSchedulingTest {
         when(job.environments()).thenReturn(List.of("staging"));
         ScheduledTaskRegistrar registrar = new ScheduledTaskRegistrar();
 
-        new ArchitectureImportScheduling(job, properties, mock(ArchitectureImportQueue.class))
+        new ArchitectureImportScheduling(job, properties, mock(ArchitectureImportQueue.class), Clock.systemUTC())
                 .configureTasks(registrar);
 
         assertThat(registrar.getCronTaskList()).isEmpty();
@@ -105,6 +106,6 @@ class ArchitectureImportSchedulingTest {
         // The job is never asked anything: an instance with no environment configured schedules nothing, which
         // is what makes the checks the only thing under test here.
         ArchitectureImportJob job = mock(ArchitectureImportJob.class);
-        return new ArchitectureImportScheduling(job, properties, mock(ArchitectureImportQueue.class));
+        return new ArchitectureImportScheduling(job, properties, mock(ArchitectureImportQueue.class), Clock.systemUTC());
     }
 }

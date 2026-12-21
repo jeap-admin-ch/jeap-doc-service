@@ -625,6 +625,10 @@ stopping - and the answer is `429` where that is every environment asked for, be
 An environment whose import is **running** is in `environments`: it is imported once more when that run ends.
 The run may already have read what the ask is about, which is exactly the case this endpoint exists for.
 
+An import asked for here runs every step, also one another instance ran a moment ago, and when it stored
+anything it asks for every part of every site documenting the environment - unlike a scheduled round, which
+asks for the systems that moved. See [the architecture import](architecture-import.md#what-a-round-asks-to-be-built).
+
 **`durable` is always `false`, and it is in the answer rather than left to be assumed.** Unlike a build
 request, which is a row in the database, the import queue is the instance's own: an ask is lost if that
 instance stops before it runs. Nothing is broken by that - the schedule imports the environment anyway at its
@@ -772,12 +776,13 @@ below it. `/api` is called by pipelines and services and always needs a bearer t
 So `/ui-api` is **open and read-only**: `GET` and `HEAD` are answered without a token, and every other method is
 refused. Nothing below it answers what the open sites would not show.
 
-| Resource                                                         | What it answers                                                                                                                                                                                      |
-|------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `GET /ui-api/sites/{site}/live-status`                           | When each environment of the site last read its architecture repository, whether the import is behind, and when each schedule fires next. Never cached (`no-store`); `404` for a site not configured |
-| `GET /ui-api/excerpts/governance/systems?system={system}`        | The governance excerpt of a system, which its architecture pages show - see below                                                                                                                    |
-| `GET /ui-api/excerpts/deployments?component={component}`         | The deployment excerpt of components, which their system's and their own architecture pages show - see below                                                                                         |
-| `GET /ui-api/deployment-log/deployments?externalId={externalId}` | One deployment of the Deployment Log Service, which the details page of a deployment shows - see below                                                                                               |
+| Resource                                                                                 | What it answers                                                                                                                                                                                      |
+|------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GET /ui-api/sites/{site}/live-status`                                                   | When each environment of the site last read its architecture repository, whether the import is behind, and when each schedule fires next. Never cached (`no-store`); `404` for a site not configured |
+| `GET /ui-api/excerpts/governance/systems?system={system}`                                | The governance excerpt of a system, which its architecture pages show - see below                                                                                                                    |
+| `GET /ui-api/excerpts/deployments?component={component}`                                 | The deployment excerpt of components, which their system's and their own architecture pages show - see below                                                                                         |
+| `GET /ui-api/deployment-log/deployments?externalId={externalId}`                         | One deployment of the Deployment Log Service, which the details page of a deployment shows - see below                                                                                               |
+| `GET /ui-api/architecture/component-sightings?environment={environment}&system={system}` | When the components of a system were last seen, which their architecture pages show - see below                                                                                                      |
 
 The live status is answered whether or not the site has been published, so a site that has never been generated
 still reports why. The About page fetches it, because those statements would freeze into a page that is not
@@ -943,6 +948,39 @@ deployment the import stored is answered at once, without a site being rebuilt.
   or no identifier is named - and **where no site shows the deployment log**, whatever is stored. Nothing below
   `/ui-api` answers what the open sites would not show: on an instance without a site of
   `content: deployment-log`, every deployment is answered with `404`.
+
+### When the components were last seen
+
+`GET /ui-api/architecture/component-sightings?environment={environment}&system={system}` is what a
+component's architecture pages show of when an importer of the architecture repository last saw it, and whether
+that is so long ago that the page warns. `environment` is the id of the environment tree the page is in, and
+`system` is the system's name in the architecture model, matched ignoring case. Both are query parameters for
+the same reason as `system` above. It is answered from the architecture model the
+[architecture import](architecture-import.md) stored, read from the read replica, **never from the
+architecture repository**. The time is not written into the pages, because it moves without the documentation
+moving - see [Generating the documentation](generation.md#when-a-component-was-last-seen).
+
+```json
+{
+  "system": "orders",
+  "environment": "prod",
+  "components": [
+    {"name": "orders-intake", "lastSeenAt": "2026-10-22T06:45:21Z", "lastSeen": "2026-10-22 08:45:21", "stale": false},
+    {"name": "orders-legacy", "lastSeenAt": "2026-09-30T12:00:00Z", "lastSeen": "2026-09-30 14:00:00", "stale": true},
+    {"name": "orders-payment", "lastSeenAt": null, "lastSeen": null, "stale": false}
+  ]
+}
+```
+
+- `components` holds every component of the system in that environment, sorted by name.
+- `lastSeenAt` is the instant in UTC, and `lastSeen` the same time as a generated page writes it, in the time
+  zone of this service. Both are `null` where no importer reported the component, and a page then shows nothing.
+- `stale` is whether nothing has seen the component for 14 days, judged when the request is answered. A page
+  that is not generated again therefore still warns once the time is reached.
+- A weak `ETag` over the body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match`, as for the
+  excerpts. There is one resource per system, so all component pages of a system share one entity tag.
+- `204` without a body where the environment has no such system, no configured site documents the
+  environment, or a parameter is missing - for the same reason as the excerpts' `204`.
 
 ## Removing custom documentation
 

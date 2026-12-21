@@ -258,14 +258,19 @@ class Arc42ComponentTreeTest {
                 .contains("| Known from | DEPLOYMENT\\_LOG |");
     }
 
-    /** A component nothing has seen for a fortnight says so where a reader of its documentation will see it. */
+    /**
+     * Whether nothing has seen the component for a fortnight is judged when the page is shown, so chapter one asks
+     * for it live rather than carrying a time or a warning.
+     */
     @Test
-    void chapterOne_whenTheComponentHasNotBeenSeenForAFortnight_thenItSaysSo() throws IOException {
+    void chapterOne_asksForWhenTheComponentWasLastSeen() throws IOException {
         generate();
 
         assertThat(read("component-architecture/1-intro/index.md"))
-                .contains(":::warning[Not seen recently]")
-                .contains("may describe something that no longer exists");
+                .contains("```jeap-last-seen\n{\"system\": ")
+                .contains("\"component\": \"orders-intake\"}")
+                .doesNotContain("Last seen")
+                .doesNotContain("Not seen recently");
     }
 
     /**

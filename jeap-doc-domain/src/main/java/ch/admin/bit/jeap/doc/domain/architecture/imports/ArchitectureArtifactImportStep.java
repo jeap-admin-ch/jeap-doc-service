@@ -14,11 +14,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Replicates one kind of artifact of one environment: the OpenAPI specifications or the database schemas.
@@ -60,6 +62,12 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
 
     @Override
     public ImportOutcome run(String environment, Deadline deadline) {
+        return runReporting(environment, deadline).outcome();
+    }
+
+    /** Replicates the artifacts and says which systems' documentation that changed: those it stored or removed. */
+    @Override
+    public StepRun runReporting(String environment, Deadline deadline) {
         Instant startedAt = clock.instant();
         ArchitectureImportState before = imports.state(environment, kind);
         try {
@@ -71,27 +79,27 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
             if (index.isEmpty()) {
                 log.debug("The {} of the environment {} are unchanged ({} stored).", kind, environment,
                         before.itemCount());
-                return recordOutcome(environment, before, startedAt, ImportOutcome.UNCHANGED, null, true,
-                        before.itemCount());
+                return StepRun.of(recordOutcome(environment, before, startedAt, ImportOutcome.UNCHANGED, null,
+                        true, before.itemCount()));
             }
             return replicate(environment, before, startedAt, deadline, index.get());
         } catch (ArchitectureModelUnavailableException e) {
             log.warn("The {} of the environment {} were not replicated: {} What is stored is kept.",
                     kind, environment, e.getMessage());
-            return recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage(), false,
-                    before.itemCount());
+            return StepRun.of(recordOutcome(environment, before, startedAt, ImportOutcome.FAILED,
+                    e.getMessage(), false, before.itemCount()));
         } catch (RuntimeException e) {
             // Anything the writes throw - a constraint an upstream entry violates, a database that went away.
             // It has to reach the state row and the meter all the same, or the staleness gauge reads healthy
             // for an environment whose replication has been failing since the last deployment.
             log.error("The {} of the environment {} could not be stored. What is stored is kept.",
                     kind, environment, e);
-            return recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, e.getMessage(), false,
-                    before.itemCount());
+            return StepRun.of(recordOutcome(environment, before, startedAt, ImportOutcome.FAILED,
+                    e.getMessage(), false, before.itemCount()));
         }
     }
 
-    private ImportOutcome replicate(String environment, ArchitectureImportState before, Instant startedAt,
+    private StepRun replicate(String environment, ArchitectureImportState before, Instant startedAt,
                                     Deadline deadline, Fetched<List<ArchitectureArtifactRef>> index) {
         Map<Identity, ArchitectureArtifactRef> listed = byIdentity(index.value());
         Map<Identity, ArchitectureArtifactRef> stored = byIdentity(artifacts.findRefs(environment, kind));
@@ -107,12 +115,14 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
                              + "Nothing is removed.").formatted(kind, environment, stored.size());
             log.warn("{} An index that lists nothing is not believed: the stored copies are kept and the index "
                      + "is asked again on the next run.", reason);
-            return recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, reason, false,
-                    before.itemCount());
+            return StepRun.of(recordOutcome(environment, before, startedAt, ImportOutcome.FAILED, reason,
+                    false, before.itemCount()));
         }
 
-        int removed = prune(environment, listed, stored);
-        Replicated replicated = fetchWhatMoved(environment, index.value(), stored, deadline, listed.size());
+        Set<String> touched = new HashSet<>();
+        int removed = prune(environment, listed, stored, touched);
+        Replicated replicated = fetchWhatMoved(environment, index.value(), stored, deadline, listed.size(),
+                touched);
 
         metrics.items(environment, kind, "stored", replicated.fetched());
         metrics.items(environment, kind, "unchanged", replicated.unchanged());
@@ -125,8 +135,8 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
         // stays the same.
         boolean indexTrusted = replicated.trustsTheIndex();
         String indexEtag = indexTrusted ? index.etag() : null;
-        return recordOutcome(environment, before.withIndexEtag(indexEtag), startedAt,
-                outcomeOf(replicated, removed), null, indexTrusted, listed.size());
+        return new StepRun(recordOutcome(environment, before.withIndexEtag(indexEtag), startedAt,
+                outcomeOf(replicated, removed), null, indexTrusted, listed.size()), ImportScope.ofSystems(touched));
     }
 
     /**
@@ -136,7 +146,7 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
      * has still pruned correctly. At the end, a truncated run would delete what it never got to.
      */
     private int prune(String environment, Map<Identity, ArchitectureArtifactRef> listed,
-                      Map<Identity, ArchitectureArtifactRef> stored) {
+                      Map<Identity, ArchitectureArtifactRef> stored, Set<String> touched) {
         List<ArchitectureArtifactRef> gone = stored.entrySet().stream()
                 .filter(entry -> !listed.containsKey(entry.getKey()))
                 .map(Map.Entry::getValue)
@@ -145,6 +155,7 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
             return 0;
         }
         artifacts.remove(gone);
+        gone.forEach(ref -> touched.add(ref.system()));
         metrics.items(environment, kind, "removed", gone.size());
         return gone.size();
     }
@@ -154,7 +165,7 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
      */
     private Replicated fetchWhatMoved(String environment, List<ArchitectureArtifactRef> index,
                                       Map<Identity, ArchitectureArtifactRef> stored, Deadline deadline,
-                                      int listed) {
+                                      int listed, Set<String> touched) {
         int fetched = 0;
         int unchanged = 0;
         int skipped = 0;
@@ -183,6 +194,7 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
             switch (upstream.content(environment, entry, known == null ? null : known.etag())) {
                 case ArtifactFetch.Stored(ArchitectureArtifact artifact) -> {
                     artifacts.store(artifact);
+                    touched.add(entry.system());
                     fetched++;
                 }
                 case ArtifactFetch.Unchanged() when known != null -> {

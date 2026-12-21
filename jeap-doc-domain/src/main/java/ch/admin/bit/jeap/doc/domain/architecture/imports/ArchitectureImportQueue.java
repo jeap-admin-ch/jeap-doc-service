@@ -7,8 +7,10 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The queue every architecture import goes onto - the scheduled ones and the ones somebody asks for.
@@ -40,6 +42,9 @@ public class ArchitectureImportQueue {
      * with whether its run has started and whether somebody asked again while it was running.
      */
     private final Map<String, InFlight> inFlight = new ConcurrentHashMap<>();
+
+    /** Whether a scheduled round is waiting or running. */
+    private final AtomicBoolean roundInFlight = new AtomicBoolean();
 
     /**
      * The executor is named rather than "whatever {@code TaskExecutor} this context has" - an instance may add
@@ -135,6 +140,37 @@ public class ArchitectureImportQueue {
                      + "this instance is stopping; the schedule imports the environment at its next "
                      + "occurrence.", environment, e.getMessage());
             return Outcome.REFUSED;
+        }
+    }
+
+    /**
+     * Puts one round of the schedule on the queue: every environment, asked for together. A round that is still
+     * waiting or running when the schedule fires again is not joined by another one; the next firing imports
+     * what moved in between.
+     *
+     * @param firedAt when the schedule fired
+     * @return whether the round was queued
+     */
+    public boolean submitScheduledRound(Instant firedAt) {
+        if (!roundInFlight.compareAndSet(false, true)) {
+            log.info("The scheduled import fired while the previous round was still waiting or running, so no "
+                     + "second round is queued.");
+            return false;
+        }
+        try {
+            taskExecutor.execute(() -> {
+                try {
+                    job.importScheduledRound(firedAt);
+                } finally {
+                    roundInFlight.set(false);
+                }
+            });
+            return true;
+        } catch (TaskRejectedException e) {
+            roundInFlight.set(false);
+            log.warn("The scheduled import was not queued: {}. Either the import queue is full or this instance "
+                     + "is stopping; the schedule imports at its next occurrence.", e.getMessage());
+            return false;
         }
     }
 

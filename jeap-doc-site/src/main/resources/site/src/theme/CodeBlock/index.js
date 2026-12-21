@@ -4,7 +4,9 @@ import ReactionViewer from '../../components/ReactionViewer';
 import Excerpts from '../../components/Excerpts';
 import DeploymentDetails from '../../components/DeploymentDetails';
 import VersionFlow from '../../components/VersionFlow';
+import LastSeen from '../../components/LastSeen';
 import {readEntry} from '../../components/Excerpts/model.mjs';
+import {readLastSeenEntry} from '../../components/LastSeen/model.mjs';
 
 export default function CodeBlockWrapper(props) {
     const excerpts = useMemo(() => (props.className === 'language-jeap-excerpts' ? readEntry(props.children) : undefined),
@@ -25,6 +27,11 @@ export default function CodeBlockWrapper(props) {
     // The version flows of a component page, drawn from the data in the block rather than shown as it.
     if (props.className === 'language-jeap-version-flow') {
         return <VersionFlow source={props.children}/>;
+    }
+    // When the component was last seen, read live: never shown as code, and nothing where it cannot be read.
+    if (props.className === 'language-jeap-last-seen') {
+        const lastSeen = readLastSeenEntry(props.children);
+        return lastSeen ? <LastSeen entry={lastSeen}/> : null;
     }
     // The placeholder of the live excerpts: never shown as code, and nothing at all where it cannot be read.
     if (excerpts !== undefined) {

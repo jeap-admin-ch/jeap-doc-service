@@ -8,16 +8,17 @@ import ch.admin.bit.jeap.doc.domain.DocumentationProvenance;
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
 import ch.admin.bit.jeap.doc.domain.PartKey;
 import ch.admin.bit.jeap.doc.domain.SiteProperties;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSighting;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportKind;
 import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportState;
 import ch.admin.bit.jeap.doc.domain.custom.CustomProperties;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureImportRepository;
-import ch.admin.bit.jeap.doc.domain.upload.UploadProperties;
 import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelSource;
 import ch.admin.bit.jeap.doc.domain.port.DisplayReads;
 import ch.admin.bit.jeap.doc.domain.port.PublishedPart;
 import ch.admin.bit.jeap.doc.domain.port.PublishedSearchIndex;
 import ch.admin.bit.jeap.doc.domain.template.StructureTemplates;
+import ch.admin.bit.jeap.doc.domain.upload.UploadProperties;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -102,6 +103,11 @@ final class TestProvenance {
 
         @Override
         public List<BuildRequest> pendingRequests() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<ComponentSighting> sightingsOf(String environment, String system) {
             throw new UnsupportedOperationException();
         }
     }

@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,9 +51,31 @@ class SearchIndexingTest {
         indexing = indexingWith(new AlwaysTheLock());
     }
 
+    private final MovingClock clock = new MovingClock();
+
     private SearchIndexing indexingWith(ExclusiveWork lock) {
-        return new SearchIndexing(builder, indexes, publications, storage, properties,
-                Clock.fixed(NOW, ZoneOffset.UTC), lock);
+        return new SearchIndexing(builder, indexes, publications, storage, properties, clock, lock);
+    }
+
+    /** A clock the test moves on, to see what a deferred index does when its interval is over. */
+    private static final class MovingClock extends Clock {
+
+        private Instant now = NOW;
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 
     @Test
@@ -187,12 +210,60 @@ class SearchIndexingTest {
     @Test
     void index_whenSomethingWasPublishedAfterTheCurrentIndexBegan_thenItIsIndexedAgain() {
         publications.lastSuccessAt = NOW.minus(Duration.ofMinutes(5));
-        indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(10)));
+        indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(45)));
 
         indexing.index(site());
 
         assertThat(builder.indexed).hasSize(1);
         assertThat(indexes.published).containsExactly("default/search/1");
+    }
+
+    /**
+     * <b>At most every half hour.</b> Indexing reads every page of the site, and a site published every few
+     * minutes was indexed every few minutes. The run that comes too soon is deferred, and the last publication
+     * is still indexed once the interval is over.
+     */
+    @Test
+    void index_whenTheSiteWasIndexedWithinTheInterval_thenItIsDeferredUntilTheIntervalIsOver() {
+        publications.lastSuccessAt = NOW.minus(Duration.ofMinutes(5));
+        indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(10)));
+
+        indexing.index(site());
+        indexing.indexWhatWasDeferred();
+
+        assertThat(builder.indexed).describedAs("ten minutes after the last index").isEmpty();
+
+        clock.now = NOW.plus(Duration.ofMinutes(21));
+        indexing.indexWhatWasDeferred();
+
+        assertThat(builder.indexed).describedAs("once the half hour is over").hasSize(1);
+
+        indexing.indexWhatWasDeferred();
+        assertThat(builder.indexed).describedAs("once, not again").hasSize(1);
+    }
+
+    /** A run that failed counts too, so a site whose index keeps failing is not rebuilt after every pass. */
+    @Test
+    void index_whenTheLastRunOfThisInstanceFailedWithinTheInterval_thenItIsNotRetriedAtOnce() {
+        builder.failWith(new IllegalStateException("pagefind crashed"));
+        indexing.index(site());
+        publications.lastSuccessAt = NOW.plusSeconds(1);
+        clock.now = NOW.plus(Duration.ofMinutes(5));
+
+        indexing.index(site());
+
+        assertThat(indexes.started).isOne();
+    }
+
+    @Test
+    void index_whenTheIntervalIsZero_thenEveryPassThatPublishedIndexes() {
+        properties.setMinInterval(Duration.ZERO);
+        publications.lastSuccessAt = NOW.minus(Duration.ofMinutes(1));
+        indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(2)));
+
+        indexing.index(site());
+
+        assertThat(builder.indexed).hasSize(1);
     }
 
     @Test

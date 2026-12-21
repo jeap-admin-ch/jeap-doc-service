@@ -35,16 +35,28 @@ already newer than its newest publication builds nothing: the site's lock alone 
 and would let the second instance index the same content again. The comparison is against when the current
 index *began*, because a run writes the content it indexes at the start.
 
+**At most once per `jeap.doc.search.min-interval` per site**, 30 minutes by default. Indexing reads every page
+of the site, and a site whose parts are published every few minutes would otherwise be indexed every few
+minutes. An index is deferred when the site was indexed within the interval: when its current index started, or
+when this instance last tried to index it, whether that run failed or not. A deferred index is not dropped.
+The instance that deferred it indexes the site after a later pass once the interval is over, with everything
+published until then. That includes the idle passes that find nothing to build, which run every
+`jeap.doc.build.poll-interval`. The deferral is held in memory, so an instance that stops forgets it, and the
+next publication asks again. Zero indexes after every pass that published something.
+
 There is **no schedule**, and nothing to ask for by hand. A site is indexed when it changes and at no other
-time, and a pass that built nothing indexes nothing - so the way to reindex a site is to publish it
-([API](api.md)), which is the only thing that could have made the index wrong in the first place.
+time, and a pass that built nothing indexes nothing unless an index of an earlier pass was deferred - so the way
+to reindex a site is to publish it ([API](api.md)), which is the only thing that could have made the index wrong
+in the first place.
 
 **Indexing cannot fail a publication.** The parts are already being served by the time it runs, so a site whose
 index could not be built goes on being searched with the index it had before. What that costs is an error in
-the log and a row saying why, and the next pass that publishes anything puts it right.
+the log and a row saying why, and the next pass that publishes anything puts it right, once the interval
+since the failed run is over.
 
 What it costs a reader: the index lags the site **for the length of a pass** - seconds for the ordinary pass
-that builds one part after an upload, minutes for a full publication.
+that builds one part after an upload, minutes for a full publication - and, where the site was indexed shortly
+before, until the interval is over.
 
 ## What is indexed
 
@@ -166,6 +178,9 @@ See [Configuration](configuration.md) for the table. The two worth knowing about
 - **`jeap.doc.search.enabled`** is the way out when the service and the image do not ship together. The indexer
   is a native binary that arrives with `node_modules`, so an instance whose image predates the search fails its
   startup check - unless this is `false`, which skips the check and the indexing both.
+- **`jeap.doc.search.min-interval`** (30 minutes) is how soon a site is indexed again at the earliest - see
+  [when it is built](#when-it-is-built). Zero indexes after every pass that published something, and a negative
+  value is refused at startup.
 - **`jeap.doc.search.retention`** is refused below **2**, and `jeap.doc.search.abandoned-after` is refused at or
   below the lock lease. Both for the same kind of reason: one would take an index away from a reader who is
   still using it, the other would delete the files of a run that is still writing them.

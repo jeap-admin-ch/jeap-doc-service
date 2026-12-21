@@ -11,12 +11,14 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.springframework.core.task.TaskExecutor;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -55,6 +57,7 @@ class ArchitectureImportSchedulingContextTest {
                         ArchitectureImportQueue.class, ArchitectureImportScheduling.class)
                 .withBean(ArchitectureImportProperties.class, ArchitectureImportProperties::new)
                 .withBean(ArchitectureImportJob.class, () -> job)
+                .withBean(Clock.class, Clock::systemUTC)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     context.getBean(ArchitectureImportScheduling.class).importWhatIsMissing();
@@ -69,9 +72,8 @@ class ArchitectureImportSchedulingContextTest {
     }
 
     /**
-     * The scheduled import is handed off the same way. Run inline, an import held a scheduler thread for
-     * minutes - and the cron fires for every environment at once, so it held all of them, and the build poll
-     * beside it waited for the last import to end.
+     * The scheduled import is handed off the same way, as one round for every environment. Run inline, an
+     * import held a scheduler thread for minutes, and the build poll beside it waited for the import to end.
      */
     @Test
     void configureTasks_thenTheCronHandsTheImportToTheImportExecutorAndReturns() {
@@ -83,13 +85,14 @@ class ArchitectureImportSchedulingContextTest {
             ranOnThread.set(Thread.currentThread().getName());
             imported.countDown();
             return null;
-        }).when(job).importEnvironment(ENVIRONMENT);
+        }).when(job).importScheduledRound(any());
 
         new ApplicationContextRunner()
                 .withUserConfiguration(ExecutorsOfOtherStarters.class, DocServiceExecutor.class,
                         ArchitectureImportQueue.class, ArchitectureImportScheduling.class)
                 .withBean(ArchitectureImportProperties.class, ArchitectureImportProperties::new)
                 .withBean(ArchitectureImportJob.class, () -> job)
+                .withBean(Clock.class, Clock::systemUTC)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     ScheduledTaskRegistrar registrar = new ScheduledTaskRegistrar();
@@ -121,6 +124,7 @@ class ArchitectureImportSchedulingContextTest {
                         ArchitectureImportQueue.class, ArchitectureImportScheduling.class)
                 .withBean(ArchitectureImportProperties.class, () -> properties)
                 .withBean(ArchitectureImportJob.class, () -> job)
+                .withBean(Clock.class, Clock::systemUTC)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     context.getBean(ArchitectureImportScheduling.class).importWhatIsMissing();

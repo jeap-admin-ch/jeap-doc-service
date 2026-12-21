@@ -56,7 +56,9 @@ class DeploymentLogPagesTest {
 
         DeploymentLogSitePlan plan = pages().plan(NOW);
 
-        assertThat(plan.since()).isEqualTo(Instant.parse("2025-12-10T10:00:00Z"));
+        // Midnight in Zurich: a window of whole days does not move by the hour while the data stands still.
+        assertThat(plan.since()).isEqualTo(Instant.parse("2025-12-09T23:00:00Z"));
+        assertThat(pages().plan(NOW.plus(Duration.ofHours(10))).since()).isEqualTo(plan.since());
         assertThat(plan.systems()).extracting(PlannedSystem::name, PlannedSystem::slug)
                 .containsExactly(tuple("orders", "orders"), tuple("Shipping", "shipping"));
         assertThat(plan.componentPath("SHIPPING", "Shipping-API")).contains("/systems/shipping/components/shipping-api/");
@@ -215,7 +217,7 @@ class DeploymentLogPagesTest {
 
         Map<String, Listing<DeploymentLogEntry>> stages = pages.stages(plan);
 
-        assertThat(pages.stageSince(plan)).isEqualTo(daysAgo(7));
+        assertThat(pages.stageSince(plan)).isEqualTo(startOfTheDay(7));
         assertThat(stages).containsOnlyKeys("DEV", "REF", "PROD");
         assertThat(stages.get("REF").shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1");
         assertThat(stages.get("REF").total()).describedAs("the one ten days ago is not counted").isEqualTo(2);
@@ -244,7 +246,7 @@ class DeploymentLogPagesTest {
         properties.setMaxAge(java.time.Period.ofDays(3));
         DeploymentLogPages pages = pages();
 
-        assertThat(pages.stageSince(pages.plan(NOW))).isEqualTo(daysAgo(3));
+        assertThat(pages.stageSince(pages.plan(NOW))).isEqualTo(startOfTheDay(3));
     }
 
     @Test
@@ -409,6 +411,11 @@ class DeploymentLogPagesTest {
 
     private static Instant daysAgo(int days) {
         return NOW.minus(Duration.ofDays(days));
+    }
+
+    /** Where a window of so many days starts: at midnight, in the zone of the clock. */
+    private static Instant startOfTheDay(int days) {
+        return NOW.atZone(ZURICH).toLocalDate().minusDays(days).atStartOfDay(ZURICH).toInstant();
     }
 
     private static DeploymentLogSystems.SystemEntry system(String name, String group, String... components) {

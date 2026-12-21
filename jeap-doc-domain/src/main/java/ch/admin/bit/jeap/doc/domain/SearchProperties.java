@@ -11,8 +11,8 @@ import java.time.Duration;
  * <p>
  * <b>There is no schedule here.</b> A site is indexed at the end of the build pass that published it, because
  * that is the first moment at which the pages to index exist - see {@code DocumentationBuildRunner}. What is
- * left to configure is whether this instance indexes at all, how many indexes it keeps, and how long a run may
- * hold its lock.
+ * left to configure is whether this instance indexes at all, how often a site is indexed at most, how many
+ * indexes it keeps, and how long a run may hold its lock.
  */
 @Data
 @ConfigurationProperties("jeap.doc.search")
@@ -44,6 +44,15 @@ public class SearchProperties {
      * taking its time is not started a second time by another instance.
      */
     private Duration lockLease = Duration.ofMinutes(30);
+
+    /**
+     * How long after a site was indexed it is indexed again at the soonest.
+     * <p>
+     * Indexing reads every page of a site. A site whose parts are published every few minutes is indexed when
+     * the interval is over, with what was published until then. Zero indexes after every pass that published
+     * something.
+     */
+    private Duration minInterval = Duration.ofMinutes(30);
 
     /**
      * How long after it started a run still recorded as running is taken to be dead.
@@ -99,6 +108,11 @@ public class SearchProperties {
                                              + "one as abandoned that early would delete the files of a run "
                                              + "that is still writing them.")
                     .formatted(abandonedAfter, lockLease));
+        }
+        if (minInterval == null || minInterval.isNegative()) {
+            throw new IllegalStateException(("jeap.doc.search.min-interval is %s. It is how long a site waits "
+                                             + "for its next index at least, so it has to be zero or more.")
+                    .formatted(minInterval));
         }
         if (maxMicrositePages < 1) {
             throw new IllegalStateException(("jeap.doc.search.max-microsite-pages is %d. A microsite that "

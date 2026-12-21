@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.Period;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -102,8 +103,12 @@ public class DeploymentLogActiveProjects {
         return Optional.ofNullable(latest);
     }
 
+    /**
+     * The start of the day the period reaches back to. Whole days, so that a list does not change by the hour
+     * while its data stands still: a part whose content did not move is not generated.
+     */
     private Instant back(Instant from, Period period) {
-        return from.atZone(clock.getZone()).minus(period).toInstant();
+        return from.atZone(clock.getZone()).truncatedTo(ChronoUnit.DAYS).minus(period).toInstant();
     }
 
     /** The latest deployment of a project's issues, null for none, as read from the stored issues of this tag. */

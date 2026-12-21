@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.doc.domain.port.BuildMetrics;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
 import ch.admin.bit.jeap.doc.domain.port.PublishedPart;
+import ch.admin.bit.jeap.doc.domain.architecture.imports.ImportScope;
 import ch.admin.bit.jeap.doc.domain.content.ContentSource;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
@@ -15,7 +16,9 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -97,9 +100,9 @@ public class DocumentationBuildTrigger {
      * Asks for the documentation of one environment's landscape to be published, and reports how many parts
      * that was.
      * <p>
-     * <b>Every part of it</b>: the import knows the environment and nothing finer, on purpose. What each part
-     * then costs is decided by its content - a part whose pages hash to what is published is not generated -
-     * so the price of not knowing which systems moved is the content of every part, and not a site rebuilt.
+     * <b>Every part of it</b>: what an operator's import and the catch-up at startup ask for. A scheduled round
+     * asks for what moved instead - see the variant taking the scopes. A part whose pages hash to what is
+     * published is not generated, so the price of not knowing which systems moved is the content of every part.
      * <p>
      * Every site that has this environment and whose content comes from the architecture model, because an
      * environment is not a site's own: one landscape can be documented by several of them.
@@ -117,6 +120,63 @@ public class DocumentationBuildTrigger {
             requested += parts.size();
         }
         return requested;
+    }
+
+    /**
+     * Asks for the documentation a scheduled round of the architecture import changed, and reports how many
+     * parts that was.
+     * <p>
+     * Per site, what its environments changed together, so that a round over four environments asks for a
+     * part once. An environment that changed everything asks for every part, as a publication. Otherwise the
+     * shell and the parts of the named systems the site still has; that is no publication, the way an upload
+     * is none.
+     *
+     * @param changed what the round changed, by environment
+     */
+    public int requestBecauseTheArchitectureWasImported(Map<String, ImportScope> changed) {
+        int requested = 0;
+        for (Site site : sites.all()) {
+            if (!contentSources.of(site).publishedByTheArchitectureImport()) {
+                continue;
+            }
+            List<SitePart> parts = partsChangedOn(site, changed);
+            if (parts != null && parts.isEmpty()) {
+                continue;
+            }
+            if (parts == null) {
+                parts = partition.partsOf(site);
+                requestParts(parts, BuildTrigger.IMPORT, Publication.askedAt(clock.instant()), false);
+            } else {
+                requestParts(parts, BuildTrigger.IMPORT, null, false);
+            }
+            metrics.triggered(site.id(), BuildTrigger.IMPORT, parts.size());
+            requested += parts.size();
+        }
+        return requested;
+    }
+
+    /**
+     * The parts of one site that the changed environments name, or null for every part.
+     */
+    private List<SitePart> partsChangedOn(Site site, Map<String, ImportScope> changed) {
+        Map<PartKey, SitePart> documenting = new LinkedHashMap<>();
+        for (SiteEnvironment environment : site.environments()) {
+            ImportScope scope = changed.get(environment.id());
+            if (scope == null || scope.isEmpty()) {
+                continue;
+            }
+            if (scope.wholeEnvironment()) {
+                return null;
+            }
+            for (String system : scope.systems()) {
+                partition.partsDocumenting(site, environment.id(), system)
+                        .forEach(part -> documenting.putIfAbsent(part.key(), part));
+            }
+        }
+        if (documenting.isEmpty()) {
+            return List.of();
+        }
+        return shellAndPartsStillOnTheSite(site, List.copyOf(documenting.values()));
     }
 
     /**
@@ -229,8 +289,8 @@ public class DocumentationBuildTrigger {
      * full import, and reports how many parts that was. Like the governance import, there is no environment: one
      * Deployment Log Service feeds the instance.
      * <p>
-     * Every part, whatever the import found: the lists of a part are counted back from now, so they move without a
-     * change of the data. A part whose content did not move is not generated.
+     * Every part, whatever the import found: the lists of a part are counted back in whole days from today, so they
+     * move at midnight without a change of the data. A part whose content did not move is not generated.
      */
     public int requestBecauseTheDeploymentLogWasReconciled() {
         int requested = 0;

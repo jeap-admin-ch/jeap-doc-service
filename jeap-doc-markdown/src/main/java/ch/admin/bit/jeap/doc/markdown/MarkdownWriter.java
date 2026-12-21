@@ -145,6 +145,14 @@ public final class MarkdownWriter {
     }
 
     /**
+     * The placeholder of a component's live "last seen" line, which the site template fills in the reader's
+     * browser - see {@link LastSeenEntry}.
+     */
+    public MarkdownWriter lastSeen(LastSeenEntry entry) {
+        return fence(LastSeenEntry.LANGUAGE, entry.encoded());
+    }
+
+    /**
      * A fenced block whose body is not Markdown: a diagram, or a snippet of JSON. The body is passed through
      * untouched. It has to be valid in its own language, which is the business of whoever produced it.
      */

@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.architecture.imports.ImportScope;
 import ch.admin.bit.jeap.doc.domain.content.DeploymentLogContent;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportScope;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogJiraIssues;
@@ -46,6 +47,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -156,6 +158,50 @@ class DocumentationBuildTriggerTest {
                 eq(false));
         assertThat(asked.getAllValues().stream().flatMap(List::stream))
                 .contains(ORDERS, PartKey.of("governance", "system-orders"));
+    }
+
+    /** A scheduled round asks for the shell and the systems it changed, and that is no publication. */
+    @Test
+    void requestBecauseTheArchitectureWasImported_whenTheRoundNamesSystems_thenTheShellAndTheirPartsAreAskedFor() {
+        DocumentationBuildTrigger documented = triggerFor(new SiteProperties(), landscapeOf("orders", "tariffs"));
+
+        int parts = documented.requestBecauseTheArchitectureWasImported(
+                Map.of("dev", ImportScope.ofSystems(List.of("ORDERS"))));
+
+        assertThat(parts).isEqualTo(2);
+        verify(requests).requestAll(eq(List.of(SHELL, ORDERS)), eq(BuildTrigger.IMPORT), eq(NOW), isNull(),
+                eq(false));
+    }
+
+    /** A round that changed a whole environment asks for every part, as a publication. */
+    @Test
+    void requestBecauseTheArchitectureWasImported_whenTheRoundChangedTheWholeEnvironment_thenEveryPartIsAskedFor() {
+        DocumentationBuildTrigger documented = triggerFor(new SiteProperties(), landscapeOf("orders", "tariffs"));
+
+        int parts = documented.requestBecauseTheArchitectureWasImported(Map.of("dev", ImportScope.everything()));
+
+        assertThat(parts).isEqualTo(3);
+        verify(requests).requestAll(any(), eq(BuildTrigger.IMPORT), eq(NOW), notNull(), eq(false));
+    }
+
+    /** A system the site no longer has leaves only the shell to drop it. */
+    @Test
+    void requestBecauseTheArchitectureWasImported_whenTheRoundNamesASystemTheSiteNoLongerHas_thenOnlyTheShell() {
+        DocumentationBuildTrigger documented = triggerFor(new SiteProperties(), landscapeOf("orders", "tariffs"));
+
+        documented.requestBecauseTheArchitectureWasImported(Map.of("dev", ImportScope.ofSystems(List.of("shipping"))));
+
+        verify(requests).requestAll(eq(List.of(SHELL)), eq(BuildTrigger.IMPORT), eq(NOW), isNull(), eq(false));
+    }
+
+    /** A round in which no environment of the site changed asks that site for nothing. */
+    @Test
+    void requestBecauseTheArchitectureWasImported_whenTheRoundChangedNothingOfTheSite_thenNothingIsAskedFor() {
+        DocumentationBuildTrigger documented = triggerFor(new SiteProperties(), landscapeOf("orders", "tariffs"));
+
+        assertThat(documented.requestBecauseTheArchitectureWasImported(
+                Map.of("another-environment", ImportScope.everything()))).isZero();
+        verifyNoInteractions(requests);
     }
 
     /** A landscape of an environment no site has is imported all the same, and asks for nothing. */

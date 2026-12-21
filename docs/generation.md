@@ -387,14 +387,14 @@ database schema, a REST API or a message contract to put in it. A component the 
 only the name of gets three chapters and no empty folder - and a component it does not know at all gets one
 page saying so, with whatever its team wrote beside it.
 
-| Page                        | What it shows                                                                                                                                                                                                              |
-|-----------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| *1. Introduction and Goals* | What the component is, its type, the team that owns it with their contact address, the system it belongs to, the importer that knows it and when it was last seen. It repeats the facts of the component's page in the system's tree deliberately: a reader who followed a link into the subtree should not have to go back out for the owner's name |
-| *Component Context View*    | The diagram above, and the table of **every** relation with its counterpart, kind and label                                                                                                                                |
-| *Database Schema*           | The entity relationship diagram, the database name and schema version, and the list of every table with its columns, their types, whether they may be null and which keys they belong to                                    |
-| *REST API*                  | The specification version, where the API is served, the count of operations, the **deep link into the Swagger UI of the architecture repository** - and a table per API group, with each operation's method, path and summary |
-| *Messages*                  | What the component produces and what it consumes, with the defining system, the topic and the versions under contract, each message **linked into the tree of the system that defines it** - which is not always the component's own                                                     |
-| *Component Reactions*       | Written and empty on purpose: the reactions are observed at runtime and that import is not published yet, so the page says what it is waiting for                                                                          |
+| Page                        | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+|-----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| *1. Introduction and Goals* | What the component is, its type, the team that owns it with their contact address, the system it belongs to, the importer that knows it, and when it was last seen with a warning once that is longer ago than 14 days - read live, see [below](#when-a-component-was-last-seen). It repeats the facts of the component's page in the system's tree deliberately: a reader who followed a link into the subtree should not have to go back out for the owner's name |
+| *Component Context View*    | The diagram above, and the table of **every** relation with its counterpart, kind and label                                                                                                                                                                                                                                                                                                                                                                         |
+| *Database Schema*           | The entity relationship diagram, the database name and schema version, and the list of every table with its columns, their types, whether they may be null and which keys they belong to                                                                                                                                                                                                                                                                            |
+| *REST API*                  | The specification version, where the API is served, the count of operations, the **deep link into the Swagger UI of the architecture repository** - and a table per API group, with each operation's method, path and summary                                                                                                                                                                                                                                       |
+| *Messages*                  | What the component produces and what it consumes, with the defining system, the topic and the versions under contract, each message **linked into the tree of the system that defines it** - which is not always the component's own                                                                                                                                                                                                                                |
+| *Component Reactions*       | Written and empty on purpose: the reactions are observed at runtime and that import is not published yet, so the page says what it is waiting for                                                                                                                                                                                                                                                                                                                   |
 
 **The REST API page is an overview and a link, not a rendered specification.** A rendered specification is a
 second Swagger UI, badly, and there is a real one to link to. The groups come from the tags of the replicated
@@ -597,6 +597,31 @@ Times are shown in the offset the service answered with, not converted to the br
 read like the rest of the generated page. The excerpts need JavaScript and are not in the site search: they are
 not in the published HTML the index is built from, and they carry `data-pagefind-ignore` should that change.
 
+### When a component was last seen
+
+A component's page shows when an importer of the architecture repository last saw the component, and warns
+*Not seen recently* once that is more than 14 days ago. Both are read **live**, on the component's page in the
+system's tree and in chapter 1 of its own tree. An importer upstream moves that time whenever it sees the
+component again. Written into the page, it would change every component page of the landscape with every
+import, and every system would be generated again for a value nobody documented. A stale warning written at
+generation would also never appear on a page that is not generated again.
+
+So the generator writes a placeholder below the facts table, which names nothing but the model's names:
+
+````markdown
+```jeap-last-seen
+{"system": "orders", "environment": "prod", "component": "orders-intake"}
+```
+````
+
+The site template hands the block to its last-seen component. It reads
+[`GET /ui-api/architecture/component-sightings?environment={environment}&system={system}`](api.md#when-the-components-were-last-seen),
+one resource per system, so the component pages of a system share one cache entry. The time is shown as the
+service wrote it, in the time zone of the service. Whether it is stale is decided by the service when it
+answers. The line shows **nothing at all** where the component was never seen, the answer does not name it, the
+service answers `204`, or the fetch fails or takes too long. Like the excerpts, it needs JavaScript, is not in
+the site search, and carries `data-pagefind-ignore`.
+
 ### The blocks of the deployment site
 
 The [deployment site](deployment-site.md) carries two blocks that the site template's code block hands to a
@@ -791,7 +816,9 @@ choices as the numbers of the run above.
 
 A pass ends by indexing the sites it published a part of - one index over the whole site, built from the same
 content the parts are written from, once per publication whatever the number of parts and whichever instance
-published them. There is no schedule: a site is indexed when it changes. Indexing runs after the parts are
+published them. There is no schedule: a site is indexed when it changes, and at most once per
+`jeap.doc.search.min-interval` (30 minutes) - an index that comes sooner is deferred, and a later pass of the same
+instance builds it once the interval is over, an idle pass included. Indexing runs after the parts are
 published and **cannot fail a publication**: a site whose index could not be built goes on being searched with
 the index it had before.
 
@@ -863,12 +890,12 @@ because the page's front matter names the model.
 
 Everything that wants documentation rebuilt asks for a **part** of a site, and none of them builds:
 
-|                             | Which part                                                                                                                                                                                                                                                                                                                                                                                                               |
-|-----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **An upload**               | The part that carries the system the documents are for, and the shell. An upload names a system and no environment at all, and with a part per system it does not have to. The shell holds the systems index, which changes when a system is documented for the first time. A removal asks the same way; once the site no longer has the system, only the shell is asked for. A static site's tree asks for its one part |
-| **The architecture import** | **Every part** of every site whose content is the documentation of the systems and that documents the environment it read, when it stored a *changed* landscape - see below. `jeap.doc.build.triggered` is how many parts that was                                                                                                                                                                                       |
-| **Another import**          | The shell of a governance site, after the governance import. The parts of a deployment site: after a webhook call the shell and the parts of the systems and Jira projects it named, after the hourly and the full import every part - see [the governance import](governance-import.md) and [the deployment site](deployment-site.md#when-it-is-generated)                                                              |
-| **An operator**             | The part they named, or every part of the site - `POST /api/sites/{site}/builds`, see [API](api.md). It ignores `publish-on-upload`: a site published only when something is uploaded to it is exactly the site somebody has to be able to publish by hand                                                                                                                                                               |
+|                             | Which part                                                                                                                                                                                                                                                                                                                                                                                                                          |
+|-----------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **An upload**               | The part that carries the system the documents are for, and the shell. An upload names a system and no environment at all, and with a part per system it does not have to. The shell holds the systems index, which changes when a system is documented for the first time. A removal asks the same way; once the site no longer has the system, only the shell is asked for. A static site's tree asks for its one part            |
+| **The architecture import** | After a scheduled round, the shell and the parts of the systems the round changed, of every site whose content is the documentation of the systems and that documents an environment it changed - and **every part** where a step names the whole environment, and once a day. After an import somebody asked for, and after the catch-up at startup, every part - see below. `jeap.doc.build.triggered` is how many parts that was |
+| **Another import**          | The shell of a governance site, after the governance import. The parts of a deployment site: after a webhook call the shell and the parts of the systems and Jira projects it named, after the hourly and the full import every part - see [the governance import](governance-import.md) and [the deployment site](deployment-site.md#when-it-is-generated)                                                                         |
+| **An operator**             | The part they named, or every part of the site - `POST /api/sites/{site}/builds`, see [API](api.md). It ignores `publish-on-upload`: a site published only when something is uploaded to it is exactly the site somebody has to be able to publish by hand                                                                                                                                                                          |
 
 All of them leave the same thing behind: a **request** for that part, at most one at a time. Everything else
 follows from that.
@@ -885,18 +912,30 @@ one system, and that is not a publication.
 
 ### The import is what publishes a site
 
-There is no publication schedule. The architecture import runs hourly at a quarter to, and when it stored a
-landscape it asks for every part of every site documenting that environment - so the sites are published
-hourly, from a landscape that is minutes old, on one schedule rather than two that could disagree.
+There is no publication schedule. The architecture import runs hourly at a quarter to, one round over every
+environment, and when the round stored something it asks once for the documentation it changed - so the sites
+are published hourly, from a landscape that is minutes old, on one schedule rather than two that could
+disagree.
 
-**Which systems of that landscape moved is not asked.** A part is one system, and a part whose content has not
-moved is not generated: the build writes the content, hashes it, finds the hash it already published and stops
-there. So the price of not knowing is the content of every part - two seconds for a landscape of 19,000 pages,
-measured - and never a site rebuilt.
+**What a round asks for is what moved.** Each step names the systems whose documentation it changed: the model
+step those whose documentation differs from the stored landscape and their neighbors, an artifact step the
+systems of what it stored or removed. Per site, that is the shell and the parts of those systems - no
+publication, the way an upload is none. Where a step names the whole environment - the first import, a stored
+landscape that cannot be read, the reactions - every part is asked for, as a publication. See
+[the architecture import](architecture-import.md#what-a-round-asks-to-be-built).
+
+**Once a day, every part.** The first round on an instance that stores anything after the day changed, or after
+the instance started, asks for every part of every site documenting the environments it changed. A part whose
+content has not moved is not generated: the build writes the content, hashes it, finds the hash it already
+published and stops there. So the safety net costs the content of every part - two seconds for a landscape of
+19,000 pages, measured - and never a site rebuilt. An import somebody asked for, and the catch-up at startup,
+ask for every part too.
 
 A run that finds the landscape it already had asks for nothing at all: the whole landscape is compared by one
-hash before anything is written, and an unchanged one is not even stored. So an hour in which nothing changed
-costs one HTTP conversation with the architecture repository and no build.
+hash before anything is written, and an unchanged one is not even stored. A run in which only the time
+components were last seen moved stores the landscape and asks for nothing either: the pages read that time
+live - see [when a component was last seen](#when-a-component-was-last-seen). So an hour in which nothing
+documented changed costs one HTTP conversation with the architecture repository and no build.
 
 **A site no import publishes is reconciled on a schedule of its own.** A site whose environments have no
 architecture repository behind them is asked for by no import, so its only other triggers are an upload and an
@@ -905,13 +944,13 @@ release generated. `jeap.doc.build.reconcile-cron` asks for every part of exactl
 hours through the working day by default, and `-` switches it off. It is nearly free: a part whose content has
 not moved is not generated. Those builds carry the trigger `SCHEDULE`.
 
-**Only the model step asks for a publication.** The OpenAPI specifications, the database schemas and the
-message schemas are replicated by steps of their own, and none of them asks for a build. A component that
-publishes a new specification while its architecture model stays the same therefore gets the rewritten page
-with the next import that changes the model, or when an operator asks for the part by hand.
+**Every step that stored something asks.** The OpenAPI specifications, the database schemas and the message
+schemas are replicated by steps of their own, and a component that publishes a new specification while its
+architecture model stays the same gets the rewritten page after the same round.
 
 The landscape is stored either way: asking for the documentation happens after the import has written it, so a
-trigger that fails costs an hour - the next import publishes it - and never the landscape.
+trigger that fails never costs the landscape. What it would have asked for waits for the next round that
+changes those systems, or for the next ask for every part, a day at most.
 
 A site no architecture repository feeds is published when something is uploaded to it, and by an operator.
 

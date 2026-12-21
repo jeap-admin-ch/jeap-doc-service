@@ -73,14 +73,15 @@ class SecurityChainIT extends DocServiceIntegrationTestBase {
     /**
      * What the pages read in the browser needs no token, and nothing below {@code /ui-api} may be written to.
      * Each read is answered as the endpoint answers for this context, where no site shows governance or
-     * deployment-log data.
+     * deployment-log data and no landscape is imported.
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource({
             "/ui-api/sites/default/live-status,                               200",
             "/ui-api/excerpts/governance/systems?system=orders,               204",
             "/ui-api/excerpts/deployments?component=orders-api,               204",
-            "/ui-api/deployment-log/deployments?externalId=orders-api-PROD-1, 404"})
+            "/ui-api/deployment-log/deployments?externalId=orders-api-PROD-1, 404",
+            "/ui-api/architecture/component-sightings?environment=dev&system=orders, 204"})
     void uiApi_isOpenForReadsAndClosedForWrites(String path, int readStatus) {
         for (HttpMethod read : new HttpMethod[]{HttpMethod.GET, HttpMethod.HEAD}) {
             assertThat(mvc.method(read).uri(path).exchange())

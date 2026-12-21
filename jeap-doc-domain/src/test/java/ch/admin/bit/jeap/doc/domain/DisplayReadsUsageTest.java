@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.domain;
 
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentSightings;
 import ch.admin.bit.jeap.doc.domain.port.DisplayReads;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -24,7 +25,8 @@ class DisplayReadsUsageTest {
             PublishedDocumentation.class.getName(),
             DocumentationSiteStatus.class.getName(),
             DocumentationParts.class.getName(),
-            DocumentationProvenance.class.getName());
+            DocumentationProvenance.class.getName(),
+            ComponentSightings.class.getName());
 
     @Test
     void onlyTheDisplayServicesOfTheDomainDependOnDisplayReads() throws ClassNotFoundException {

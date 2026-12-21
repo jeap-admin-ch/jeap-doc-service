@@ -16,4 +16,12 @@ interface ArchitectureImportStep {
      * because a failing import must not reach the build that reads what was imported before it.
      */
     ImportOutcome run(String environment, Deadline deadline);
+
+    /**
+     * Imports one environment and says which documentation that changed. A step that cannot tell answers
+     * everything it replaced anything, which is always correct - see {@link ImportScope}.
+     */
+    default StepRun runReporting(String environment, Deadline deadline) {
+        return StepRun.of(run(environment, deadline));
+    }
 }

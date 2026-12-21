@@ -47,8 +47,8 @@ public record DocumentedSystem(
     }
 
     /**
-     * The same system with its components replaced. The import uses it to compare a landscape without letting
-     * a component's clock decide the answer - see {@link DocumentedComponent#seenByTheDay()}.
+     * The same system with its components replaced. The import uses it to compare what the documentation of
+     * a system is made of, without when its components were last seen - see {@link DocumentedComponent#unseen()}.
      */
     public DocumentedSystem withComponents(List<DocumentedComponent> components) {
         return new DocumentedSystem(name, slug, description, aliases, team, components, relations, messages);
