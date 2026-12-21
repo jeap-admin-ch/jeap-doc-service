@@ -280,6 +280,27 @@ class DocusaurusSiteBuilderIT {
         }
     }
 
+    /**
+     * <b>No bundle names the workspace it was built in.</b> Docusaurus bundles the whole site config into
+     * {@code main.js}, so a path resolved to an absolute one there named the build's workspace. Each build has a
+     * workspace of its own, so every build published a new {@code main.js} for unchanged code.
+     */
+    @Test
+    void generate_thenNoBundleNamesTheWorkspaceItWasBuiltIn() throws IOException {
+        String workspace = workspaceRoot.toAbsolutePath().toString();
+        for (BuiltSite built : List.of(shell, ofOneSystem)) {
+            try (Stream<Path> files = Files.walk(built.directory())) {
+                List<Path> bundles = files.filter(file -> file.toString().endsWith(".js")).toList();
+                assertThat(bundles).describedAs("the build emits bundles at all").isNotEmpty();
+                for (Path bundle : bundles) {
+                    assertThat(Files.readString(bundle, StandardCharsets.UTF_8))
+                            .describedAs("the bundle %s", built.directory().relativize(bundle))
+                            .doesNotContain(workspace);
+                }
+            }
+        }
+    }
+
     private static String treeOf(SiteEnvironment environment) {
         return environment.main() ? "" : environment.id() + "/";
     }

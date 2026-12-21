@@ -91,8 +91,10 @@ bundles** of the site template: a new version of the template emits new names, a
 it stay behind for ever.
 
 So the prefix grows by roughly one template's worth of assets - a few megabytes - **per release of the site
-template that changes them**, not per build and not per part. On a site released a handful of times a year that
-is small enough to leave alone, which is why nothing removes it.
+template that changes them**, not per build and not per part. That holds because a bundle does not depend on
+the workspace it was built in: the site config names its files by paths relative to the site, since Docusaurus
+bundles the config into `main.js`. On a site released a handful of times a year that is small enough to leave
+alone, which is why nothing removes it.
 
 **It is cleaned up by hand**, and the safe moment is well after a release, when every part of the site has been
 rebuilt at least once on the new template:

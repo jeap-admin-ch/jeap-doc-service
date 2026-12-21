@@ -312,7 +312,9 @@ function docsOptions(environment) {
         // subtree the part carries. A part per system is mounted at /dev/systems/orders, and its pages then
         // have the URLs they would have had in a site built whole.
         routeBasePath: `${routePrefixOf(environment)}${partTree}` || '/',
-        sidebarPath: require.resolve('./sidebars.js'),
+        // Relative, like every path below: Docusaurus resolves them against the site directory. An absolute
+        // path would name the build's workspace, and the config is bundled into main.js - see clientModules.
+        sidebarPath: './sidebars.js',
         breadcrumbs: true,
         // The trees are generated, so "last updated" would say when the generator ran rather than when anyone
         // changed anything. Pages carry their own provenance instead.
@@ -565,9 +567,9 @@ const config = {
                 pages: false,
                 theme: {
                     customCss: [
-                        require.resolve('./src/css/custom.css'),
-                        require.resolve(`./src/css/schemes/${colorScheme}.css`),
-                        ...(wideContent ? [require.resolve('./src/css/wide.css')] : []),
+                        './src/css/custom.css',
+                        `./src/css/schemes/${colorScheme}.css`,
+                        ...(wideContent ? ['./src/css/wide.css'] : []),
                     ],
                 },
                 // No sitemap. A site is built one part at a time and the plugin writes `sitemap.xml` at the
@@ -584,10 +586,14 @@ const config = {
     // All the JavaScript of this site lives in the template rather than in generated content. The first two fill
     // in the page describing the documentation, what the run cost and the live status; the third makes every
     // table of every page sortable, and filterable above 15 rows.
+    //
+    // Relative paths, not require.resolve: Docusaurus resolves them against the site directory, and it bundles
+    // this whole config into main.js. An absolute path names the build's workspace, which differs per build, so
+    // every build published a new main.js of half a megabyte for unchanged code.
     clientModules: [
-        require.resolve('./src/clientModules/publicationNumbers.js'),
-        require.resolve('./src/clientModules/liveStatus.js'),
-        require.resolve('./src/clientModules/tableControls.js'),
+        './src/clientModules/publicationNumbers.js',
+        './src/clientModules/liveStatus.js',
+        './src/clientModules/tableControls.js',
     ],
     themeConfig:
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */

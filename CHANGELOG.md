@@ -19,6 +19,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The time windows of the deployment site start at midnight, so its parts no longer change by the hour while
   their data stands still.
 
+### Fixed
+- `main.js` no longer differs on every build. The site config named its files by absolute paths into the build's
+  workspace, and Docusaurus bundles the config, so every build published a new bundle of half a megabyte.
+
 ## [8.0.0] - 2026-12-22
 
 ### Dependencies
