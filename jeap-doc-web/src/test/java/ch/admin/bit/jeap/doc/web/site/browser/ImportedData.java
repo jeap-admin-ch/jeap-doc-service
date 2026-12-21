@@ -2,12 +2,17 @@ package ch.admin.bit.jeap.doc.web.site.browser;
 
 import ch.admin.bit.jeap.doc.domain.DocumentationBuildRunner;
 import ch.admin.bit.jeap.doc.domain.DocumentationBuildTrigger;
+import ch.admin.bit.jeap.doc.domain.architecture.ArchitectureModel;
+import ch.admin.bit.jeap.doc.domain.architecture.ComponentType;
+import ch.admin.bit.jeap.doc.domain.architecture.DocumentedComponent;
+import ch.admin.bit.jeap.doc.domain.architecture.DocumentedSystem;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDeployment;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResource;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogResourceKind;
 import ch.admin.bit.jeap.doc.domain.governance.GovernanceResource;
 import ch.admin.bit.jeap.doc.domain.governance.GovernanceResourceKind;
 import ch.admin.bit.jeap.doc.domain.governance.GovernanceResourceRef;
+import ch.admin.bit.jeap.doc.domain.port.ArchitectureModelRepository;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogDeploymentRepository;
 import ch.admin.bit.jeap.doc.domain.port.DeploymentLogResourceRepository;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository;
@@ -19,7 +24,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -101,6 +108,14 @@ final class ImportedData {
 
     private static final int TICKS_UNTIL_BUILT = 20;
 
+    // ---- The landscape the live "Last seen" of the fixture's component pages reads ----
+
+    /** The environment the fixture's main tree documents, whose component pages ask when they were last seen. */
+    static final String SIGHTED_ENVIRONMENT = "prod";
+
+    /** When {@code shipping-dispatch} was last seen: three weeks ago, so its page warns that it is stale. */
+    static final ZonedDateTime LAST_SEEN = NOW.minus(Duration.ofDays(21)).atZone(ZoneId.systemDefault());
+
     /** The class the data is stored for: once per class, and removed after it. */
     private static Class<?> storedFor;
 
@@ -112,6 +127,7 @@ final class ImportedData {
     private final DeploymentLogResourceRepository deploymentLogResources;
     private final DeploymentLogDeploymentRepository deploymentLog;
     private final GovernanceResourceRepository governance;
+    private final ArchitectureModelRepository models;
 
     ImportedData(ApplicationContext context) {
         runner = context.getBean(DocumentationBuildRunner.class);
@@ -120,6 +136,7 @@ final class ImportedData {
         deploymentLogResources = context.getBean(DeploymentLogResourceRepository.class);
         deploymentLog = context.getBean(DeploymentLogDeploymentRepository.class);
         governance = context.getBean(GovernanceResourceRepository.class);
+        models = context.getBean(ArchitectureModelRepository.class);
     }
 
     /**
@@ -130,6 +147,7 @@ final class ImportedData {
         if (!testClass.equals(storedFor)) {
             storeTheDeploymentLog();
             storeTheScoringRun(64, "DOWN");
+            storeTheSightings();
             storedFor = testClass;
         }
         synchronized (ImportedData.class) {
@@ -159,6 +177,8 @@ final class ImportedData {
             stored.addAll(governance.findRefs(kind));
         }
         governance.remove(stored);
+        context.getBean(ArchitectureModelRepository.class)
+                .replace(SIGHTED_ENVIRONMENT, ArchitectureModel.empty(), NOW);
         storedFor = null;
     }
 
@@ -166,6 +186,17 @@ final class ImportedData {
      * As the deployment-log import asks for it. A pass of the runner builds everything owed, whichever site
      * asked; anything else owed here would be a site generation no test reads, so it is taken off the queue.
      */
+    /**
+     * The one component whose sighting a page reads, stored as the model import stores it. The fixture's pages
+     * are generated from a landscape of their own; this is only what the live endpoint answers from.
+     */
+    private void storeTheSightings() {
+        DocumentedComponent dispatch = new DocumentedComponent(REACTING_COMPONENT, REACTING_COMPONENT, null,
+                ComponentType.SELF_CONTAINED_SYSTEM, null, null, LAST_SEEN, List.of(), null, null, null);
+        models.replace(SIGHTED_ENVIRONMENT, ArchitectureModel.of(List.of(new DocumentedSystem(REACTING_SYSTEM,
+                REACTING_SYSTEM, null, List.of(), null, List.of(dispatch), List.of(), List.of()))), NOW);
+    }
+
     private void buildTheDeploymentSite() {
         trigger.requestBecauseTheDeploymentLogWasReconciled();
         requests.pending().stream()

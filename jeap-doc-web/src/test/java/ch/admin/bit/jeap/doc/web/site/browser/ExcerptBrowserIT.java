@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.doc.web.site.browser;
 
+import ch.admin.bit.jeap.doc.domain.DisplayTime;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Request;
 import com.microsoft.playwright.Response;
@@ -34,7 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * twins and {@code excerpts.test.mjs}.
  * <p>
  * The pages are the fixture's, the data is what the imports store, and the deployment links lead into the
- * deployment site generated beside it - see {@link ImportedData}.
+ * deployment site generated beside it - see {@link ImportedData}. The component page also shows when its
+ * component was last seen, read the same way.
  */
 class ExcerptBrowserIT extends SiteBrowserTestBase {
 
@@ -131,7 +133,8 @@ class ExcerptBrowserIT extends SiteBrowserTestBase {
 
     /**
      * The component page: the current version per environment with its deployment, and the latest deployments in
-     * every state, the newest first.
+     * every state, the newest first. And, read live as well, when the component was last seen - three weeks ago,
+     * so the page warns.
      */
     @Test
     void theComponentPageShowsItsVersionsAndLatestDeployments() {
@@ -170,6 +173,17 @@ class ExcerptBrowserIT extends SiteBrowserTestBase {
                 .containsText(REACTING_COMPONENT + " on the deployments site →");
         // Left out of the search index, should it ever be rendered on the server.
         PlaywrightAssertions.assertThat(excerpt).hasAttribute("data-pagefind-ignore", "all");
+
+        Locator lastSeen = page.locator("[data-jeap-last-seen]");
+        PlaywrightAssertions.assertThat(lastSeen).hasCount(1);
+        PlaywrightAssertions.assertThat(lastSeen.locator("p").first())
+                .hasText("Last seen: " + DisplayTime.of(LAST_SEEN));
+        PlaywrightAssertions.assertThat(lastSeen.locator(".theme-admonition-warning"))
+                .containsText("Not seen recently");
+        PlaywrightAssertions.assertThat(lastSeen).hasAttribute("data-pagefind-ignore", "all");
+        // The placeholder fence is gone once the page has rendered.
+        PlaywrightAssertions.assertThat(page.locator("code.language-jeap-last-seen, pre.language-jeap-last-seen"))
+                .hasCount(0);
         assertNothingWentWrongInTheBrowser();
     }
 
