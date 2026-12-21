@@ -37,14 +37,12 @@ node --test 'jeap-doc-site/src/test/js/*.test.mjs'
 
 ### Integration tests and reactor dependencies
 
-**A module-only `-pl` build uses installed jars for modules outside its reactor.** Changes in the
-domain or site module are not visible to a web-only build until those jars are rebuilt and installed.
-After cross-module edits, install the reactor first. Use a clean build after switching branches or
-removing classes, because generated sources under `target/delombok` can be stale.
+Changes in the domain or site module are not visible to a web-only `-pl` build until those jars are
+rebuilt and installed, so install the reactor first after cross-module edits. Use a clean build after
+switching branches or removing classes, because generated sources under `target/delombok` can be stale.
 
 ```bash
-# Rebuild and install the reactor; compile test sources without running tests.
-# -DskipTests does not skip them: the jEAP parent sets both plugins' skip flags from these properties.
+# Rebuild and install the reactor; compile test sources without running tests
 ./mvnw clean install -Dskip.surefire.tests -Dskip.failsafe.tests -DskipSiteInstall
 
 # Then run an affected integration test, or one method
@@ -66,16 +64,6 @@ Rendering and publication changes need the affected integration tests, not only 
 Browser tests run against the service so its security headers apply. Read
 [the web test guidance](jeap-doc-web/AGENTS.md) when changing browser fixtures or assertions.
 Run the full reactor verification for wiring or cross-module code changes.
-
-### Dependency changes
-
-Regenerate the third-party license list after changing dependencies. Build the whole reactor first;
-`license.force=true` is required to refresh the list.
-
-```bash
-./mvnw install -Dmaven.test.skip=true
-./mvnw org.codehaus.mojo:license-maven-plugin:aggregate-add-third-party -Dlicense.force=true
-```
 
 ## Architecture boundaries
 
@@ -170,7 +158,7 @@ threads such as the process-output pump; thread pools must not retain a previous
 
 After changing behavior, read the corresponding pages and update what no longer matches.
 Search for renamed identifiers, but also check promises whose wording contains no code identifier.
-Keep `README.md` short and link to `docs/`; published pages must be valid MDX.
+Keep `README.md` short and link to `docs/`.
 
 | Changed area                                      | Read                                                                                          |
 |---------------------------------------------------|-----------------------------------------------------------------------------------------------|
@@ -191,22 +179,3 @@ Keep `README.md` short and link to `docs/`; published pages must be valid MDX.
 | Runtime image                                     | [Site image](docs/site-image.md)                                                              |
 | Object storage lifecycle                          | [Bucket operations](docs/operating-the-bucket.md)                                             |
 | Templates, chapters or page paths                 | [Structure templates](docs/structure-templates.md)                                            |
-
-Update `CHANGELOG.md` when the change affects the service's published behavior.
-
-## Commits
-
-Commit messages start with the story's Jira ID, followed by a short description:
-`<Jira ID> <message>`. Ask for the ID when it is unknown; do not commit without one.
-
-## Maintaining agent guidance
-
-- Keep this root file around 150-250 lines, focused on cross-cutting rules and working commands.
-- Put module-specific advice in that module's `AGENTS.md`; read it only when working in that area.
-- Reference `docs/` for behavior and explanations instead of copying them here.
-  Short critical constraints may remain directly in agent guidance.
-- Give each detailed rule one home. Link to it from other modules when a change crosses the boundary.
-- Add advice only for a non-obvious, recurring risk. Prefer a short rule, its reason and a code or
-  test pointer over an incident narrative.
-- Check guidance against the current code. Remove obsolete history and resolve contradictions
-  rather than appending another exception.
