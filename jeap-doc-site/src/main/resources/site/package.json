@@ -48,7 +48,8 @@
     "websocket-driver": "0.8.3",
     "ws@^7": "7.5.14",
     "ws@^8": "8.23.0",
-    "parse5": "8.1.1"
+    "parse5": "8.1.1",
+    "image-size": "2.1.0"
   },
   "browserslist": {
     "production": [

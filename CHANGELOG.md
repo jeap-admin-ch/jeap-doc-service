@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.6.1] - 2026-12-21
+
+### Security
+- Update the transitive npm package image-size to 2.1.0 to fix SNYK-JS-IMAGESIZE-24636134 and SNYK-JS-IMAGESIZE-24636136.
+- Ignore the findings SNYK-JS-FLAT-22148819 (flat) and SNYK-JS-URIJS-19963963 (uri-js) in the `.snyk` file: there is
+  no fixed release of either package, and the site generation does not reach the vulnerable code.
+
 ## [7.6.0] - 2026-12-20
 
 ### Dependencies

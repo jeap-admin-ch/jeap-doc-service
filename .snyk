@@ -47,4 +47,32 @@ ignore:
         reason: Not reachable when the doc service generates a site; the fixed domutils 4 breaks cheerio and renderkid
         created: 2026-12-07T00:00:00.000Z
         expires: 2027-01-06T00:00:00.000Z
+  # Added 2026-12-21
+  # flat through 6.0.1 (CVE-2026-119051): unflatten() lets a key such as `a.4294967294` create a huge sparse array.
+  # There is no fixed release of any flat version.
+  #
+  # flat 5.0.2 is pulled in by webpack-merge 5 and 6 (Docusaurus build tooling). webpack-merge only calls flatten(),
+  # never unflatten(), and merges the webpack configuration of the site, not user input.
+  #
+  # Ignore until a fixed flat release exists or Docusaurus no longer uses it. Recheck when webpack-merge starts to
+  # call unflatten().
+  SNYK-JS-FLAT-22148819:
+    - '*':
+        reason: Not reachable; webpack-merge only calls flatten(), not the vulnerable unflatten(), and no fixed release exists
+        created: 2026-12-21T00:00:00.000Z
+        expires: 2027-01-20T00:00:00.000Z
+  # Added 2026-12-21
+  # uri-js, all versions (CVE-2026-93690): removeDotSegments() loops forever on a path that contains the Unicode line
+  # or paragraph separator (U+2028, U+2029). There is no fixed release.
+  #
+  # uri-js 4.4.1 is only used by ajv 6, which file-loader, url-loader and null-loader (through schema-utils 3) use to
+  # validate their own loader options against schemas that ship with the loaders. It never parses a URI from a page or
+  # from the data the doc service reads.
+  #
+  # Ignore until a fixed uri-js exists or Docusaurus no longer pulls in ajv 6.
+  SNYK-JS-URIJS-19963963:
+    - '*':
+        reason: Not reachable; ajv 6 only resolves the references of the fixed option schemas of the webpack loaders, and no fixed release exists
+        created: 2026-12-21T00:00:00.000Z
+        expires: 2027-01-20T00:00:00.000Z
 patch: {}
