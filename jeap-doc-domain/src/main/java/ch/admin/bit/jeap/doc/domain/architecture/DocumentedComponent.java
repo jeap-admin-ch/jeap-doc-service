@@ -2,6 +2,7 @@ package ch.admin.bit.jeap.doc.domain.architecture;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
@@ -61,6 +62,19 @@ public record DocumentedComponent(
     public DocumentedComponent withArtifacts(DatabaseSchema schema, RestApiOverview api) {
         return new DocumentedComponent(name, slug, description, type, team, importer, lastSeen, restApis,
                 openApi, databaseSchema, new ComponentArtifacts(schema, api));
+    }
+
+    /**
+     * The same component with {@code lastSeen} counted by the day rather than to the second.
+     * <p>
+     * It is the resolution the import compares a landscape at. An importer upstream advances {@code lastSeen}
+     * continuously, so a comparison that reads it to the second is comparing a clock and never matches - see
+     * {@code ArchitectureModelImportStep}. Nothing stored or rendered goes through here.
+     */
+    public DocumentedComponent seenByTheDay() {
+        return lastSeen == null ? this
+                : new DocumentedComponent(name, slug, description, type, team, importer,
+                        lastSeen.truncatedTo(ChronoUnit.DAYS), restApis, openApi, databaseSchema, artifacts);
     }
 
     /**

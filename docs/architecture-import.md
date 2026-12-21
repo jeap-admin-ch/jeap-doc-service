@@ -67,11 +67,12 @@ Four things follow, and each is a simplification:
   to decide what to build.
 
 What the hash is taken over matters as much as that it exists. It is taken **in the documented order** - how the
-architecture repository happens to order its answer is not part of the landscape. A component's `lastSeen` is
-hashed **to the second**. The component pages read it live from what is stored - see
-[the API](api.md#when-the-components-were-last-seen) - so a run that sees it move has to store it. An importer
-upstream advances it continuously, so a run often stores the landscape again. Such a run asks for no build: which
-systems changed is decided without `lastSeen` - see [what a round asks for](#what-a-round-asks-to-be-built).
+architecture repository happens to order its answer is not part of the landscape. A component's `lastSeen` counts
+**by the day**: an importer upstream advances it continuously, so hashing it to the second is hashing a clock, and
+nearly every run would rewrite the landscape. By the day, the *Last seen* the component pages read live from what
+is stored - see [the API](api.md#when-the-components-were-last-seen) - is at most a day behind, and the fortnight
+after which a component counts as stale is far coarser than that. A run that stores a new day asks for no build:
+which systems changed is decided without `lastSeen` - see [what a round asks for](#what-a-round-asks-to-be-built).
 Everything else is hashed from the records themselves, so a field added anywhere in the tree is covered without
 anybody remembering to add it - at the price of one rewrite per environment when it is.
 

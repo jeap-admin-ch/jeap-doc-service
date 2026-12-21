@@ -441,9 +441,13 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
      * upstream happened to list its systems in: how a repository orders its answer is not part of the
      * landscape, and reading it differently twice must not look like a landscape that changed.
      * <p>
-     * <b>A component's {@code lastSeen} counts to the second.</b> The pages read it live from what is stored,
-     * so a run that sees it move stores it. Such a run asks for no documentation: {@link LandscapeChanges}
-     * leaves it out when it decides which systems changed.
+     * <b>A component's {@code lastSeen} counts by the day.</b> An importer upstream advances it continuously,
+     * so hashing it to the second is hashing a clock: nearly every hourly run would delete and re-insert every
+     * row to store what was already there, which is the cost the hash exists to avoid. By the day, the
+     * <i>Last seen</i> the pages read live is at most a day behind, and the fortnight
+     * {@link DocumentedComponent#STALE_AFTER} measures is far coarser than that. A run that stores a new day
+     * asks for no documentation: {@link LandscapeChanges} leaves {@code lastSeen} out when it decides which
+     * systems changed.
      * <p>
      * Everything else is the record's own {@code toString}, deliberately. A field added anywhere in the tree is
      * hashed without anybody having to remember this method; the price is that adding one invalidates every
@@ -453,7 +457,8 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
     private static String fingerprintOf(ArchitectureModel model) {
         StringBuilder fingerprint = new StringBuilder();
         for (DocumentedSystem system : model.systems()) {
-            fingerprint.append(system).append('\n');
+            fingerprint.append(system.withComponents(system.components().stream()
+                    .map(DocumentedComponent::seenByTheDay).toList())).append('\n');
         }
         return fingerprint.toString();
     }

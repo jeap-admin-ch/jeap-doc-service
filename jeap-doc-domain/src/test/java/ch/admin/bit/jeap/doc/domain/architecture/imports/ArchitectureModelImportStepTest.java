@@ -329,11 +329,12 @@ class ArchitectureModelImportStepTest {
     }
 
     /**
-     * <b>When a component was last seen is stored, and asks for nothing.</b> The pages read it live from what is
-     * stored, so it has to be fresh; and no page carries it, so no part has to be built for it.
+     * <b>What the content hash may not notice.</b> An importer upstream advances a component's {@code lastSeen}
+     * continuously, so a hash that reads it to the second is a hash of a clock: nearly every hourly run would
+     * delete and re-insert every row to store what was already there.
      */
     @Test
-    void runReporting_whenOnlyTheLastSeenMoved_thenItIsStoredAndNoDocumentationIsAskedFor() {
+    void run_whenOnlyTheLastSeenMovedWithinTheDay_thenNothingIsWritten() {
         upstream.has("Orders");
         upstream.componentsOf("Orders", "orders-scs");
         upstream.lastSaw(ZonedDateTime.parse("2026-08-28T06:00:00Z"));
@@ -341,12 +342,30 @@ class ArchitectureModelImportStepTest {
         models.writes = 0;
         upstream.lastSaw(ZonedDateTime.parse("2026-08-28T07:00:00Z"));
 
+        assertThat(step.run(ENVIRONMENT, Deadline.none())).isEqualTo(ImportOutcome.UNCHANGED);
+
+        assertThat(models.writes).isZero();
+    }
+
+    /**
+     * And what it has to notice: a day later is a different day, so the landscape is stored for the live
+     * <i>Last seen</i> to read. No page carries it, so no documentation is asked for.
+     */
+    @Test
+    void runReporting_whenTheLastSeenMovesToAnotherDay_thenItIsStoredAndNoDocumentationIsAskedFor() {
+        upstream.has("Orders");
+        upstream.componentsOf("Orders", "orders-scs");
+        upstream.lastSaw(ZonedDateTime.parse("2026-08-28T06:00:00Z"));
+        step.run(ENVIRONMENT, Deadline.none());
+        models.writes = 0;
+        upstream.lastSaw(ZonedDateTime.parse("2026-08-29T06:00:00Z"));
+
         StepRun run = step.runReporting(ENVIRONMENT, Deadline.none());
 
         assertThat(run.outcome()).isEqualTo(ImportOutcome.REPLACED);
         assertThat(models.writes).isOne();
         assertThat(models.stored.systems().getFirst().components().getFirst().lastSeen())
-                .isEqualTo(ZonedDateTime.parse("2026-08-28T07:00:00Z"));
+                .isEqualTo(ZonedDateTime.parse("2026-08-29T06:00:00Z"));
         assertThat(run.scope().isEmpty()).isTrue();
     }
 
