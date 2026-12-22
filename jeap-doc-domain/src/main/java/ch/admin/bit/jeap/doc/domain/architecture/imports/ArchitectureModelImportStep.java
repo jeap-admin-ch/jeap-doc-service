@@ -391,7 +391,19 @@ public class ArchitectureModelImportStep implements ArchitectureImportStep {
                       + "documentation is asked for.", environment, e);
             return ImportScope.everything();
         }
-        LandscapeChanges changes = LandscapeChanges.between(stored, fetched);
+        try {
+            return scopeOfTheChanges(environment, LandscapeChanges.between(stored, fetched));
+        } catch (RuntimeException e) {
+            // The comparison only narrows what is asked for. A defect in it must cost a pass over every part,
+            // never the import: the landscape would stay the same, so it would fail again every hour.
+            log.error("The architecture model of the environment {} could not be compared with the stored one, "
+                      + "so all its documentation is asked for. The landscape is imported all the same.",
+                    environment, e);
+            return ImportScope.everything();
+        }
+    }
+
+    private static ImportScope scopeOfTheChanges(String environment, LandscapeChanges changes) {
         if (changes.isEmpty()) {
             log.info("The architecture model of the environment {} changed only in when components were last "
                      + "seen, which the pages read live. No documentation is asked for.", environment);

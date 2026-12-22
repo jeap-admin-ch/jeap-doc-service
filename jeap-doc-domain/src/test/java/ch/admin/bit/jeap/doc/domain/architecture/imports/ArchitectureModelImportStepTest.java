@@ -383,6 +383,26 @@ class ArchitectureModelImportStepTest {
         assertThat(run.scope().systems()).containsExactly("Shipping");
     }
 
+    /**
+     * <b>The comparison never costs the import.</b> It only narrows what is asked for; a landscape it cannot
+     * compare is stored all the same, and every part is asked for.
+     */
+    @Test
+    void runReporting_whenTheComparisonFails_thenTheLandscapeIsStoredAndEverythingIsAskedFor() {
+        upstream.has("Orders");
+        step.run(ENVIRONMENT, Deadline.none());
+        // A name the comparison cannot fold, as a defect in a stored landscape would leave it.
+        models.stored = new ArchitectureModel(List.of(new DocumentedSystem(null, "nameless", null, List.of(), null,
+                List.of(), List.of(), List.of())));
+        upstream.has("Orders", "Shipping");
+
+        StepRun run = step.runReporting(ENVIRONMENT, Deadline.none());
+
+        assertThat(run.outcome()).isEqualTo(ImportOutcome.REPLACED);
+        assertThat(run.scope().wholeEnvironment()).isTrue();
+        assertThat(models.stored.systems()).extracting(DocumentedSystem::name).containsExactly("Orders", "Shipping");
+    }
+
     /** A first import has nothing to compare with, so everything is asked for. */
     @Test
     void runReporting_whenTheEnvironmentWasNeverImported_thenEverythingIsAskedFor() {
