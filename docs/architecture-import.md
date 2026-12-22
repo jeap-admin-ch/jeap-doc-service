@@ -415,11 +415,14 @@ The round asks **once for all environments**, and per site for what the site's e
 - **Otherwise**, the shell and the parts of the named systems that the site still has. That is no publication,
   the way an upload is none.
 
-**Once a day, every part.** The first round on an instance that stores anything after the day changed, or after
-the instance started, asks for every part of every site documenting the environments it changed. The day is
-counted in the time zone of the service. It is the safety net for a scope that missed a page, so such a page is
-a day behind at most. It is held in memory, so each instance asks once a day and once after each start. A part
-whose content did not move is not generated either way.
+**Once a day per environment, every part, whether or not anything moved.** The first round in which an instance
+runs a step of an environment, after the day changed or after the instance started, asks for every part of every
+site documenting that environment. An environment whose steps another instance ran in that round is that
+instance's to ask for. The day is counted in the time zone of the service. This is the safety net for a scope
+that missed a page, so such a page is a day behind at most. It is also how a new release reaches every page: a
+site fed by an architecture repository is left out of the reconcile schedule, so the first rounds after a
+deployment are what ask for the parts nothing changed. The day is held in memory, so each instance asks once a
+day per environment and once after each start. A part whose content did not move is not generated either way.
 
 An import somebody asked for through [the API](api.md#asking-for-the-architecture-repository-to-be-imported),
 and the catch-up at startup, ask for every part of every site documenting the environment.

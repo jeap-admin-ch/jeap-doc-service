@@ -13,7 +13,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   seen no longer changes any page, so it no longer rebuilds every part of the site.
 - The scheduled architecture import runs each step once per round across all instances, not once per instance.
   It asks once for all environments, and only for the shell and the parts of the systems that changed and
-  their neighbors. Every part is still asked for once a day. The changed systems are logged at INFO.
+  their neighbors. Every part of each environment is still asked for once a day, and in the first round after
+  a start, so a new release reaches every page. The changed systems are logged at INFO.
 - A site's search index is built at most every 30 minutes (`jeap.doc.search.min-interval`). An index that
   comes too soon is deferred, not dropped.
 - The time windows of the deployment site start at midnight, so its parts no longer change by the hour while

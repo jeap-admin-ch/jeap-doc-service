@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,6 +48,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class ArchitectureImportJobTest {
 
     private static final String ENVIRONMENT = "dev";
+    private static final String OTHER_ENVIRONMENT = "prod";
     private static final Instant FIRED_AT = Instant.parse("2026-09-03T05:45:00Z");
 
     private RecordingStep model;
@@ -58,7 +60,9 @@ class ArchitectureImportJobTest {
     private ArchitectureImportShutdown shutdown;
     private RecordingTrigger trigger;
     private CustomDocumentationDeployments documentationDeployments;
-    private Clock clock = Clock.fixed(FIRED_AT.plusSeconds(5), ZoneOffset.UTC);
+    private final MovableClock clock = new MovableClock(FIRED_AT.plusSeconds(5));
+    /** The environments the architecture repository is configured for. */
+    private Set<String> environments = Set.of(ENVIRONMENT);
 
     /**
      * The log of the job, because two of its guarantees are levels and nothing else can see them.
@@ -262,7 +266,7 @@ class ArchitectureImportJobTest {
     }
 
     private ArchitectureImportJob jobOf(ArchitectureImportStep... steps) {
-        return new ArchitectureImportJob(List.of(steps), new OneEnvironment(), imports, properties, locks,
+        return new ArchitectureImportJob(List.of(steps), new ConfiguredEnvironments(environments), imports, properties, locks,
                 trigger, shutdown, documentationDeployments, clock);
     }
 
@@ -471,8 +475,8 @@ class ArchitectureImportJobTest {
     }
 
     /**
-     * <b>Only what moved, and once.</b> The first round of the day that stores anything asks for every part,
-     * so that a scope that missed a page costs a day at most; the rounds after it ask for what the steps name.
+     * <b>Only what moved, and once.</b> The first round of the day asks for every part, so that a scope that
+     * missed a page costs a day at most; the rounds after it ask for what the steps name.
      */
     @Test
     void importScheduledRound_thenTheFirstRoundOfTheDayAsksForEverythingAndTheNextOnesForWhatMoved() {
@@ -488,20 +492,72 @@ class ArchitectureImportJobTest {
         assertThat(trigger.scoped.get(1).get(ENVIRONMENT).systems()).containsExactlyInAnyOrder("orders", "shipping");
     }
 
-    /** A round in which nothing moved asks for nothing, and spends nothing of the day's full ask. */
+    /**
+     * <b>The full ask does not wait for a change.</b> It is what brings a new release's templates to the parts
+     * nothing else asks for, so an environment in which nothing moves gets it all the same - and the rounds
+     * after it ask for nothing.
+     */
     @Test
-    void importScheduledRound_whenNothingStored_thenNothingIsAskedFor() {
+    void importScheduledRound_whenNothingStored_thenOnlyTheFirstRoundOfTheDayAsksForEverything() {
         model.outcome = ImportOutcome.UNCHANGED;
         openApi.outcome = ImportOutcome.UNCHANGED;
+        ArchitectureImportJob job = jobOf(model, openApi);
 
-        jobOf(model, openApi).importScheduledRound(FIRED_AT);
+        job.importScheduledRound(FIRED_AT);
+        clock.moveTo(FIRED_AT.plusSeconds(3600 + 5));
+        job.importScheduledRound(FIRED_AT.plusSeconds(3600));
 
-        assertThat(trigger.scoped).isEmpty();
+        assertThat(trigger.scoped).containsExactly(Map.of(ENVIRONMENT, ImportScope.everything()));
         assertThat(trigger.asked).isEmpty();
     }
 
+    /** The next day, every part again. */
+    @Test
+    void importScheduledRound_whenTheDayChanged_thenEverythingIsAskedForAgain() {
+        model.outcome = ImportOutcome.UNCHANGED;
+        openApi.outcome = ImportOutcome.UNCHANGED;
+        ArchitectureImportJob job = jobOf(model, openApi);
+        Instant nextDay = FIRED_AT.plus(Duration.ofDays(1));
+
+        job.importScheduledRound(FIRED_AT);
+        clock.moveTo(nextDay.plusSeconds(5));
+        job.importScheduledRound(nextDay);
+
+        assertThat(trigger.scoped).containsExactly(Map.of(ENVIRONMENT, ImportScope.everything()),
+                Map.of(ENVIRONMENT, ImportScope.everything()));
+    }
+
+    /**
+     * <b>Per environment.</b> An environment another instance imported in a round is that instance's to ask
+     * for. This one asks for every part of it in the first round in which it imports it itself, even when the
+     * full ask of another environment was already made that day - a site may document only that one.
+     */
+    @Test
+    void importScheduledRound_whenAnEnvironmentIsFirstImportedHereLaterInTheDay_thenItGetsItsOwnFullAsk() {
+        environments = Set.of(ENVIRONMENT, OTHER_ENVIRONMENT);
+        model.scope = ImportScope.ofSystems(List.of("orders"));
+        openApi.scope = ImportScope.ofSystems(List.of());
+        attempted(OTHER_ENVIRONMENT, ArchitectureImportKind.MODEL, FIRED_AT.plusSeconds(90));
+        attempted(OTHER_ENVIRONMENT, ArchitectureImportKind.OPENAPI_SPEC, FIRED_AT.plusSeconds(120));
+        ArchitectureImportJob job = jobOf(model, openApi);
+
+        job.importScheduledRound(FIRED_AT);
+        clock.moveTo(FIRED_AT.plusSeconds(3600 + 5));
+        job.importScheduledRound(FIRED_AT.plusSeconds(3600));
+
+        assertThat(trigger.scoped).hasSize(2);
+        assertThat(trigger.scoped.getFirst()).containsExactly(Map.entry(ENVIRONMENT, ImportScope.everything()));
+        assertThat(trigger.scoped.get(1)).containsOnlyKeys(ENVIRONMENT, OTHER_ENVIRONMENT);
+        assertThat(trigger.scoped.get(1).get(OTHER_ENVIRONMENT)).isEqualTo(ImportScope.everything());
+        assertThat(trigger.scoped.get(1).get(ENVIRONMENT).systems()).containsExactly("orders");
+    }
+
     private void attempted(ArchitectureImportKind kind, Instant at) {
-        imports.save(new ArchitectureImportState(ENVIRONMENT, kind, "hash", null, true, 1, at, at,
+        attempted(ENVIRONMENT, kind, at);
+    }
+
+    private void attempted(String environment, ArchitectureImportKind kind, Instant at) {
+        imports.save(new ArchitectureImportState(environment, kind, "hash", null, true, 1, at, at,
                 ImportOutcome.UNCHANGED, null));
     }
 
@@ -624,12 +680,36 @@ class ArchitectureImportJobTest {
         }
     }
 
-    private static final class OneEnvironment implements ArchitectureModelUpstream {
+    /** A clock a test moves on, so that one job sees the next round and the next day. */
+    private static final class MovableClock extends Clock {
+
+        private Instant now;
+
+        private MovableClock(Instant now) {
+            this.now = now;
+        }
+
+        private void moveTo(Instant later) {
+            now = later;
+        }
 
         @Override
-        public Set<String> environments() {
-            return Set.of(ENVIRONMENT);
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
         }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    private record ConfiguredEnvironments(Set<String> environments) implements ArchitectureModelUpstream {
 
         @Override
         public Optional<String> urlOf(String environment) {

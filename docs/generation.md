@@ -924,9 +924,10 @@ publication, the way an upload is none. Where a step names the whole environment
 landscape that cannot be read, the reactions - every part is asked for, as a publication. See
 [the architecture import](architecture-import.md#what-a-round-asks-to-be-built).
 
-**Once a day, every part.** The first round on an instance that stores anything after the day changed, or after
-the instance started, asks for every part of every site documenting the environments it changed. A part whose
-content has not moved is not generated: the build writes the content, hashes it, finds the hash it already
+**Once a day per environment, every part.** The first round in which an instance imports an environment, after
+the day changed or after the instance started, asks for every part of every site documenting it, whether or not
+anything moved. That is also what brings a new release's templates to the parts no change asks for, within the
+first round after a deployment. A part whose content has not moved is not generated: the build writes the content, hashes it, finds the hash it already
 published and stops there. So the safety net costs the content of every part - two seconds for a landscape of
 19,000 pages, measured - and never a site rebuilt. An import somebody asked for, and the catch-up at startup,
 ask for every part too.

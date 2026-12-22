@@ -15,11 +15,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Imports one environment: every registered step, in order, each under its own lock.
@@ -80,10 +84,11 @@ public class ArchitectureImportJob {
     private final Clock clock;
 
     /**
-     * The day this instance last asked for every part after a scheduled round, in the zone pages show times
-     * in. Not stored: an instance that starts asks for everything after its first round that stores anything.
+     * The day this instance last asked for every part of an environment after a scheduled round, per
+     * environment, in the zone pages show times in. Not stored: an instance that starts asks for every part of
+     * each environment after its first round that imports it, which is how a new release reaches every page.
      */
-    private volatile LocalDate askedForEverythingOn;
+    private final Map<String, LocalDate> askedForEverythingOn = new ConcurrentHashMap<>();
 
     /** The steps of one environment, model first. */
     private List<ArchitectureImportStep> orderedSteps() {
@@ -116,21 +121,30 @@ public class ArchitectureImportJob {
      * would otherwise run it as soon as the first let go.
      * <p>
      * <b>Only what moved is asked for</b>: the shell and the parts of the systems the steps name - see
-     * {@link ImportScope}. Once a day, the first round that stores anything asks for every part, so that a
-     * scope that missed a page costs a day at most. A part whose content did not move is not generated.
+     * {@link ImportScope}.
+     * <p>
+     * <b>Once a day per environment, every part</b>, whether or not anything moved: the first round in which
+     * this instance runs a step of the environment, after the day changed or after the instance started. A site
+     * fed by an architecture repository is left out of the reconcile schedule, so this is what brings a new
+     * release's templates to the parts nothing else asks for, and what corrects a page a scope missed within a
+     * day. A part whose content did not move is not generated.
      *
      * @param firedAt when the schedule fired, the same moment on every instance
      */
     public void importScheduledRound(Instant firedAt) {
         Map<String, ImportScope> changed = new LinkedHashMap<>();
+        Set<String> importedHere = new HashSet<>();
         for (String environment : environments()) {
             Chain chain = importChain(environment, firedAt);
             changed.put(environment, chain.scope());
+            if (chain.ranHere()) {
+                importedHere.add(environment);
+            }
             if (chain.gaveUp()) {
                 break;
             }
         }
-        askForTheDocumentation(changed);
+        askForTheDocumentation(changed, importedHere);
     }
 
     /**
@@ -166,16 +180,18 @@ public class ArchitectureImportJob {
     private Chain importChain(String environment, Instant roundFiredAt) {
         ImportScope scope = ImportScope.nothing();
         int doneElsewhere = 0;
+        boolean ranHere = false;
         List<ArchitectureImportStep> chain = orderedSteps();
         for (ArchitectureImportStep step : chain) {
             if (giveUp(step, environment)) {
-                return new Chain(scope, true);
+                return new Chain(scope, true, ranHere);
             }
             StepRun run = runUnderLock(step, environment, roundFiredAt);
             if (run == DONE_IN_THIS_ROUND) {
                 doneElsewhere++;
                 continue;
             }
+            ranHere |= run != null;
             if (storedAnything(run)) {
                 scope = scope.and(run.scope());
             }
@@ -184,14 +200,15 @@ public class ArchitectureImportJob {
         if (doneElsewhere == chain.size()) {
             log.info("The environment {} was already imported in this round by another instance.", environment);
         }
-        return new Chain(scope, false);
+        return new Chain(scope, false, ranHere);
     }
 
     /**
-     * What one environment's chain changed, and whether it gave up before its end because the instance is
-     * stopping.
+     * What one environment's chain changed, whether it gave up before its end because the instance is
+     * stopping, and whether this instance ran any of its steps - rather than finding all of them done or held
+     * by another instance.
      */
-    private record Chain(ImportScope scope, boolean gaveUp) {
+    private record Chain(ImportScope scope, boolean gaveUp, boolean ranHere) {
     }
 
     /**
@@ -331,28 +348,31 @@ public class ArchitectureImportJob {
     }
 
     /**
-     * Asks once for what a scheduled round changed, in every environment it imported. Once a day, every part
-     * instead - see {@link #importScheduledRound}.
+     * Asks once for what a scheduled round changed, in every environment it imported. Every part of an
+     * environment this instance imported and has not asked everything for today - see
+     * {@link #importScheduledRound}.
      */
-    private void askForTheDocumentation(Map<String, ImportScope> changed) {
-        if (changed.values().stream().allMatch(ImportScope::isEmpty)) {
-            return;
-        }
+    private void askForTheDocumentation(Map<String, ImportScope> changed, Set<String> importedHere) {
         LocalDate today = LocalDate.ofInstant(clock.instant(), DisplayTime.zone());
-        boolean everything = !today.equals(askedForEverythingOn);
         Map<String, ImportScope> asked = new LinkedHashMap<>();
+        List<String> everything = new ArrayList<>();
         changed.forEach((environment, scope) -> {
-            if (!scope.isEmpty()) {
-                asked.put(environment, everything ? ImportScope.everything() : scope);
+            if (importedHere.contains(environment) && !today.equals(askedForEverythingOn.get(environment))) {
+                asked.put(environment, ImportScope.everything());
+                everything.add(environment);
+            } else if (!scope.isEmpty()) {
+                asked.put(environment, scope);
             }
         });
+        if (asked.isEmpty()) {
+            return;
+        }
         try {
             int parts = buildTrigger.requestBecauseTheArchitectureWasImported(asked);
-            if (everything) {
-                askedForEverythingOn = today;
-            }
+            everything.forEach(environment -> askedForEverythingOn.put(environment, today));
             log.info("The scheduled import of the environments {} asked for {} part(s) of the documentation to "
-                     + "be built{}.", asked.keySet(), parts, everything ? ", every part as it does once a day" : "");
+                     + "be built{}.", asked.keySet(), parts,
+                    everything.isEmpty() ? "" : ", every part of " + everything + " as it does once a day");
         } catch (RuntimeException e) {
             log.warn("The environments {} were imported, but the documentation they change could not be asked "
                      + "for. The next change asks for it, and every part is asked for once a day.",
