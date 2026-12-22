@@ -93,6 +93,13 @@ final class ImportedData {
     /** Enough components for the current state to get a filter, which a table of more than 15 rows gets. */
     static final int MORE_COMPONENTS = 16;
 
+    /**
+     * A system no index lists, with more runs on DEV than a table shows without a filter. A stage lists every
+     * deployment of its environment, so its page gets the filter; nothing else of the site has a page for it.
+     */
+    static final String UNLISTED_SYSTEM = "batch";
+    static final int UNLISTED_RUNS = 16;
+
     /** Upstream text, which the page shows as text. */
     static final String MARKUP = "<b data-injected>not bold</b>";
 
@@ -295,6 +302,10 @@ final class ImportedData {
         deployment(REACTING_SYSTEM, REACTING_COMPONENT, "dispatch-PROD-2", "STARTED", RUNNING, "PROD", BUILT_VERSION,
                 false);
         deployment(OPS_SYSTEM, BUSY_COMPONENT, "printer-PROD-1", "SUCCESS", PRINTER_ON_PROD, "PROD", "2.0.0", false);
+        for (int run = 1; run <= UNLISTED_RUNS; run++) {
+            deployment(UNLISTED_SYSTEM, "batch-job-%02d".formatted(run), "batch-DEV-%02d".formatted(run), "SUCCESS",
+                    NOW.minus(run, ChronoUnit.HOURS), "DEV", "1.0.%d".formatted(run), false);
+        }
         deployment(CHANGING_SYSTEM, CHANGING_COMPONENT, "intake-REF-1", "SUCCESS", CHANGING_ON_REF, "REF", "1.3.0",
                 false);
     }

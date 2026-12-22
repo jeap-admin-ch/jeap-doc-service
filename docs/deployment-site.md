@@ -111,7 +111,7 @@ See [Generating the documentation](generation.md#what-a-build-is) for what a par
   projects the same way.
 - **The stages are in the shell, and a deployment does not change them.** A stage page reads its list live,
   see [The list of a stage](#the-list-of-a-stage). So a deployment changes the shell only where it adds a system,
-  a component or an active Jira project.
+  a component, an environment or an active Jira project.
 - **A system or Jira project the Deployment Log Service no longer lists** leaves the site. A request for its part
   that is still pending builds a placeholder page, which links to the systems and the changes. The part is
   removed once it has departed - see [Generating the documentation](generation.md#a-part-the-site-no-longer-has).
@@ -242,8 +242,8 @@ keeps its details.
 | Hourly and full              | Every part, as a publication                                                                                      |
 
 A scoped import asks only when it stored something. A deployment changes the pages of its system, the pages of
-the Jira projects its changelog names, and the shell only where it adds a system, a component or an active Jira
-project: the stage pages read their lists live. A system or Jira project the
+the Jira projects its changelog names, and the shell only where it adds a system, a component, an environment or
+an active Jira project: the stage pages read their lists live. A system or Jira project the
 indexes do not list yet has no part; the next hourly import reads the indexes and asks for it.
 
 A part that has never been published is asked for by a scoped import too. The new shell must not replace the

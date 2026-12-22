@@ -633,10 +633,12 @@ deployment's identifier from the page address and reads the details live, from
 [`GET /ui-api/deployment-log/deployments`](api.md#the-details-of-a-deployment). It writes times in the zone the
 generator names as `displayTimeZone` in `site.json`, which is the zone of the lists.
 
-**`jeap-deployment-stage`** is the list of a stage page, with the environment as its body:
-`{"environment":"PROD"}`. Its component reads the list live, from
-[`GET /ui-api/deployment-log/stages`](api.md#the-deployments-of-a-stage), and writes it with the columns of a
-generated list and in the same zone as the details page. It gives the table the sort and filter controls of a
+**`jeap-deployment-stage`** is the list of a stage page, with the environment and the period of the list as its
+body: `{"environment":"PROD","period":"week"}`. The period is worded as in the paragraph above the list, and both
+values are fixed by the configuration, so the block moves with no deployment. Its component reads the list live,
+from [`GET /ui-api/deployment-log/stages`](api.md#the-deployments-of-a-stage), and writes it with the columns of a
+generated list and in the same zone as the details page. It names the period where it says what the list leaves
+out, as the generated lists did. It gives the table the sort and filter controls of a
 generated one once its rows are in. A block that names no environment shows nothing.
 
 **`jeap-version-flow`** is the data of a component's diagram, above its versions:

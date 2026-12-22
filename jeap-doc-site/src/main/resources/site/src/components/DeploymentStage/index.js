@@ -82,11 +82,11 @@ export default function DeploymentStage({entry}) {
     const state = useStage(url);
     const rows = useMemo(() => (state.status === 'loaded' ? rowsOf(state.answer, baseUrl, displayTimeZone) : []),
         [state, baseUrl, displayTimeZone]);
-    const truncation = state.status === 'loaded' ? truncationOf(state.answer, rows.length) : null;
+    const truncation = state.status === 'loaded' ? truncationOf(state.answer, rows.length, entry.period) : null;
     return (
         <div data-pagefind-ignore="all" data-jeap-deployment-stage={state.status}>
             {state.status !== 'loaded' && <p role="status">{MESSAGES[state.status]}</p>}
-            {state.status === 'loaded' && rows.length === 0 && <p>{emptyMessage(entry.environment)}</p>}
+            {state.status === 'loaded' && rows.length === 0 && <p>{emptyMessage(entry)}</p>}
             {rows.length > 0 && <StageTable key={url} rows={rows}/>}
             {truncation && <p><em>{truncation}</em></p>}
         </div>

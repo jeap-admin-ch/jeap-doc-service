@@ -72,6 +72,38 @@ class DeploymentStageControllerTest {
                 """);
     }
 
+    @Test
+    void get_withTheTagOfTheLastAnswer_thenNotModified() {
+        String etag = stage("PROD").getResponse().getHeader(HttpHeaders.ETAG);
+
+        assertThat(mvc.get().uri(UiApiPaths.DEPLOYMENT_STAGE).queryParam("environment", "PROD")
+                .header(HttpHeaders.IF_NONE_MATCH, etag))
+                .hasStatus(304).body().isEmpty();
+    }
+
+    /** A deployment that joins the list changes the tag, so a page that asks again gets the new list. */
+    @Test
+    void get_whenTheListChanged_thenTheOldTagDoesNotMatch() {
+        String etag = stage("PROD").getResponse().getHeader(HttpHeaders.ETAG);
+        when(stages.of("PROD")).thenReturn(Optional.of(new DeploymentLogStages.Stage("PROD", 13, List.of(
+                new DeploymentLogStages.Row(DEPLOYED, DeploymentLogLinks.NONE)))));
+
+        MvcTestResult changed = mvc.get().uri(UiApiPaths.DEPLOYMENT_STAGE).queryParam("environment", "PROD")
+                .header(HttpHeaders.IF_NONE_MATCH, etag).exchange();
+
+        assertThat(changed).hasStatusOk().bodyJson().extractingPath("$.total").isEqualTo(13);
+        assertThat(changed.getResponse().getHeader(HttpHeaders.ETAG)).isNotEqualTo(etag);
+    }
+
+    @Test
+    void head_thenTheTagWithoutTheBody() {
+        MvcTestResult result = mvc.head().uri(UiApiPaths.DEPLOYMENT_STAGE).queryParam("environment", "PROD")
+                .exchange();
+
+        assertThat(result).hasStatusOk();
+        assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).startsWith("W/\"sha256:");
+    }
+
     /** Every stage page asks, so nothing to show is no error a browser would report. */
     @Test
     void get_whenNothingIsShown_thenNoContent() {

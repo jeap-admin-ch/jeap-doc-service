@@ -7,10 +7,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [8.2.0] - 2026-12-22
 
+### Added
+- `GET /ui-api/deployment-log/stages?environment=...`: the recent deployments of all systems on one environment,
+  open and read-only, answered only where a site shows the deployment log.
+
 ### Changed
-- The stage pages of the deployment site read their lists of deployments live from the new
-  `GET /ui-api/deployment-log/stages`, no longer written into the pages. A deployment no longer changes the
-  shell of the site, so the shell is no longer generated for every deployment.
+- The stage pages of the deployment site read their lists of deployments live from that endpoint, no longer
+  written into the pages. A deployment no longer changes the shell of the site, so the shell is no longer
+  generated for every deployment.
 
 ## [8.1.0] - 2026-12-22
 

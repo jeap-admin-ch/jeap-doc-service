@@ -42,6 +42,11 @@ deployment: those the deployment pages in Confluence showed, and no others. It n
 It is open, and answers only where a site shows the deployment log: on an instance without a site of
 `content: deployment-log`, it answers `404` for every deployment.
 
+**So is the list of a stage**, by its stage page: `GET /ui-api/deployment-log/stages?environment={environment}`
+reads the newest stored deployments of one environment, so a deployment changes the list without a build. See
+[the API](api.md#the-deployments-of-a-stage). It is open too, and answers `204` where no site shows the
+deployment log.
+
 ## Three runs
 
 | Run    | When                                                              | What it reads                                                                                                                                                                                      |

@@ -323,7 +323,7 @@ class DeploymentLogContentWriterTest {
                 .contains("The deployments of all systems on REF in the last week, the newest first.")
                 .contains("""
                         ```jeap-deployment-stage
-                        {"environment":"REF"}
+                        {"environment":"REF","period":"week"}
                         ```""")
                 .doesNotContain("s2", "shipping-api", "|");
     }

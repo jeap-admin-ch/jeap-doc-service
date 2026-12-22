@@ -175,9 +175,11 @@ class DeploymentLogDeploymentRepositoryAdapterIT extends PostgresTestContainerBa
         store(subject("count-1", "shipping-c", "ABN-C", since.plusSeconds(60)),
                 subject("count-2", "billing-c", "abn-c", since.plusSeconds(120)),
                 subject("count-3", "billing-c", "DEV-C", since.plusSeconds(180)),
-                subject("count-4", "billing-c", "ABN-C", since.minusSeconds(1)));
+                subject("count-4", "billing-c", "ABN-C", since.minusSeconds(1)),
+                subject("count-5", "billing-c", "ABN-C", since));
 
-        assertThat(deployments.countOnEnvironment("ABN-C", since)).isEqualTo(2);
+        assertThat(deployments.countOnEnvironment("ABN-C", since))
+                .describedAs("one that started at the moment counts, as it is listed").isEqualTo(3);
         assertThat(deployments.countOnEnvironment("QA-C", since)).isZero();
     }
 

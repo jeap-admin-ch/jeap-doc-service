@@ -13,8 +13,9 @@ const DEPLOYED = {
     links: {system: 'systems/orders/', component: 'systems/orders/components/orders-api/'},
 };
 
-test('the placeholder names the stage, and anything else is not one', () => {
-    assert.deepEqual(readStageEntry('{"environment":"PROD"}\n'), {environment: 'PROD'});
+test('the placeholder names the stage and its period, and anything else is not one', () => {
+    assert.deepEqual(readStageEntry('{"environment":"PROD","period":"week"}\n'), {environment: 'PROD', period: 'week'});
+    assert.deepEqual(readStageEntry('{"environment":"PROD"}'), {environment: 'PROD', period: null});
     assert.equal(readStageEntry('{"environment":" "}'), null);
     assert.equal(readStageEntry('{"environment":7}'), null);
     assert.equal(readStageEntry('{not json'), null);
@@ -86,9 +87,12 @@ test('the identifier is encoded in the link to its details', () => {
     assert.equal(row.cells[0].to, `${BASE}deployment/?id=a%20b%26c`);
 });
 
-test('what the list leaves out is said, and nothing where it leaves out nothing', () => {
-    assert.equal(truncationOf({total: 120}, 50), '50 of 120 deployments are shown; 70 more are not listed.');
-    assert.equal(truncationOf({total: 50}, 50), null);
-    assert.equal(truncationOf({}, 3), null);
-    assert.equal(emptyMessage('PROD'), 'No deployment started on PROD in this period.');
+test('what the list leaves out is said as the generated lists said it, and nothing where it leaves out nothing', () => {
+    assert.equal(truncationOf({total: 120}, 50, 'week'),
+        '50 of 120 deployments in the last week are shown; 70 more are not listed.');
+    assert.equal(truncationOf({total: 120}, 50, null), '50 of 120 deployments are shown; 70 more are not listed.');
+    assert.equal(truncationOf({total: 50}, 50, 'week'), null);
+    assert.equal(truncationOf({}, 3, 'week'), null);
+    assert.equal(emptyMessage({environment: 'PROD', period: '2 weeks'}), 'No deployment started on PROD in the last 2 weeks.');
+    assert.equal(emptyMessage({environment: 'PROD', period: null}), 'No deployment started on PROD in this period.');
 });

@@ -23,18 +23,29 @@ export const NOT_KNOWN = '-';
 export const MESSAGES = {
     loading: 'Loading the deployments…',
     unavailable: 'The deployments could not be loaded. Reload the page to try again.',
-    none: 'The Deployment Log Service lists no deployments for this stage.',
+    none: 'The Deployment Log Service no longer lists this stage.',
 };
 
-/** The placeholder, or null where the block is not one. */
+/**
+ * The placeholder, or null where the block is not one. `period` is the period the list covers, in the words the
+ * generated lists used ("week", "2 weeks"); null where the block names none.
+ */
 export function readStageEntry(text) {
     try {
         const entry = JSON.parse(String(text).trim());
-        return entry && typeof entry === 'object' && typeof entry.environment === 'string'
-               && entry.environment.trim() !== '' ? {environment: entry.environment} : null;
+        if (!entry || typeof entry !== 'object' || typeof entry.environment !== 'string'
+            || entry.environment.trim() === '') {
+            return null;
+        }
+        const period = typeof entry.period === 'string' && entry.period.trim() !== '' ? entry.period : null;
+        return {environment: entry.environment, period};
     } catch {
         return null;
     }
+}
+
+function within(period) {
+    return period ? ` in the last ${period}` : '';
 }
 
 /** Where the list of the stage is read. */
@@ -85,16 +96,15 @@ export function rowsOf(answer, baseUrl, timeZone) {
         });
 }
 
-/**
- * What the list leaves out: nothing where it shows every deployment of the period. Unlike the generated lists, it
- * does not name the period, which the paragraph above the list states.
- */
-export function truncationOf(answer, shown) {
+/** What the list leaves out, as the generated lists said it: nothing where it shows every deployment of the period. */
+export function truncationOf(answer, shown, period) {
     const total = Number.isInteger(answer?.total) ? answer.total : shown;
-    return total > shown ? `${shown} of ${total} deployments are shown; ${total - shown} more are not listed.` : null;
+    return total > shown
+        ? `${shown} of ${total} deployments${within(period)} are shown; ${total - shown} more are not listed.`
+        : null;
 }
 
-/** What the page says where the stage has no deployment in the period. */
-export function emptyMessage(environment) {
-    return `No deployment started on ${environment} in this period.`;
+/** What the page says where the stage has no deployment in the period, as the generated pages said it. */
+export function emptyMessage(entry) {
+    return `No deployment started on ${entry.environment}${within(entry.period) || ' in this period'}.`;
 }

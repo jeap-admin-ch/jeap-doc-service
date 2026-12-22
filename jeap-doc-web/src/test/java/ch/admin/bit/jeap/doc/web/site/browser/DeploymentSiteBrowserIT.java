@@ -248,6 +248,24 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
                 page.url().substring(0, page.url().indexOf(ROOT)) + "/ui-api/deployment-log/stages?environment=PROD"
                 + " false");
 
+        // Within the shell the router changes the page, so React unmounts a list the controls have changed: to DEV,
+        // whose list is long enough for the filter, and back, without a page load either way.
+        markThisPageLoad();
+        page.locator("nav.menu a.menu__link[href='" + ROOT + "/stages/dev/']").click();
+        page.waitForURL(url -> url.endsWith(ROOT + "/stages/dev/"));
+        Locator dev = page.locator("[data-jeap-deployment-stage='loaded']");
+        PlaywrightAssertions.assertThat(dev.locator("tbody tr")).not().hasCount(0);
+        dev.locator("input.jeapTableFilterInput").fill("batch-job-03");
+        PlaywrightAssertions.assertThat(dev.locator("tbody tr:visible")).hasCount(1);
+        PlaywrightAssertions.assertThat(dev.locator("tbody tr:visible mark").first()).isVisible();
+        PlaywrightAssertions.assertThat(dev.locator("tbody tr:visible td").nth(2)).hasText("batch-job-03");
+        page.goBack();
+        page.waitForURL(url -> url.endsWith(ROOT + "/stages/prod/"));
+        PlaywrightAssertions.assertThat(page.locator("[data-jeap-deployment-stage='loaded'] tbody tr"))
+                .hasCount(newestFirst.size());
+        assertThat(page.evaluate("() => window.jeapJourneyMark === true"))
+                .describedAs("the router, not a page load, between the stages").isEqualTo(true);
+
         page.locator("article a[href='" + DETAILS + "?id=" + EXTERNAL_ID + "']").click();
         page.waitForURL(url -> url.contains("/deployment/?id=" + EXTERNAL_ID));
         PlaywrightAssertions.assertThat(details("loaded").locator("h1")).containsText("orders-api (PROD)");

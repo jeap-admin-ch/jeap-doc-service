@@ -678,7 +678,7 @@ public class DeploymentLogContentWriter implements ContentWriter {
                     .heading(1, "Deployments on %s".formatted(environment.name()))
                     .paragraph("The deployments of all systems on %s in the last %s, the newest first."
                             .formatted(environment.name(), period))
-                    .fence(STAGE_LANGUAGE, stageEntry(environment));
+                    .fence(STAGE_LANGUAGE, stageEntry(environment, period));
             write(stages.resolve(slugOf(path.get()) + MD), page);
         }
         if (links.isEmpty()) {
@@ -689,9 +689,16 @@ public class DeploymentLogContentWriter implements ContentWriter {
         write(stages.resolve(INDEX_FILE), index);
     }
 
-    /** What the placeholder of a stage names: the environment, spelt as the Deployment Log Service lists it. */
-    static String stageEntry(Environment environment) {
-        return JSON.writeValueAsString(Map.of("environment", environment.name()));
+    /**
+     * What the placeholder of a stage names: the environment, spelt as the Deployment Log Service lists it, and the
+     * period its list covers, in the words of the paragraph above it. Both are fixed by the configuration, so the
+     * placeholder moves with neither the time nor a deployment.
+     */
+    static String stageEntry(Environment environment, String period) {
+        Map<String, String> entry = new LinkedHashMap<>();
+        entry.put("environment", environment.name());
+        entry.put("period", period);
+        return JSON.writeValueAsString(entry);
     }
 
     private Period periodOfStages() {
