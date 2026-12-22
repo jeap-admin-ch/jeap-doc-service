@@ -155,26 +155,37 @@ public class DeploymentLogPages {
     }
 
     /** When the overview per stage starts: its own period, at most the time window. */
-    public Instant stageSince(DeploymentLogSitePlan plan) {
-        Instant own = back(plan.generatedAt(), properties.getOverview().getMaxAge());
-        return own.isAfter(plan.since()) ? own : plan.since();
+    public Instant stageSince(Instant now) {
+        Instant own = back(now, properties.getOverview().getMaxAge());
+        Instant window = back(now, properties.getMaxAge());
+        return own.isAfter(window) ? own : window;
     }
 
-    /** The recent deployments of all systems on each environment, by environment name. */
-    public Map<String, Listing<DeploymentLogEntry>> stages(DeploymentLogSitePlan plan) {
-        Instant since = stageSince(plan);
-        Map<String, Long> totals = new HashMap<>();
-        for (DeploymentLogActivity activity : deployments.activitySince(since)) {
-            totals.merge(DeploymentLogSlugs.keyOf(activity.environment()), activity.deployments(), Long::sum);
+    /**
+     * The recent deployments of all systems on one environment, as of now. Read by a stage page in the reader's
+     * browser rather than written into it: every deployment changes this list, and a page that carried it would
+     * be generated again for every deployment.
+     *
+     * @param environment the environment's name, ignoring case
+     * @return empty where the Deployment Log Service lists no environment of this name
+     */
+    public Optional<Listing<DeploymentLogEntry>> stage(String environment, Instant now) {
+        if (environment == null || environment.isBlank()) {
+            return Optional.empty();
         }
-        Map<String, Listing<DeploymentLogEntry>> stages = new LinkedHashMap<>();
-        for (Environment environment : plan.environments().environments()) {
-            List<DeploymentLogEntry> entries = entriesOf(deployments.latestOnEnvironment(environment.name(), since,
-                    properties.getOverview().getMaxRows()));
-            stages.put(environment.name(), new Listing<>(entries,
-                    totals.getOrDefault(DeploymentLogSlugs.keyOf(environment.name()), 0L)));
+        Optional<Environment> named = environments().named(environment.strip());
+        if (named.isEmpty()) {
+            return Optional.empty();
         }
-        return stages;
+        Instant since = stageSince(now);
+        String key = DeploymentLogSlugs.keyOf(named.get().name());
+        long total = deployments.activitySince(since).stream()
+                .filter(activity -> key.equals(DeploymentLogSlugs.keyOf(activity.environment())))
+                .mapToLong(DeploymentLogActivity::deployments)
+                .sum();
+        List<DeploymentLogEntry> entries = entriesOf(deployments.latestOnEnvironment(named.get().name(), since,
+                properties.getOverview().getMaxRows()));
+        return Optional.of(new Listing<>(entries, total));
     }
 
     /**

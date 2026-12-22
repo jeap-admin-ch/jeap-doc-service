@@ -93,6 +93,13 @@ public class DeploymentLogContentWriter implements ContentWriter {
     /** The block the site template's {@code VersionFlow} component draws a component's diagram from. */
     static final String VERSION_FLOW_LANGUAGE = "jeap-version-flow";
 
+    /**
+     * The placeholder of a stage's list of deployments, which the site template's {@code DeploymentStage}
+     * component reads live: every deployment changes the list, and a page carrying it was generated again for
+     * every deployment, and the shell with it.
+     */
+    static final String STAGE_LANGUAGE = "jeap-deployment-stage";
+
     /** The key of {@code site.json} that names the zone the details page writes its times in. */
     static final String DISPLAY_TIME_ZONE = "displayTimeZone";
 
@@ -657,7 +664,6 @@ public class DeploymentLogContentWriter implements ContentWriter {
                 .heading(1, STAGES_LABEL)
                 .paragraph("The deployments of all systems on one stage in the last %s.".formatted(period));
         List<Markdown> links = new ArrayList<>();
-        Map<String, Listing<DeploymentLogEntry>> listings = pages.stages(plan);
         List<Environment> environments = plan.environments().environments();
         for (int position = 0; position < environments.size(); position++) {
             Environment environment = environments.get(position);
@@ -666,22 +672,13 @@ public class DeploymentLogContentWriter implements ContentWriter {
                 continue;
             }
             links.add(Md.link(path.get(), environment.name()));
-            Listing<DeploymentLogEntry> listing = listings.get(environment.name());
+            // The list itself is read live, see STAGE_LANGUAGE: what is written here moves only with the stages.
             MarkdownWriter page = new MarkdownWriter()
                     .frontMatter(pageFrontMatter(environment.name(), path.get(), position + 1, writing))
                     .heading(1, "Deployments on %s".formatted(environment.name()))
                     .paragraph("The deployments of all systems on %s in the last %s, the newest first."
-                            .formatted(environment.name(), period));
-            if (listing.shown().isEmpty()) {
-                page.paragraph("No deployment started on %s in the last %s.".formatted(environment.name(), period));
-            } else {
-                page.table(List.of(STARTED, SYSTEM, COMPONENT, VERSION, TYPES, STATE, DURATION, STARTED_BY),
-                        listing.shown().stream().map(entry -> List.of(started(entry), systemOf(plan, entry),
-                                componentOf(plan, entry), versionOf(entry), typesOf(entry),
-                                Md.textOr(entry.state(), MarkdownWriter.NOT_KNOWN), durationOf(entry),
-                                Md.textOr(entry.startedBy(), MarkdownWriter.NOT_KNOWN))).toList());
-                truncation(page, listing, "deployments", periodOfStages());
-            }
+                            .formatted(environment.name(), period))
+                    .fence(STAGE_LANGUAGE, stageEntry(environment));
             write(stages.resolve(slugOf(path.get()) + MD), page);
         }
         if (links.isEmpty()) {
@@ -690,6 +687,11 @@ public class DeploymentLogContentWriter implements ContentWriter {
             index.bulletList(links);
         }
         write(stages.resolve(INDEX_FILE), index);
+    }
+
+    /** What the placeholder of a stage names: the environment, spelt as the Deployment Log Service lists it. */
+    static String stageEntry(Environment environment) {
+        return JSON.writeValueAsString(Map.of("environment", environment.name()));
     }
 
     private Period periodOfStages() {

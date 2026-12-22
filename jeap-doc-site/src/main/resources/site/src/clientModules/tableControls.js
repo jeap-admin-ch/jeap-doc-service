@@ -300,18 +300,34 @@ function enhance(table) {
     });
 }
 
+function controlsOf(table) {
+    if (isCandidate(table)) {
+        enhance(table);
+    }
+    // After enhance, which reads the rows once for the filter: the chip's label is not row text.
+    // Every table, including the grouped one enhance leaves alone - a long cell is long there too.
+    collapseCells(table);
+}
+
+/**
+ * The same for a table a component renders after the route has updated, such as a list read live. The component
+ * must not render the rows again afterwards: the controls move them.
+ */
+export function enhanceTable(table) {
+    try {
+        controlsOf(table);
+    } catch (error) {
+        console.error('The table could not be made sortable.', error);
+    }
+}
+
 export default {
     onRouteDidUpdate() {
         try {
             document.querySelectorAll('.theme-doc-markdown table').forEach((table) => {
                 // React owns the viewer's live rows, including their sorting and filtering.
                 if (table.hasAttribute('data-reaction-table')) return;
-                if (isCandidate(table)) {
-                    enhance(table);
-                }
-                // After enhance, which reads the rows once for the filter: the chip's label is not row text.
-                // Every table, including the grouped one enhance leaves alone - a long cell is long there too.
-                collapseCells(table);
+                controlsOf(table);
             });
         } catch (error) {
             // A defect in this file: the browser suite asserts the console is empty.

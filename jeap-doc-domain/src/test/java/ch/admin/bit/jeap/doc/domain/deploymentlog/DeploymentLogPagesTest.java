@@ -206,22 +206,31 @@ class DeploymentLogPagesTest {
     }
 
     @Test
-    void stages_thenTheRecentDeploymentsOfEverySystemPerEnvironmentWithinTheOverviewPeriod() {
+    void stage_thenTheRecentDeploymentsOfEverySystemOnTheEnvironmentWithinTheOverviewPeriod() {
         properties.getOverview().setMaxRows(1);
         stored.deployments(
                 entry("s1", "Shipping", "shipping-api", "REF", daysAgo(1)),
                 entry("o1", "orders", "orders-api", "REF", daysAgo(2)),
                 entry("o2", "orders", "orders-api", "REF", daysAgo(10)));
         DeploymentLogPages pages = pages();
-        DeploymentLogSitePlan plan = pages.plan(NOW);
 
-        Map<String, Listing<DeploymentLogEntry>> stages = pages.stages(plan);
+        Listing<DeploymentLogEntry> ref = pages.stage("REF", NOW).orElseThrow();
 
-        assertThat(pages.stageSince(plan)).isEqualTo(startOfTheDay(7));
-        assertThat(stages).containsOnlyKeys("DEV", "REF", "PROD");
-        assertThat(stages.get("REF").shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1");
-        assertThat(stages.get("REF").total()).describedAs("the one ten days ago is not counted").isEqualTo(2);
-        assertThat(stages.get("PROD").shown()).isEmpty();
+        assertThat(pages.stageSince(NOW)).isEqualTo(startOfTheDay(7));
+        assertThat(ref.shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1");
+        assertThat(ref.total()).describedAs("the one ten days ago is not counted").isEqualTo(2);
+        assertThat(pages.stage("PROD", NOW).orElseThrow().shown()).isEmpty();
+    }
+
+    /** A stage the Deployment Log Service does not list has no page, and nothing is answered for it. */
+    @Test
+    void stage_whenTheEnvironmentIsNotListed_thenNothing() {
+        stored.deployments(entry("s1", "Shipping", "shipping-api", "QA", daysAgo(1)));
+        DeploymentLogPages pages = pages();
+
+        assertThat(pages.stage("QA", NOW)).isEmpty();
+        assertThat(pages.stage(" ", NOW)).isEmpty();
+        assertThat(pages.stage(null, NOW)).isEmpty();
     }
 
     /** A deployment stored under another case than its stage is counted there, and so listed there too. */
@@ -233,11 +242,12 @@ class DeploymentLogPagesTest {
         DeploymentLogSitePlan plan = pages.plan(NOW);
 
         Listing<DeploymentLogEntry> history = pages.history(plan, plan.system("Shipping").orElseThrow(), REF);
-        Map<String, Listing<DeploymentLogEntry>> stages = pages.stages(plan);
+        Listing<DeploymentLogEntry> stage = pages.stage("ref", NOW).orElseThrow();
 
         assertThat(history.shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1", "s2");
         assertThat(history.total()).isEqualTo(2);
-        assertThat(stages.get("REF").shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1", "s2");
+        assertThat(stage.shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1", "s2");
+        assertThat(stage.total()).isEqualTo(2);
     }
 
     /** The overview per stage is never longer than the time window, whatever its own period says. */
@@ -246,7 +256,7 @@ class DeploymentLogPagesTest {
         properties.setMaxAge(java.time.Period.ofDays(3));
         DeploymentLogPages pages = pages();
 
-        assertThat(pages.stageSince(pages.plan(NOW))).isEqualTo(startOfTheDay(3));
+        assertThat(pages.stageSince(NOW)).isEqualTo(startOfTheDay(3));
     }
 
     @Test

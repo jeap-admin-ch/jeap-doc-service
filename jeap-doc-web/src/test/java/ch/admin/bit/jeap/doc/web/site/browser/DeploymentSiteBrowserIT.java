@@ -187,9 +187,18 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
      * a Jira project are separate builds, so every step into another part loads a page rather than being routed by
      * a build that knows only its own part; the sidebar of a system or a Jira project shows its own pages and the
      * way back to the start page, the systems, the stages and the changes.
+     * <p>
+     * A stage's list is read live, without a token, and has the columns and the table controls of a generated
+     * one; its links lead into the parts of the site as the generated list's did.
      */
     @Test
     void aReaderGoesFromTheShellToASystemAStageAndADeploymentAndBack() {
+        List<String> stageRequests = new CopyOnWriteArrayList<>();
+        page.onRequest(request -> {
+            if (request.url().contains("/ui-api/deployment-log/stages")) {
+                stageRequests.add(request.url() + " " + request.headers().containsKey("authorization"));
+            }
+        });
         open(ROOT + "/");
         Locator sidebar = page.locator("nav.menu");
         sidebar.locator("a[href='" + ROOT + "/systems/']").click();
@@ -217,6 +226,21 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
         page.locator("article a[href='" + ROOT + "/stages/prod/']").click();
         page.waitForURL(url -> url.endsWith(ROOT + "/stages/prod/"));
         PlaywrightAssertions.assertThat(page.locator("article h1").first()).hasText("Deployments on PROD");
+        Locator stage = page.locator("[data-jeap-deployment-stage='loaded']");
+        PlaywrightAssertions.assertThat(stage.locator("thead th")).hasText(new String[]{
+                "Started", "System", "Component", "Version", "Types", "State", "Duration", "Started by"});
+        Locator deployed = stage.locator("tbody tr", new Locator.LocatorOptions().setHasText("2.4.0"));
+        PlaywrightAssertions.assertThat(deployed.locator("td")).hasText(new String[]{
+                DisplayTime.of(STARTED_AT), "orders", "orders-api", "2.4.0", "CODE", "SUCCESS", "3 min 5 s",
+                "pipeline"});
+        assertThat(deployed.locator("td").nth(1).locator("a").getAttribute("href")).isEqualTo(OVERVIEW);
+        assertThat(deployed.locator("td").nth(2).locator("a").getAttribute("href")).isEqualTo(COMPONENT_PAGE);
+        // Sortable as a generated table is, and marked as no part of the page's own text.
+        PlaywrightAssertions.assertThat(stage.locator("table")).hasAttribute("data-jeap-doc-table-controls", "true");
+        PlaywrightAssertions.assertThat(stage).hasAttribute("data-pagefind-ignore", "all");
+        assertThat(stageRequests).containsExactly(
+                page.url().substring(0, page.url().indexOf(ROOT)) + "/ui-api/deployment-log/stages?environment=PROD"
+                + " false");
 
         page.locator("article a[href='" + DETAILS + "?id=" + EXTERNAL_ID + "']").click();
         page.waitForURL(url -> url.contains("/deployment/?id=" + EXTERNAL_ID));

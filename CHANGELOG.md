@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.0] - 2026-12-22
+
+### Changed
+- The stage pages of the deployment site read their lists of deployments live from the new
+  `GET /ui-api/deployment-log/stages`, no longer written into the pages. A deployment no longer changes the
+  shell of the site, so the shell is no longer generated for every deployment.
+
 ## [8.1.0] - 2026-12-22
 
 ### Changed

@@ -99,8 +99,9 @@ every other method. `/api/**` stays "a bearer token, always", without an excepti
 `/ui-api` answers what the open sites would not show: the live status of a site (see below), the governance
 excerpt of a system, which repeats what the governance site publishes, when the components of a system were
 last seen, which the component pages printed themselves before and which is answered only for an environment a
-site documents, and the deployment excerpt of components and
-the details of a deployment, both answered only where a site shows the deployment log. Only the fields the
+site documents, and the deployment excerpt of components,
+the details of a deployment and the recent deployments of a stage, each answered only where a site shows the
+deployment log. Only the fields the
 deployment pages in Confluence showed are public, from a fixed list: importing a new upstream field does not
 publish it. See [The REST API](api.md).
 

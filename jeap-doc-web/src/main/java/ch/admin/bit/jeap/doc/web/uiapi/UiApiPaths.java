@@ -18,6 +18,8 @@ public final class UiApiPaths {
     /** The system is a query parameter, as everywhere else in the API: a name may hold what a path cannot. */
     public static final String GOVERNANCE_EXCERPT = UI_API + "/excerpts/governance/systems";
     public static final String DEPLOYMENT_DETAILS = UI_API + "/deployment-log/deployments";
+    /** The environment is a query parameter, like the details' identifier. */
+    public static final String DEPLOYMENT_STAGE = UI_API + "/deployment-log/stages";
     /** The components are query parameters, one {@code component} each. */
     public static final String DEPLOYMENT_EXCERPT = UI_API + "/excerpts/deployments";
     /** The environment and the system are query parameters, like the excerpts' system. */

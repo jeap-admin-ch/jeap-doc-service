@@ -3,10 +3,12 @@ import CodeBlock from '@theme-original/CodeBlock';
 import ReactionViewer from '../../components/ReactionViewer';
 import Excerpts from '../../components/Excerpts';
 import DeploymentDetails from '../../components/DeploymentDetails';
+import DeploymentStage from '../../components/DeploymentStage';
 import VersionFlow from '../../components/VersionFlow';
 import LastSeen from '../../components/LastSeen';
 import {readEntry} from '../../components/Excerpts/model.mjs';
 import {readLastSeenEntry} from '../../components/LastSeen/model.mjs';
+import {readStageEntry} from '../../components/DeploymentStage/model.mjs';
 
 export default function CodeBlockWrapper(props) {
     const excerpts = useMemo(() => (props.className === 'language-jeap-excerpts' ? readEntry(props.children) : undefined),
@@ -23,6 +25,11 @@ export default function CodeBlockWrapper(props) {
     // The placeholder of the deployment details page: the details are read in the browser, never shown as code.
     if (props.className === 'language-jeap-deployment-details') {
         return <DeploymentDetails/>;
+    }
+    // The list of a stage page, read live: never shown as code, and nothing where the block names no stage.
+    if (props.className === 'language-jeap-deployment-stage') {
+        const stage = readStageEntry(props.children);
+        return stage ? <DeploymentStage entry={stage}/> : null;
     }
     // The version flows of a component page, drawn from the data in the block rather than shown as it.
     if (props.className === 'language-jeap-version-flow') {

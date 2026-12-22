@@ -56,7 +56,7 @@ an earlier one gets a numbered slug, such as `orders-2`, and a name without a le
 | History         | `systems/<system>/history/<environment>/`  | The deployments of the system on one environment, the newest first. Only where the system has a deployment there                                                                    |
 | Component       | `systems/<system>/components/<component>/` | The versions of the component as they moved through the stages, the most recently deployed first, each with its latency and its deployments. Only for a component with a deployment |
 | Stages          | `stages/`                                  | Every environment, in staging order                                                                                                                                                 |
-| Stage           | `stages/<environment>/`                    | The recent deployments of all systems on one environment, the newest first                                                                                                          |
+| Stage           | `stages/<environment>/`                    | The recent deployments of all systems on one environment, the newest first, read live - see below                                                                                   |
 | Changes         | `changes/`                                 | Every Jira project with an issue deployed within `changes.activity-period`                                                                                                          |
 | Jira project    | `changes/<project>/`                       | The issues of the project deployed recently, those not yet on a productive environment first, with the highest stage each reached and failed on                                     |
 | Jira issue      | `changes/<project>/<issue>/`               | The deployments whose changelog names the issue, the newest first. Only for the most recently active issues                                                                         |
@@ -109,7 +109,9 @@ See [Generating the documentation](generation.md#what-a-build-is) for what a par
   entry in the navigation. A project that turns inactive leaves the site like a project the index no longer
   lists, and comes back with its next deployment. The Confluence pages of the Deployment Log Service list the
   projects the same way.
-- **The stages are in the shell.** A deployment changes them in any case.
+- **The stages are in the shell, and a deployment does not change them.** A stage page reads its list live,
+  see [The list of a stage](#the-list-of-a-stage). So a deployment changes the shell only where it adds a system,
+  a component or an active Jira project.
 - **A system or Jira project the Deployment Log Service no longer lists** leaves the site. A request for its part
   that is still pending builds a placeholder page, which links to the systems and the changes. The part is
   removed once it has departed - see [Generating the documentation](generation.md#a-part-the-site-no-longer-has).
@@ -133,6 +135,20 @@ with few headings, so the table of contents on the right would only take width f
 hides it (`hide_table_of_contents`) and asks the site template for the whole width (`wideContent` in
 `site.json`), so that the columns wrap as little as the window allows. Other sites keep the theme's reading
 width.
+
+## The list of a stage
+
+A stage page reads its list of deployments once it has loaded, from
+[`GET /ui-api/deployment-log/stages`](api.md#the-deployments-of-a-stage), rather than carrying it. Every
+deployment changed the list, so the stage pages were generated again for every deployment, and the whole shell
+with them. The page now carries its heading, the period it covers and a placeholder that names its environment.
+
+The list has the columns the generated one had: the start, linking to the deployment's details, the system and
+the component, each linking to its page, the version, the deployment types, the state, the duration and who
+started it. Below it, the page says how many deployments of the period are not listed. The list can be sorted
+and filtered as a generated table can. The search finds the page by its heading and its period, not by the
+deployments it lists: it indexes the Markdown, and skips the placeholder as it skips every fence. Without
+JavaScript, or where the read fails, the page says so.
 
 ## The details of a deployment
 
@@ -226,7 +242,8 @@ keeps its details.
 | Hourly and full              | Every part, as a publication                                                                                      |
 
 A scoped import asks only when it stored something. A deployment changes the pages of its system, the pages of
-the Jira projects its changelog names, and the shell's lists, and nothing else. A system or Jira project the
+the Jira projects its changelog names, and the shell only where it adds a system, a component or an active Jira
+project: the stage pages read their lists live. A system or Jira project the
 indexes do not list yet has no part; the next hourly import reads the indexes and asks for it.
 
 A part that has never been published is asked for by a scoped import too. The new shell must not replace the

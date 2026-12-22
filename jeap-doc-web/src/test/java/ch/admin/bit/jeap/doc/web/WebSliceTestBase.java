@@ -12,6 +12,7 @@ import ch.admin.bit.jeap.doc.domain.architecture.imports.ArchitectureImportQueue
 import ch.admin.bit.jeap.doc.domain.custom.CustomDocumentationRemoval;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentExcerpts;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogDetails;
+import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogStages;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportPickup;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogImportStatus;
 import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogWebhook;
@@ -104,6 +105,8 @@ public abstract class WebSliceTestBase {
     protected DeploymentLogImportPickup deploymentLogImportPickup;
     @MockitoBean
     protected DeploymentLogDetails deploymentLogDetails;
+    @MockitoBean
+    protected DeploymentLogStages deploymentLogStages;
     @MockitoBean
     protected DeploymentExcerpts deploymentExcerpts;
     @MockitoBean

@@ -81,6 +81,7 @@ class SecurityChainIT extends DocServiceIntegrationTestBase {
             "/ui-api/excerpts/governance/systems?system=orders,               204",
             "/ui-api/excerpts/deployments?component=orders-api,               204",
             "/ui-api/deployment-log/deployments?externalId=orders-api-PROD-1, 404",
+            "/ui-api/deployment-log/stages?environment=PROD,                  204",
             "/ui-api/architecture/component-sightings?environment=dev&system=orders, 204"})
     void uiApi_isOpenForReadsAndClosedForWrites(String path, int readStatus) {
         for (HttpMethod read : new HttpMethod[]{HttpMethod.GET, HttpMethod.HEAD}) {

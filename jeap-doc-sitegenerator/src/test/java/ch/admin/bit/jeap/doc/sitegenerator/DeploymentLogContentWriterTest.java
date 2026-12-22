@@ -309,17 +309,31 @@ class DeploymentLogContentWriterTest {
                 .contains("1 of 2 deployments in the last 12 months are shown; 1 more are not listed.");
     }
 
+    /**
+     * A stage's list is read live: the page carries the placeholder that names its environment, and no deployment
+     * - so a deployment does not change it.
+     */
     @Test
-    void write_thenTheStagesAndTheChangesLinkToTheSystemsComponentsAndDetails() throws IOException {
+    void write_thenAStagePageNamesItsEnvironmentForTheListReadLive() throws IOException {
         landscape();
 
         writer().write(SITE, wholeSite(), content, NOW);
 
         assertThat(Files.readString(tree().resolve("stages/ref.md")))
                 .contains("The deployments of all systems on REF in the last week, the newest first.")
-                .contains("[Shipping](/systems/shipping/)")
-                .contains("[shipping-api](/systems/shipping/components/shipping-api/)")
-                .contains("(/deployment/?id=s2)");
+                .contains("""
+                        ```jeap-deployment-stage
+                        {"environment":"REF"}
+                        ```""")
+                .doesNotContain("s2", "shipping-api", "|");
+    }
+
+    @Test
+    void write_thenTheChangesLinkToTheIssuesAndDetails() throws IOException {
+        landscape();
+
+        writer().write(SITE, wholeSite(), content, NOW);
+
         assertThat(Files.readString(tree().resolve("changes/ship/index.md")))
                 .contains("| Issue | Reached | Failed higher | Latest deployment | Deployments |")
                 .contains("[SHIP-7](https://jira.example.com/browse/SHIP-7)")
@@ -565,9 +579,6 @@ class DeploymentLogContentWriterTest {
         assertThat(Files.readString(tree().resolve("index.md"))).contains("[Systems](/systems/)");
         assertThat(Files.readString(tree().resolve("systems/index.md")))
                 .contains("[Shipping](pathname:///docs/site/deployments/systems/shipping/)");
-        assertThat(Files.readString(tree().resolve("stages/ref.md")))
-                .contains("[shipping-api](pathname:///docs/site/deployments/systems/shipping/components/shipping-api/)")
-                .contains("(/deployment/?id=s2)");
         assertThat(Files.readString(tree().resolve("changes/index.md")))
                 .contains("[SHIP](pathname:///docs/site/deployments/changes/ship/)");
     }
@@ -663,11 +674,12 @@ class DeploymentLogContentWriterTest {
     }
 
     /**
-     * What a part is built for: a deployment of another system changes the shell's lists and that system's pages,
-     * and neither the content nor the digest of this system's part.
+     * What a part is built for: a deployment of another system changes that system's pages, and neither the
+     * content nor the digest of this system's part. Nor the shell's: its stages read their lists live.
      */
     @Test
-    void write_whenAnotherSystemIsDeployed_thenTheContentAndTheDigestOfASystemsPartStayTheSame() throws IOException {
+    void write_whenAnotherSystemIsDeployed_thenTheContentAndTheDigestOfASystemsPartAndTheShellStayTheSame()
+            throws IOException {
         landscape();
         Path before = Files.createDirectories(content.resolve("before"));
         Path after = Files.createDirectories(content.resolve("after"));
@@ -694,8 +706,8 @@ class DeploymentLogContentWriterTest {
         assertThat(ContentDigest.of(after, volatileOf(later), "1.0.0"))
                 .isEqualTo(ContentDigest.of(before, volatileOf(NOW), "1.0.0"));
         assertThat(ContentDigest.of(shellAfter, volatileOf(later), "1.0.0"))
-                .describedAs("the shell lists the deployment on its stage")
-                .isNotEqualTo(ContentDigest.of(shellBefore, volatileOf(NOW), "1.0.0"));
+                .describedAs("the shell's stages read their lists live")
+                .isEqualTo(ContentDigest.of(shellBefore, volatileOf(NOW), "1.0.0"));
     }
 
     /** The timestamps of a run that the digest leaves out, as {@code SiteSources} hands them over. */

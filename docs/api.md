@@ -782,6 +782,7 @@ refused. Nothing below it answers what the open sites would not show.
 | `GET /ui-api/excerpts/governance/systems?system={system}`                                | The governance excerpt of a system, which its architecture pages show - see below                                                                                                                    |
 | `GET /ui-api/excerpts/deployments?component={component}`                                 | The deployment excerpt of components, which their system's and their own architecture pages show - see below                                                                                         |
 | `GET /ui-api/deployment-log/deployments?externalId={externalId}`                         | One deployment of the Deployment Log Service, which the details page of a deployment shows - see below                                                                                               |
+| `GET /ui-api/deployment-log/stages?environment={environment}`                            | The recent deployments of all systems on one environment, which a stage page of the deployment site shows - see below                                                                                |
 | `GET /ui-api/architecture/component-sightings?environment={environment}&system={system}` | When the components of a system were last seen, which their architecture pages show - see below                                                                                                      |
 
 The live status is answered whether or not the site has been published, so a site that has never been generated
@@ -948,6 +949,37 @@ deployment the import stored is answered at once, without a site being rebuilt.
   or no identifier is named - and **where no site shows the deployment log**, whatever is stored. Nothing below
   `/ui-api` answers what the open sites would not show: on an instance without a site of
   `content: deployment-log`, every deployment is answered with `404`.
+
+### The deployments of a stage
+
+`GET /ui-api/deployment-log/stages?environment={environment}` is what a stage page of the
+[deployment site](deployment-site.md#its-pages) shows: the newest deployments of all systems on one environment.
+`environment` is the environment's name as the Deployment Log Service lists it, matched ignoring case. It is
+answered from the deployments the [deployment-log import](deployment-log-import.md) stored, **never from the
+Deployment Log Service**. The list is read rather than written into the page because every deployment changes it:
+a page that carried it was generated again for every deployment, and with it the shell of the site.
+
+```json
+{
+  "environment": "PROD", "total": 120,
+  "deployments": [
+    {"externalId": "orders-api-PROD-41", "undeployment": false, "state": "SUCCESS",
+     "startedAt": "2026-10-20T14:12:00Z", "endedAt": "2026-10-20T14:15:05Z", "startedBy": "pipeline",
+     "system": "orders", "component": "orders-api", "deploymentTypes": ["CODE"], "version": "2.4.0",
+     "links": {"system": "systems/orders/", "component": "systems/orders/components/orders-api/"}}
+  ]
+}
+```
+
+- `deployments` are the newest ones within `presentation.overview.max-age`, at most
+  `presentation.overview.max-rows`, as the generated list had them - see
+  [Configuration](configuration.md#the-deployment-site). `total` is how many the period has. Times are in UTC.
+- `links` are the pages of the site the deployment's system and component have, as for the details above:
+  those of the newest publication of each part, relative to the site's root, and `null` where the site has none.
+  The page links each deployment to its details itself.
+- A weak `ETag` over the whole body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match`.
+- `204` without a body where no site shows the deployment log, or the Deployment Log Service lists no environment
+  of the name. `400` with a problem document without an `environment`. A page never sends that.
 
 ### When the components were last seen
 
