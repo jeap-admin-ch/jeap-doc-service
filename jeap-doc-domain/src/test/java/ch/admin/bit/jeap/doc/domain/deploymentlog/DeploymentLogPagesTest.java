@@ -214,12 +214,12 @@ class DeploymentLogPagesTest {
                 entry("o2", "orders", "orders-api", "REF", daysAgo(10)));
         DeploymentLogPages pages = pages();
 
-        Listing<DeploymentLogEntry> ref = pages.stage("REF", NOW).orElseThrow();
+        Listing<DeploymentLogEntry> ref = pages.stage("REF", NOW).orElseThrow().deployments();
 
         assertThat(pages.stageSince(NOW)).isEqualTo(startOfTheDay(7));
         assertThat(ref.shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1");
         assertThat(ref.total()).describedAs("the one ten days ago is not counted").isEqualTo(2);
-        assertThat(pages.stage("PROD", NOW).orElseThrow().shown()).isEmpty();
+        assertThat(pages.stage("PROD", NOW).orElseThrow().deployments().shown()).isEmpty();
     }
 
     /** A stage the Deployment Log Service does not list has no page, and nothing is answered for it. */
@@ -242,12 +242,14 @@ class DeploymentLogPagesTest {
         DeploymentLogSitePlan plan = pages.plan(NOW);
 
         Listing<DeploymentLogEntry> history = pages.history(plan, plan.system("Shipping").orElseThrow(), REF);
-        Listing<DeploymentLogEntry> stage = pages.stage("ref", NOW).orElseThrow();
+        DeploymentLogPages.StageList ref = pages.stage("ref", NOW).orElseThrow();
+        Listing<DeploymentLogEntry> stage = ref.deployments();
 
         assertThat(history.shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1", "s2");
         assertThat(history.total()).isEqualTo(2);
         assertThat(stage.shown()).extracting(DeploymentLogEntry::externalId).containsExactly("s1", "s2");
         assertThat(stage.total()).isEqualTo(2);
+        assertThat(ref.environment()).describedAs("as the Deployment Log Service lists it").isEqualTo("REF");
     }
 
     /** The overview per stage is never longer than the time window, whatever its own period says. */

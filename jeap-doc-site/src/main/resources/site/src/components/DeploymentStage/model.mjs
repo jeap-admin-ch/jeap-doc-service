@@ -86,8 +86,8 @@ export function rowsOf(answer, baseUrl, timeZone) {
 }
 
 /**
- * What the list leaves out, as the generated lists said it: nothing where it shows every deployment of the period.
- * The period itself is in the paragraph above the list.
+ * What the list leaves out: nothing where it shows every deployment of the period. Unlike the generated lists, it
+ * does not name the period, which the paragraph above the list states.
  */
 export function truncationOf(answer, shown) {
     const total = Number.isInteger(answer?.total) ? answer.total : shown;

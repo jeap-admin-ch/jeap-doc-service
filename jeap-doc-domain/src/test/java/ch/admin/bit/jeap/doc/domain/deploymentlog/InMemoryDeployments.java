@@ -147,6 +147,11 @@ final class InMemoryDeployments implements DeploymentLogDeploymentRepository {
     }
 
     @Override
+    public long countOnEnvironment(String environment, Instant since) {
+        return startedSince(since).filter(deployment -> deployment.environment().equalsIgnoreCase(environment)).count();
+    }
+
+    @Override
     public Map<String, Instant> startedAtOf(Collection<String> externalIds, Instant since) {
         Map<String, Instant> startedAt = new HashMap<>();
         externalIds.stream().map(byId::get).filter(Objects::nonNull)

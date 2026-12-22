@@ -182,6 +182,12 @@ class DeploymentLogDeploymentRepositoryAdapter implements DeploymentLogDeploymen
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public long countOnEnvironment(String environment, Instant since) {
+        return deployments.countOnEnvironmentSince(environment, since);
+    }
+
     /** In batches, so that one statement never binds an array of every deployment of a year. */
     @Override
     @Transactional(readOnly = true)

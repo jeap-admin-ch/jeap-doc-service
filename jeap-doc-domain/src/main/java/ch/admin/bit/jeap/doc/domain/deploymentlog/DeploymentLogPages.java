@@ -169,7 +169,7 @@ public class DeploymentLogPages {
      * @param environment the environment's name, ignoring case
      * @return empty where the Deployment Log Service lists no environment of this name
      */
-    public Optional<Listing<DeploymentLogEntry>> stage(String environment, Instant now) {
+    public Optional<StageList> stage(String environment, Instant now) {
         if (environment == null || environment.isBlank()) {
             return Optional.empty();
         }
@@ -177,15 +177,20 @@ public class DeploymentLogPages {
         if (named.isEmpty()) {
             return Optional.empty();
         }
+        // One environment's count and rows, and nothing of the others: a stage page asks on every view.
         Instant since = stageSince(now);
-        String key = DeploymentLogSlugs.keyOf(named.get().name());
-        long total = deployments.activitySince(since).stream()
-                .filter(activity -> key.equals(DeploymentLogSlugs.keyOf(activity.environment())))
-                .mapToLong(DeploymentLogActivity::deployments)
-                .sum();
-        List<DeploymentLogEntry> entries = entriesOf(deployments.latestOnEnvironment(named.get().name(), since,
+        String name = named.get().name();
+        long total = deployments.countOnEnvironment(name, since);
+        List<DeploymentLogEntry> entries = entriesOf(deployments.latestOnEnvironment(name, since,
                 properties.getOverview().getMaxRows()));
-        return Optional.of(new Listing<>(entries, total));
+        return Optional.of(new StageList(name, new Listing<>(entries, total)));
+    }
+
+    /**
+     * The deployments of a stage, under the environment's name as the Deployment Log Service lists it - whatever
+     * case it was asked for in.
+     */
+    public record StageList(String environment, Listing<DeploymentLogEntry> deployments) {
     }
 
     /**

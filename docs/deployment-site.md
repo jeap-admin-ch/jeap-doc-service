@@ -147,8 +147,8 @@ The list has the columns the generated one had: the start, linking to the deploy
 the component, each linking to its page, the version, the deployment types, the state, the duration and who
 started it. Below it, the page says how many deployments of the period are not listed. The list can be sorted
 and filtered as a generated table can. The search finds the page by its heading and its period, not by the
-deployments it lists: it indexes the Markdown, and skips the placeholder as it skips every fence. Without
-JavaScript, or where the read fails, the page says so.
+deployments it lists: it indexes the Markdown, and skips the placeholder as it skips every fence. Where the read
+fails, the page says so.
 
 ## The details of a deployment
 

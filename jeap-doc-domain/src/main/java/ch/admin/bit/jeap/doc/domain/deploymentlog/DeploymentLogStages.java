@@ -1,9 +1,7 @@
 package ch.admin.bit.jeap.doc.domain.deploymentlog;
 
 import ch.admin.bit.jeap.doc.domain.DocumentationSites;
-import ch.admin.bit.jeap.doc.domain.Site;
 import ch.admin.bit.jeap.doc.domain.content.ContentSources;
-import ch.admin.bit.jeap.doc.domain.deploymentlog.DeploymentLogViews.Listing;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -55,17 +53,17 @@ public class DeploymentLogStages {
         if (!shown) {
             return Optional.empty();
         }
-        return pages.stage(environment, clock.instant()).map(listing -> stageOf(environment, listing));
+        return pages.stage(environment, clock.instant()).map(this::stageOf);
     }
 
-    private Stage stageOf(String environment, Listing<DeploymentLogEntry> listing) {
+    private Stage stageOf(DeploymentLogPages.StageList stage) {
         Optional<DeploymentLogLinkLookup> lookup = lookup();
-        List<Row> rows = listing.shown().stream()
+        List<Row> rows = stage.deployments().shown().stream()
                 .map(entry -> new Row(entry, lookup
                         .map(found -> found.linksOf(entry.system(), entry.component(), List.of()))
                         .orElse(DeploymentLogLinks.NONE)))
                 .toList();
-        return new Stage(environment.strip(), listing.total(), rows);
+        return new Stage(stage.environment(), stage.deployments().total(), rows);
     }
 
     /**
@@ -82,7 +80,7 @@ public class DeploymentLogStages {
     }
 
     /**
-     * @param environment the environment as it was asked for
+     * @param environment the environment's name as the Deployment Log Service lists it
      * @param total       how many deployments the period has, of which {@code deployments} are the newest
      */
     public record Stage(String environment, long total, List<Row> deployments) {

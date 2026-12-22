@@ -1,4 +1,4 @@
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {memo, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {contextPathOf} from '../Excerpts/model.mjs';
 import {enhanceTable} from '../../clientModules/tableControls';
@@ -47,10 +47,11 @@ function Cell({cell}) {
 }
 
 /**
- * The list of a stage. Rendered once and never again, so that the table controls may move its rows: they sort
- * and filter the nodes a table has, and React does not touch a list it does not render anew.
+ * The list of a stage. <b>Rendered once and never again</b>, which `memo` below makes so whatever its parent
+ * does: the table controls sort, filter and collapse by moving the nodes the table has, and React must never
+ * reconcile a table whose nodes were moved. A list of other rows is another table, with a key of its own.
  */
-function StageTable({rows}) {
+function StageTableOnce({rows}) {
     const table = useRef(null);
     useLayoutEffect(() => {
         if (table.current) enhanceTable(table.current);
@@ -69,20 +70,24 @@ function StageTable({rows}) {
     );
 }
 
+const StageTable = memo(StageTableOnce, () => true);
+
 /**
  * The recent deployments of all systems on one stage, read when the page is shown rather than written into it:
  * every deployment changes the list. The search indexes the page's Markdown, which holds only the placeholder.
  */
 export default function DeploymentStage({entry}) {
     const {siteConfig: {baseUrl, customFields: {docSite, displayTimeZone}}} = useDocusaurusContext();
-    const state = useStage(stageUrl(contextPathOf(baseUrl, docSite), entry));
-    const rows = state.status === 'loaded' ? rowsOf(state.answer, baseUrl, displayTimeZone) : [];
+    const url = stageUrl(contextPathOf(baseUrl, docSite), entry);
+    const state = useStage(url);
+    const rows = useMemo(() => (state.status === 'loaded' ? rowsOf(state.answer, baseUrl, displayTimeZone) : []),
+        [state, baseUrl, displayTimeZone]);
     const truncation = state.status === 'loaded' ? truncationOf(state.answer, rows.length) : null;
     return (
         <div data-pagefind-ignore="all" data-jeap-deployment-stage={state.status}>
             {state.status !== 'loaded' && <p role="status">{MESSAGES[state.status]}</p>}
             {state.status === 'loaded' && rows.length === 0 && <p>{emptyMessage(entry.environment)}</p>}
-            {rows.length > 0 && <StageTable rows={rows}/>}
+            {rows.length > 0 && <StageTable key={url} rows={rows}/>}
             {truncation && <p><em>{truncation}</em></p>}
         </div>
     );

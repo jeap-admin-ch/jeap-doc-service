@@ -47,7 +47,8 @@ class DeploymentLogStagesTest {
     @BeforeEach
     void setUp() {
         when(pages.stage(any(), any())).thenReturn(Optional.empty());
-        when(pages.stage("PROD", NOW)).thenReturn(Optional.of(new Listing<>(List.of(ORDERS, UNLISTED), 12)));
+        when(pages.stage("prod", NOW)).thenReturn(Optional.of(new DeploymentLogPages.StageList("PROD",
+                new Listing<>(List.of(ORDERS, UNLISTED), 12))));
     }
 
     /**
@@ -61,9 +62,9 @@ class DeploymentLogStagesTest {
                 Map.of("orders", Map.of("orders-api", "systems/orders/components/orders-api/")),
                 Map.of()));
 
-        DeploymentLogStages.Stage stage = stagesWith(site(DeploymentsContent.ID)).of("PROD").orElseThrow();
+        DeploymentLogStages.Stage stage = stagesWith(site(DeploymentsContent.ID)).of("prod").orElseThrow();
 
-        assertThat(stage.environment()).isEqualTo("PROD");
+        assertThat(stage.environment()).describedAs("as the Deployment Log Service lists it").isEqualTo("PROD");
         assertThat(stage.total()).isEqualTo(12);
         assertThat(stage.deployments()).containsExactly(
                 new DeploymentLogStages.Row(ORDERS, new DeploymentLogLinks("systems/orders/",
@@ -76,7 +77,7 @@ class DeploymentLogStagesTest {
     void of_whenTheLinksCannotBeRead_thenTheRowsWithoutThem() {
         lookups.failWith(new IllegalStateException("database timeout"));
 
-        DeploymentLogStages.Stage stage = stagesWith(site(DeploymentsContent.ID)).of("PROD").orElseThrow();
+        DeploymentLogStages.Stage stage = stagesWith(site(DeploymentsContent.ID)).of("prod").orElseThrow();
 
         assertThat(stage.deployments()).extracting(DeploymentLogStages.Row::links)
                 .containsOnly(DeploymentLogLinks.NONE);
@@ -90,7 +91,7 @@ class DeploymentLogStagesTest {
     /** What is read here is open, and must not show what no open site shows. */
     @Test
     void of_whenNoSiteShowsTheDeploymentLog_thenNothingIsRead() {
-        assertThat(stagesWith(site(StaticSiteContent.SOURCE_ID)).of("PROD")).isEmpty();
+        assertThat(stagesWith(site(StaticSiteContent.SOURCE_ID)).of("prod")).isEmpty();
         verify(pages, never()).stage(any(), any());
     }
 

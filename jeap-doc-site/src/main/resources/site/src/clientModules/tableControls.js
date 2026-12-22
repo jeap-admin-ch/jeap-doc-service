@@ -3,7 +3,8 @@
  * rest of a long cell behind a chip.
  *
  * Generated and uploaded pages alike: this changes the page in the reader's browser only, and nothing on the
- * page has to ask for it. It moves the nodes a table already has and never builds a cell from a string, so a
+ * page has to ask for it. A table a component renders later asks for it through `enhanceTable`, and only one
+ * that the component renders exactly once: these controls move its nodes. It moves the nodes a table already has and never builds a cell from a string, so a
  * cell keeps its links, its code and its escaping.
  *
  * A table is left alone when it has no header text, or a merged cell in its body - a grouped table's rows

@@ -15,7 +15,9 @@ Read [security](../docs/security.md), [generation](../docs/generation.md) and
   tones and reaction views accept only their known directives or fence metadata, never arbitrary
   page HTML or attributes. A cell tone takes only the tones `remark-cell-tone` lists.
 - Render labels as text. Table controls may move existing nodes and highlight text nodes, but
-  must not build markup from page text or mutate React-owned viewer tables.
+  must not build markup from page text or mutate React-owned viewer tables. The one exception is a
+  table a component renders exactly once and passes to `enhanceTable`, as `DeploymentStage` does;
+  it must never render that table's rows again.
 - Keep tables with body row spans or column spans out of ordinary sorting and filtering.
 - Resolve links and frame URLs against the site's base URL, not the host root.
   Cross-part links and search hits need a page load, not client-side routing.

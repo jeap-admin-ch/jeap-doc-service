@@ -235,8 +235,14 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
                 "pipeline"});
         assertThat(deployed.locator("td").nth(1).locator("a").getAttribute("href")).isEqualTo(OVERVIEW);
         assertThat(deployed.locator("td").nth(2).locator("a").getAttribute("href")).isEqualTo(COMPONENT_PAGE);
-        // Sortable as a generated table is, and marked as no part of the page's own text.
-        PlaywrightAssertions.assertThat(stage.locator("table")).hasAttribute("data-jeap-doc-table-controls", "true");
+        // Sortable as a generated table is: the controls move the rows of a list React rendered once, and the
+        // console stays empty - which the end of this test asserts.
+        Locator started = stage.locator("tbody tr td:first-child");
+        List<String> newestFirst = started.allTextContents();
+        assertThat(newestFirst).hasSizeGreaterThan(1);
+        stage.locator("thead th button[aria-label='Sort by Started']").click();
+        PlaywrightAssertions.assertThat(stage.locator("thead th").first()).hasAttribute("aria-sort", "ascending");
+        assertThat(started.allTextContents()).containsExactlyElementsOf(newestFirst.reversed());
         PlaywrightAssertions.assertThat(stage).hasAttribute("data-pagefind-ignore", "all");
         assertThat(stageRequests).containsExactly(
                 page.url().substring(0, page.url().indexOf(ROOT)) + "/ui-api/deployment-log/stages?environment=PROD"

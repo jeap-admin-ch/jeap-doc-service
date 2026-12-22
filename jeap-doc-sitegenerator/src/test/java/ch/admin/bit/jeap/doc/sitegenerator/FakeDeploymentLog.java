@@ -294,6 +294,11 @@ final class FakeDeploymentLog implements DeploymentLogResourceRepository, Deploy
     }
 
     @Override
+    public long countOnEnvironment(String environment, Instant since) {
+        return startedSince(since).filter(deployment -> deployment.environment().equalsIgnoreCase(environment)).count();
+    }
+
+    @Override
     public Map<String, Instant> startedAtOf(Collection<String> externalIds, Instant since) {
         Map<String, Instant> started = new HashMap<>();
         externalIds.stream().map(deployments::get).filter(Objects::nonNull)

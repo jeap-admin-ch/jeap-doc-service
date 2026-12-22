@@ -168,6 +168,19 @@ class DeploymentLogDeploymentRepositoryAdapterIT extends PostgresTestContainerBa
                 .extracting(DeploymentLogDeployment::externalId).containsExactly("stage-2");
     }
 
+    /** Counted as the list is drawn: on the one environment, ignoring case, from the same moment. */
+    @Test
+    void countOnEnvironment_thenTheDeploymentsTheListIsDrawnFrom() {
+        Instant since = Instant.parse("2002-03-10T00:00:00Z");
+        store(subject("count-1", "shipping-c", "ABN-C", since.plusSeconds(60)),
+                subject("count-2", "billing-c", "abn-c", since.plusSeconds(120)),
+                subject("count-3", "billing-c", "DEV-C", since.plusSeconds(180)),
+                subject("count-4", "billing-c", "ABN-C", since.minusSeconds(1)));
+
+        assertThat(deployments.countOnEnvironment("ABN-C", since)).isEqualTo(2);
+        assertThat(deployments.countOnEnvironment("QA-C", since)).isZero();
+    }
+
     /**
      * The page plan matches an environment ignoring case, so a deployment stored under another case than the stage
      * it is counted for must be in both lists of that stage, or it is counted and shown nowhere.

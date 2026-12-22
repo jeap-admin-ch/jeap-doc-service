@@ -90,6 +90,12 @@ public interface DeploymentLogDeploymentRepository {
     List<DeploymentLogDeployment> latestOnEnvironment(String environment, Instant since, int limit);
 
     /**
+     * How many deployments started on one environment at or after the moment, the environment matched ignoring
+     * case as in {@link #latestOnEnvironment}: what that list leaves out is the difference.
+     */
+    long countOnEnvironment(String environment, Instant since);
+
+    /**
      * When the stored deployments of the given identifiers started, for those that started at or after the given
      * moment. An identifier that is not stored, or started earlier, is left out.
      */

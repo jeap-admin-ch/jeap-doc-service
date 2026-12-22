@@ -67,6 +67,11 @@ interface DeploymentLogDeploymentJpaRepository extends JpaRepository<DeploymentL
     List<DeploymentLogDeploymentEntity> findLatestOnEnvironment(@Param("environment") String environment,
                                                                 @Param("since") Instant since, Limit limit);
 
+    /** Counted as findLatestOnEnvironment lists, on the same index. */
+    @Query("select count(d) from DeploymentLogDeploymentEntity d where lower(d.environment) = lower(:environment) "
+           + "and d.startedAt >= :since")
+    long countOnEnvironmentSince(@Param("environment") String environment, @Param("since") Instant since);
+
     /** The start of each of the deployments, without their content. Bound as one array, as in clearForDay. */
     @Query(value = "select external_id, started_at from deploymentlog_deployment "
                    + "where external_id = any(:externalIds) and started_at >= :since", nativeQuery = true)
