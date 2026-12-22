@@ -16,7 +16,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   their neighbors. Every part of each environment is still asked for once a day, and in the first round after
   a start, so a new release reaches every page. The changed systems are logged at INFO.
 - A site's search index is built at most every 30 minutes (`jeap.doc.search.min-interval`). An index that
-  comes too soon is deferred, not dropped.
+  comes too soon is deferred, not dropped: any instance builds it once the interval is over, also after a
+  restart.
 - The time windows of the deployment site start at midnight, so its parts no longer change by the hour while
   their data stands still.
 

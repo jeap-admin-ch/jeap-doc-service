@@ -817,8 +817,8 @@ choices as the numbers of the run above.
 A pass ends by indexing the sites it published a part of - one index over the whole site, built from the same
 content the parts are written from, once per publication whatever the number of parts and whichever instance
 published them. There is no schedule: a site is indexed when it changes, and at most once per
-`jeap.doc.search.min-interval` (30 minutes) - an index that comes sooner is deferred, and a later pass of the same
-instance builds it once the interval is over, an idle pass included. Indexing runs after the parts are
+`jeap.doc.search.min-interval` (30 minutes) - an index that comes sooner is deferred, and whichever instance
+looks next once the interval is over builds it, after any pass, an idle one included. Indexing runs after the parts are
 published and **cannot fail a publication**: a site whose index could not be built goes on being searched with
 the index it had before.
 

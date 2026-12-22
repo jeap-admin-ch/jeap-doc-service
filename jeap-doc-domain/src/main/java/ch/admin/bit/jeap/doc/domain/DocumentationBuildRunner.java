@@ -234,8 +234,8 @@ public class DocumentationBuildRunner {
         boolean run() {
             if (!refill()) {
                 // Nothing is owed, which is what most passes find. No pool, no line, no lock - only an index
-                // that an earlier pass deferred, if its time has come.
-                indexWhatWasDeferred();
+                // that is owed, if its time has come.
+                indexWhatIsOwed();
                 return false;
             }
             // The leftovers of builds that are no longer running, once for the pass and before a slot is
@@ -257,17 +257,20 @@ public class DocumentationBuildRunner {
                 report();
             }
             indexWhatWasPublished();
-            indexWhatWasDeferred();
+            indexWhatIsOwed();
             return built > 0;
         }
 
-        /** Indexes the sites an earlier pass published and deferred the index of - see {@link SearchIndexing}. */
-        private void indexWhatWasDeferred() {
+        /**
+         * Indexes the sites that published something their index does not cover, once their interval is over -
+         * see {@link SearchIndexing#indexWhatIsOwed()}.
+         */
+        private void indexWhatIsOwed() {
             if (stopping) {
                 return;
             }
             try {
-                searchIndexing.indexWhatWasDeferred();
+                searchIndexing.indexWhatIsOwed();
             } catch (RuntimeException e) {
                 log.error("A deferred search index could not be built. The sites are served with the index they "
                           + "had before.", e);

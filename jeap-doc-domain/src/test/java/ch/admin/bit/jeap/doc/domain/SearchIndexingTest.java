@@ -54,7 +54,8 @@ class SearchIndexingTest {
     private final MovingClock clock = new MovingClock();
 
     private SearchIndexing indexingWith(ExclusiveWork lock) {
-        return new SearchIndexing(builder, indexes, publications, storage, properties, clock, lock);
+        return new SearchIndexing(builder, indexes, publications, storage, properties, clock, lock,
+                new DocumentationSites(new SiteProperties()));
     }
 
     /** A clock the test moves on, to see what a deferred index does when its interval is over. */
@@ -229,17 +230,71 @@ class SearchIndexingTest {
         indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(10)));
 
         indexing.index(site());
-        indexing.indexWhatWasDeferred();
+        indexing.indexWhatIsOwed();
 
         assertThat(builder.indexed).describedAs("ten minutes after the last index").isEmpty();
 
         clock.now = NOW.plus(Duration.ofMinutes(21));
-        indexing.indexWhatWasDeferred();
+        indexing.indexWhatIsOwed();
 
         assertThat(builder.indexed).describedAs("once the half hour is over").hasSize(1);
 
-        indexing.indexWhatWasDeferred();
+        clock.now = NOW.plus(Duration.ofMinutes(23));
+        indexing.indexWhatIsOwed();
         assertThat(builder.indexed).describedAs("once, not again").hasSize(1);
+    }
+
+    /**
+     * <b>A deferred index outlives its instance.</b> What is owed is read from the database, so an instance
+     * that never saw the publication - the one started by a deployment - indexes the site all the same.
+     */
+    @Test
+    void indexWhatIsOwed_whenAnotherInstanceDeferredTheIndexAndStopped_thenThisOneIndexesTheSite() {
+        publications.lastSuccessAt = NOW.minus(Duration.ofMinutes(5));
+        indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(40)));
+
+        indexing.indexWhatIsOwed();
+
+        assertThat(builder.indexed).hasSize(1);
+    }
+
+    /** A sweep that found the lock taken by another instance is not the end of it: the next one looks again. */
+    @Test
+    void indexWhatIsOwed_whenAnotherInstanceHeldTheLock_thenTheNextSweepIndexesTheSite() {
+        publications.lastSuccessAt = NOW.minus(Duration.ofMinutes(5));
+        indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(40)));
+        indexingWith(new NeverTheLock()).indexWhatIsOwed();
+
+        clock.now = NOW.plus(SearchIndexing.SWEEP_INTERVAL);
+        indexing.indexWhatIsOwed();
+
+        assertThat(builder.indexed).hasSize(1);
+    }
+
+    /** A site that never published anything has nothing to search, and an index already over it is owed nothing. */
+    @Test
+    void indexWhatIsOwed_whenNothingIsOwed_thenNothingIsIndexed() {
+        indexing.indexWhatIsOwed();
+        publications.lastSuccessAt = NOW.minus(Duration.ofMinutes(50));
+        indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(40)));
+        clock.now = NOW.plus(SearchIndexing.SWEEP_INTERVAL);
+        indexing.indexWhatIsOwed();
+
+        assertThat(builder.indexed).isEmpty();
+        assertThat(indexes.started).isZero();
+    }
+
+    /** It looks at most once a minute: the sweep runs after every pass, and passes are seconds apart. */
+    @Test
+    void indexWhatIsOwed_whenItLookedLessThanAMinuteAgo_thenItDoesNotLookAgain() {
+        indexing.indexWhatIsOwed();
+        publications.lastSuccessAt = NOW.minus(Duration.ofMinutes(5));
+        indexes.current = indexBuiltAfter(NOW.minus(Duration.ofMinutes(40)));
+        clock.now = NOW.plusSeconds(30);
+
+        indexing.indexWhatIsOwed();
+
+        assertThat(builder.indexed).isEmpty();
     }
 
     /** A run that failed counts too, so a site whose index keeps failing is not rebuilt after every pass. */

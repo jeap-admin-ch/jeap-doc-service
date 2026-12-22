@@ -17,7 +17,7 @@ class RecordingSearchIndexing extends SearchIndexing {
 
     RecordingSearchIndexing() {
         // Nothing here is reached: every method that would use a collaborator is overridden below.
-        super(null, null, null, null, new SearchProperties(), null, null);
+        super(null, null, null, null, new SearchProperties(), null, null, null);
     }
 
     void failWith(RuntimeException e) {
@@ -35,5 +35,11 @@ class RecordingSearchIndexing extends SearchIndexing {
         }
         indexed.add(site.id());
         return true;
+    }
+
+    /** What is owed after a pass is SearchIndexingTest's business; a runner test asks only what it indexed. */
+    @Override
+    public void indexWhatIsOwed() {
+        // Nothing: the runner's own indexes are recorded by index(Site).
     }
 }

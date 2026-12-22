@@ -39,13 +39,15 @@ index *began*, because a run writes the content it indexes at the start.
 of the site, and a site whose parts are published every few minutes would otherwise be indexed every few
 minutes. An index is deferred when the site was indexed within the interval: when its current index started, or
 when this instance last tried to index it, whether that run failed or not. A deferred index is not dropped.
-The instance that deferred it indexes the site after a later pass once the interval is over, with everything
-published until then. That includes the idle passes that find nothing to build, which run every
-`jeap.doc.build.poll-interval`. The deferral is held in memory, so an instance that stops forgets it, and the
-next publication asks again. Zero indexes after every pass that published something.
+After its passes, idle ones included, every instance looks at most once a minute for a site whose newest
+publication came after its current index began, and indexes it once the interval is over, with everything
+published until then. What is owed is read from the database, so an index deferred by an instance that has
+stopped since, or by one that found the lock taken, is built by the next instance that looks. A failed run is
+retried the same way, once the interval since this instance's attempt is over. Zero indexes after every pass
+that published something.
 
 There is **no schedule**, and nothing to ask for by hand. A site is indexed when it changes and at no other
-time, and a pass that built nothing indexes nothing unless an index of an earlier pass was deferred - so the way
+time, and a pass that built nothing indexes nothing unless an index is still owed - so the way
 to reindex a site is to publish it ([API](api.md)), which is the only thing that could have made the index wrong
 in the first place.
 

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +42,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>
  * <b>At most once per {@link SearchProperties#getMinInterval() interval} per site.</b> Indexing reads every page
  * of the site, and a site whose parts are published every few minutes would be indexed every few minutes. A
- * run that comes too soon is deferred, not dropped: this instance indexes the site when the interval is over,
- * from {@link #indexWhatWasDeferred()}.
+ * run that comes too soon is deferred, not dropped: whichever instance sweeps next once the interval is over
+ * indexes the site - see {@link #indexWhatIsOwed()}.
  */
 @Slf4j
 @Service
@@ -52,6 +53,9 @@ public class SearchIndexing {
     /** One lock per site: two sites may be indexed at once, one site may not be indexed twice. */
     private static final String LOCK_PREFIX = "searchIndex-";
 
+    /** How often an instance looks for a site whose index is owed. Two reads per site. */
+    static final Duration SWEEP_INTERVAL = Duration.ofMinutes(1);
+
     private final SearchIndexBuilder builder;
     private final SearchIndexRepository indexes;
     private final DocumentationBuildRepository builds;
@@ -59,9 +63,10 @@ public class SearchIndexing {
     private final SearchProperties properties;
     private final Clock clock;
     private final ExclusiveWork exclusiveWork;
+    private final DocumentationSites sites;
 
-    /** The sites this instance deferred an index of, because the last one was too recent. */
-    private final Map<String, Site> deferred = new ConcurrentHashMap<>();
+    /** When this instance last looked for a site whose index is owed. */
+    private volatile Instant sweptAt;
 
     /** When this instance last started an index of each site, so that one that fails is not retried at once. */
     private final Map<String, Instant> attemptedAt = new ConcurrentHashMap<>();
@@ -82,32 +87,46 @@ public class SearchIndexing {
     }
 
     /**
-     * Indexes the sites whose index this instance deferred and whose interval is over. Called between build
-     * passes; cheap when nothing was deferred.
+     * Indexes every site that published something its index does not cover yet, and whose interval is over.
+     * Called between build passes, and looks at most once per {@link #SWEEP_INTERVAL}.
+     * <p>
+     * <b>What is owed is read from the database, not remembered.</b> An index deferred in memory was lost when
+     * its instance stopped within the interval - every deployment - or when another instance held the lock at
+     * that moment, and the site's search then stayed behind until its next publication, which can be days
+     * away. Any instance that sweeps after the interval picks it up.
      */
-    public void indexWhatWasDeferred() {
-        for (Site site : List.copyOf(deferred.values())) {
-            if (lastIndexedAt(site).filter(this::isTooRecent).isPresent()) {
-                continue;
-            }
-            deferred.remove(site.id());
-            index(site);
+    public void indexWhatIsOwed() {
+        if (!properties.isEnabled()) {
+            return;
         }
+        Instant now = clock.instant();
+        Instant last = sweptAt;
+        if (last != null && now.isBefore(last.plus(SWEEP_INTERVAL))) {
+            return;
+        }
+        sweptAt = now;
+        for (Site site : sites.all()) {
+            if (isOwed(site) && lastIndexedAt(site).filter(this::isTooRecent).isEmpty()) {
+                index(site);
+            }
+        }
+    }
+
+    /** Whether the site has published something and its index, if any, began before that. */
+    private boolean isOwed(Site site) {
+        return builds.lastSuccessAt(site.id()).isPresent() && !isAlreadyCovered(site);
     }
 
     private void indexUnderLock(Site site) {
         if (isAlreadyCovered(site)) {
-            deferred.remove(site.id());
             return;
         }
         Optional<Instant> last = lastIndexedAt(site).filter(this::isTooRecent);
         if (last.isPresent()) {
-            log.debug("Not indexing {} yet: it was last indexed at {}, and it is indexed at most every {}.",
-                    site.id(), last.get(), properties.getMinInterval());
-            deferred.put(site.id(), site);
+            log.debug("Not indexing {} yet: it was last indexed at {}, and it is indexed at most every {}. The "
+                      + "next sweep after that indexes it.", site.id(), last.get(), properties.getMinInterval());
             return;
         }
-        deferred.remove(site.id());
         attemptedAt.put(site.id(), clock.instant());
         long id = indexes.start(site.id(), instanceName(), clock.instant());
         BuiltSearchIndex built = null;
