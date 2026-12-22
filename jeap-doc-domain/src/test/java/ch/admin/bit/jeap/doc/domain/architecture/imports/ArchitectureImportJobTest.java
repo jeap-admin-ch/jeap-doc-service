@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -534,6 +535,23 @@ class ArchitectureImportJobTest {
                         + "to be built, every part of [dev] because a step named the whole environment.");
     }
 
+    /**
+     * <b>What the first environments stored is asked for even when a later one fails</b> in a way nothing in
+     * the chain catches.
+     */
+    @Test
+    void importScheduledRound_whenALaterEnvironmentThrows_thenTheEarlierOnesAreStillAskedFor() {
+        environments = Set.of(ENVIRONMENT, OTHER_ENVIRONMENT);
+        model.scope = ImportScope.ofSystems(List.of("orders"));
+        model.erringIn = OTHER_ENVIRONMENT;
+        openApi.scope = ImportScope.ofSystems(List.of());
+        ArchitectureImportJob job = jobOf(model, openApi);
+
+        assertThatThrownBy(() -> job.importScheduledRound(FIRED_AT)).isInstanceOf(AssertionError.class);
+
+        assertThat(trigger.scoped).containsExactly(Map.of(ENVIRONMENT, ImportScope.everything()));
+    }
+
     /** The next day, every part again. */
     @Test
     void importScheduledRound_whenTheDayChanged_thenEverythingIsAskedForAgain() {
@@ -614,6 +632,8 @@ class ArchitectureImportJobTest {
         private final ArchitectureImportKind kind;
         private int ranAt = -1;
         private boolean throwing;
+        /** The environment in which the step fails with an error the job does not catch, or null. */
+        private String erringIn;
         /** What this step reports. Replaced is the ordinary case, so it is the default. */
         private ImportOutcome outcome = ImportOutcome.REPLACED;
         /** Set to have the step stop the instance while it runs, as a deployment does. */
@@ -646,6 +666,9 @@ class ArchitectureImportJobTest {
             }
             if (throwing) {
                 throw new IllegalStateException("A step that does not keep its contract.");
+            }
+            if (environment.equals(erringIn)) {
+                throw new AssertionError("Something no import catches.");
             }
             return outcome;
         }

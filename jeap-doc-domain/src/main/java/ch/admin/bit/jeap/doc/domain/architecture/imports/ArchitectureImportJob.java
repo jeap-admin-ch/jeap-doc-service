@@ -134,17 +134,23 @@ public class ArchitectureImportJob {
     public void importScheduledRound(Instant firedAt) {
         Map<String, ImportScope> changed = new LinkedHashMap<>();
         Set<String> importedHere = new HashSet<>();
-        for (String environment : environments()) {
-            Chain chain = importChain(environment, firedAt);
-            changed.put(environment, chain.scope());
-            if (chain.ranHere()) {
-                importedHere.add(environment);
+        // One ask for the round rather than one per environment: a system's part spans every environment of its
+        // site, so two environments that changed it would otherwise generate it twice. A round takes minutes.
+        // In a finally, so that what the first environments stored is asked for even if a later one throws.
+        try {
+            for (String environment : environments()) {
+                Chain chain = importChain(environment, firedAt);
+                changed.put(environment, chain.scope());
+                if (chain.ranHere()) {
+                    importedHere.add(environment);
+                }
+                if (chain.gaveUp()) {
+                    break;
+                }
             }
-            if (chain.gaveUp()) {
-                break;
-            }
+        } finally {
+            askForTheDocumentation(changed, importedHere);
         }
-        askForTheDocumentation(changed, importedHere);
     }
 
     /**
@@ -274,8 +280,13 @@ public class ArchitectureImportJob {
 
     /**
      * Whether another instance attempted this step since the round fired. Asked under the step's lock, so the
-     * answer cannot change before the step would run. Every outcome counts: a step that failed on one instance
-     * would fail the same way on the next a minute later.
+     * answer cannot change before the step would run. The attempt is recorded when the run ends, and a run of
+     * this round ends after the round fired; the tolerance is for the clocks of two instances.
+     * <p>
+     * <b>Every outcome counts</b>, deliberately. A step that failed on one instance would fail the same way on
+     * the next a minute later. And {@code PARTIAL} is often lasting: one specification that cannot be fetched
+     * makes every run partial, so running it again would mean a second run on another instance every hour. What
+     * that costs is the step an instance was stopping in, which the next round finishes.
      */
     private boolean attemptedInThisRound(ArchitectureImportStep step, String environment, Instant roundFiredAt) {
         if (roundFiredAt == null) {

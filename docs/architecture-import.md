@@ -386,10 +386,13 @@ component that was deployed and has left the model. See
 **Only one instance imports a step at a time, and only once per round.** The schedule fires on every instance
 at the same moment, so each step of each environment runs under its own lock; an instance that does not get it
 skips that step, because another one is importing into the same database. Under the lock, an instance first
-reads the step's state row. When its last attempt is not earlier than one minute before the round fired,
-another instance already ran the step in this round, and it is skipped, whatever the outcome was. Without that,
-an instance ran every step again as soon as the other let go of the lock, and every environment was imported
-twice an hour. The minute allows for instance clocks that differ. An instance that finds every step of an
+reads the step's state row. The last attempt is recorded when a run ends. When it is not earlier than one
+minute before the round fired, another instance already ran the step in this round, and it is skipped, whatever
+the outcome was. Without that, an instance ran every step again as soon as the other let go of the lock, and
+every environment was imported twice an hour. The minute allows for instance clocks that differ. A failed or
+partial run counts too: a failure would repeat a minute later, and a partial run is often lasting, because one
+specification that cannot be fetched makes every run partial. So a step an instance was stopping in is finished
+by the next round. An instance that finds every step of an
 environment done elsewhere logs that once at `INFO`. The lease says how long the lock survives an instance that
 dies holding it, not how long the work may take - the lock is kept alive while it is held.
 

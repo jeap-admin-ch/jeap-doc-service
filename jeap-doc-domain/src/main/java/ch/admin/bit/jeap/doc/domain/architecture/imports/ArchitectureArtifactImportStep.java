@@ -194,6 +194,9 @@ public class ArchitectureArtifactImportStep implements ArchitectureImportStep {
             switch (upstream.content(environment, entry, known == null ? null : known.etag())) {
                 case ArtifactFetch.Stored(ArchitectureArtifact artifact) -> {
                     artifacts.store(artifact);
+                    // The entry's name is the artifact's: the upstream files the artifact under it. Unlike a
+                    // message schema, nothing in the content names the system, and a page finds the artifact
+                    // by the model's name, ignoring case - so a name the model does not have is on no page.
                     touched.add(entry.system());
                     fetched++;
                 }

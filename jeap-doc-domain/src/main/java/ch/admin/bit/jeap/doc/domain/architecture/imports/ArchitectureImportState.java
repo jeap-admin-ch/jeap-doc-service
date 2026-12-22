@@ -19,7 +19,7 @@ import java.time.Instant;
  *                       stopped early, or that could not replicate an entry, must not trust that answer next
  *                       time: the entry it missed would never be offered again
  * @param itemCount      how many things are stored for this environment and kind
- * @param lastAttemptAt  when a run last started, successful or not
+ * @param lastAttemptAt  when a run last ended, successful or not
  * @param lastSuccessAt  when a run last succeeded, or null if none ever has
  * @param lastOutcome    what the last run did, or null if none ever has. It is <b>not</b> derivable from the
  *                       rest of this row: a run that stopped at its deadline stored what it had reached and is
