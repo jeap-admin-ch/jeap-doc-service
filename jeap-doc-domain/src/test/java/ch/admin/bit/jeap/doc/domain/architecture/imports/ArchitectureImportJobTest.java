@@ -511,6 +511,29 @@ class ArchitectureImportJobTest {
         assertThat(trigger.asked).isEmpty();
     }
 
+    /**
+     * <b>The round says why it asked for every part</b>: the daily ask is expected, a step naming the whole
+     * environment hour after hour is what would undo the scoped asks.
+     */
+    @Test
+    void importScheduledRound_whenAStepNamesTheWholeEnvironment_thenTheRoundSaysSo() {
+        model.scope = ImportScope.everything();
+        openApi.scope = ImportScope.ofSystems(List.of());
+        ArchitectureImportJob job = jobOf(model, openApi);
+
+        job.importScheduledRound(FIRED_AT);
+        clock.moveTo(FIRED_AT.plusSeconds(3600 + 5));
+        job.importScheduledRound(FIRED_AT.plusSeconds(3600));
+
+        assertThat(logged.list).filteredOn(event -> event.getFormattedMessage().startsWith("The scheduled import"))
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly(
+                        "The scheduled import of the environments [dev] asked for 1 part(s) of the documentation "
+                        + "to be built, every part of [dev] as it does once a day.",
+                        "The scheduled import of the environments [dev] asked for 1 part(s) of the documentation "
+                        + "to be built, every part of [dev] because a step named the whole environment.");
+    }
+
     /** The next day, every part again. */
     @Test
     void importScheduledRound_whenTheDayChanged_thenEverythingIsAskedForAgain() {

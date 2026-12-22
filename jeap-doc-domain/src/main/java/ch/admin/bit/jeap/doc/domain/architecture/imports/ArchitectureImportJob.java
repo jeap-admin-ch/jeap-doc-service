@@ -356,12 +356,16 @@ public class ArchitectureImportJob {
         LocalDate today = LocalDate.ofInstant(clock.instant(), DisplayTime.zone());
         Map<String, ImportScope> asked = new LinkedHashMap<>();
         List<String> everything = new ArrayList<>();
+        List<String> namedWhole = new ArrayList<>();
         changed.forEach((environment, scope) -> {
             if (importedHere.contains(environment) && !today.equals(askedForEverythingOn.get(environment))) {
                 asked.put(environment, ImportScope.everything());
                 everything.add(environment);
             } else if (!scope.isEmpty()) {
                 asked.put(environment, scope);
+                if (scope.wholeEnvironment()) {
+                    namedWhole.add(environment);
+                }
             }
         });
         if (asked.isEmpty()) {
@@ -370,9 +374,13 @@ public class ArchitectureImportJob {
         try {
             int parts = buildTrigger.requestBecauseTheArchitectureWasImported(asked);
             everything.forEach(environment -> askedForEverythingOn.put(environment, today));
+            // Why every part was asked for is said here, once per round, because it is what tells whether the
+            // scoped asks pay off: the daily ask is expected, a step naming the whole environment every hour is not.
             log.info("The scheduled import of the environments {} asked for {} part(s) of the documentation to "
-                     + "be built{}.", asked.keySet(), parts,
-                    everything.isEmpty() ? "" : ", every part of " + everything + " as it does once a day");
+                     + "be built{}{}.", asked.keySet(), parts,
+                    everything.isEmpty() ? "" : ", every part of " + everything + " as it does once a day",
+                    namedWhole.isEmpty() ? "" : ", every part of " + namedWhole + " because a step named the "
+                                                + "whole environment");
         } catch (RuntimeException e) {
             log.warn("The environments {} were imported, but the documentation they change could not be asked "
                      + "for. The next change asks for it, and every part is asked for once a day.",

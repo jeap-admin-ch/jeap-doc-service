@@ -424,6 +424,9 @@ site fed by an architecture repository is left out of the reconcile schedule, so
 deployment are what ask for the parts nothing changed. The day is held in memory, so each instance asks once a
 day per environment and once after each start. A part whose content did not move is not generated either way.
 
+Each round that asks for anything logs one line at `INFO`: the environments, how many parts, and which
+environments got every part, either as the daily ask or because a step named the whole environment.
+
 An import somebody asked for through [the API](api.md#asking-for-the-architecture-repository-to-be-imported),
 and the catch-up at startup, ask for every part of every site documenting the environment.
 
