@@ -29,7 +29,7 @@
     "unist-util-visit": "5.2.0"
   },
   "overrides": {
-    "js-yaml": "5.6.0",
+    "js-yaml": "5.6.1",
     "qs": "6.17.2",
     "serialize-javascript": "7.1.5",
     "sockjs": {
@@ -49,7 +49,7 @@
     "ws@^7": "7.5.14",
     "ws@^8": "8.23.0",
     "parse5": "8.1.1",
-    "image-size": "2.1.0"
+    "image-size": "2.4.0"
   },
   "browserslist": {
     "production": [
