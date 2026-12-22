@@ -183,10 +183,6 @@ final class ImportedData {
     }
 
     /**
-     * As the deployment-log import asks for it. A pass of the runner builds everything owed, whichever site
-     * asked; anything else owed here would be a site generation no test reads, so it is taken off the queue.
-     */
-    /**
      * The one component whose sighting a page reads, stored as the model import stores it. The fixture's pages
      * are generated from a landscape of their own; this is only what the live endpoint answers from.
      */
@@ -197,6 +193,10 @@ final class ImportedData {
                 REACTING_SYSTEM, null, List.of(), null, List.of(dispatch), List.of(), List.of()))), NOW);
     }
 
+    /**
+     * As the deployment-log import asks for it. A pass of the runner builds everything owed, whichever site
+     * asked; anything else owed here would be a site generation no test reads, so it is taken off the queue.
+     */
     private void buildTheDeploymentSite() {
         trigger.requestBecauseTheDeploymentLogWasReconciled();
         requests.pending().stream()
