@@ -100,6 +100,9 @@ public class DeploymentLogContentWriter implements ContentWriter {
      */
     static final String STAGE_LANGUAGE = "jeap-deployment-stage";
 
+    /** The file of the content the part's deployment links are written to - see {@code writeLinks}. */
+    static final String LINKS_FILE = "deployment-links.json";
+
     /** The key of {@code site.json} that names the zone the details page writes its times in. */
     static final String DISPLAY_TIME_ZONE = "displayTimeZone";
 
@@ -205,9 +208,29 @@ public class DeploymentLogContentWriter implements ContentWriter {
         List<SitePart> others = partition.partsOf(site, plan).stream()
                 .filter(other -> !other.key().equals(part.key()))
                 .toList();
+        writeLinks(contentDirectory, links);
         // Nothing here counts as an environment's model, and the build's own time is volatile already. The
         // details page writes its times in the browser, in the zone the lists are written in.
         return new WrittenContent(Map.of(), new LinkedHashSet<>(), siteMetadata(), links, others);
+    }
+
+    /**
+     * The pages this part has that a deployment's details link to, as a file of the content - next to
+     * {@code site.json}, outside every tree, so Docusaurus publishes nothing of it. A publication records the
+     * lookup for the live read APIs; written here, it is in the part's digest too, so a release that changes which
+     * pages are linked publishes the parts whose links changed, though their pages are the same.
+     * <p>
+     * Without the time of the plan, which every build has anew, and sorted, so the same links are the same bytes.
+     */
+    static void writeLinks(Path contentDirectory, DeploymentLogLinkLookup links) throws IOException {
+        Map<String, Object> written = new LinkedHashMap<>();
+        written.put("systems", new TreeMap<>(links.systems()));
+        Map<String, Map<String, String>> components = new TreeMap<>();
+        links.components().forEach((system, ofSystem) -> components.put(system, new TreeMap<>(ofSystem)));
+        written.put("components", components);
+        written.put("issues", new TreeMap<>(links.issues()));
+        Files.writeString(contentDirectory.resolve(LINKS_FILE), JSON.writeValueAsString(written),
+                StandardCharsets.UTF_8);
     }
 
     /**

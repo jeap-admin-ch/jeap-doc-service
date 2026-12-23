@@ -43,9 +43,11 @@ public class GenerationFingerprint {
 
     /**
      * <b>Raise it in a release that changes what the site generator makes of the same content and template</b>:
-     * the arguments the generator is run with, how the template is installed into a workspace, the environment
-     * of the Node process where it changes the output, or what a publication records per part beside the files -
-     * the link lookups of the deployment site, for instance. Every part is then generated again once.
+     * the arguments the generator is run with, how the template is installed into a workspace, or the environment
+     * of the Node process where it changes the output. Every part is then generated again once.
+     * <p>
+     * What a publication records per part belongs in the content instead, where the digest sees it: the deployment
+     * site's link lookups are written there for that reason (see {@code DeploymentLogContentWriter.writeLinks}).
      * <p>
      * Not needed for a change to the template, to its dependencies or to what is written as content: the
      * fingerprint and the content digest see those by themselves.

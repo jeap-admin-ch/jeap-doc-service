@@ -32,8 +32,9 @@ and [search](../docs/search.md) for publication and routing contracts.
   shell's reaction graph, in the digest.
 - The digest takes `GenerationFingerprint`, not the service version: never write the service
   version into content. Raise `GenerationFingerprint.RENDERING_EPOCH` when Java changes the output
-  outside content and template, such as the generator's arguments, the template installation or
-  what a publication records per part. Template, dependency and content changes need no bump.
+  outside content and template, such as the generator's arguments or the template installation.
+  Write what a publication records per part into the content as well, as the deployment link lookup
+  is, so the digest sees it. Template, dependency and content changes need no bump.
 - Put changing live status in the UI API, not a page or the digest's volatile exclusions.
   Published provenance and public status must come from `DocumentationProvenance`.
 

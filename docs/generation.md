@@ -96,8 +96,10 @@ computed once per instance, and logged while it starts, over:
   emits;
 - **whether the output is minified** (`jeap.doc.build.minify`);
 - and a **rendering epoch**, a constant in `GenerationFingerprint` for what this service changes about the output
-  in Java: the arguments the generator runs with, how the template is installed, or what a publication records
-  per part beside its files. A release that changes one of those raises it, and every part is generated once.
+  in Java: the arguments the generator runs with, or how the template is installed. A release that changes one
+  of those raises it, and every part is generated once. What a publication records per part beside its files is
+  written into the content too, so the digest sees it: a deployment-site part writes the pages a deployment
+  links to as `deployment-links.json`, beside `site.json`.
 
 **Not the version of the doc service.** A release that changes only the backend regenerates no part whose
 Markdown came out the same. A change of the backend that changes a page changes its Markdown, which the content

@@ -584,6 +584,27 @@ class DeploymentLogContentWriterTest {
     }
 
     /**
+     * <b>Which pages a deployment links to is content of the part</b>, so a release that changes them republishes
+     * the part, though its pages are the same. Sorted, and without the time of the plan, so the same links are
+     * the same bytes at every build; and beside {@code site.json}, outside the tree Docusaurus publishes.
+     */
+    @Test
+    void write_thenThePagesADeploymentLinksToAreWrittenBesideTheTree() throws IOException {
+        landscape();
+
+        writer().write(SITE, part("system-shipping"), content, NOW);
+        String system = Files.readString(content.resolve(DeploymentLogContentWriter.LINKS_FILE));
+        writer().write(SITE, part("shell"), content, NOW.plusSeconds(600));
+        String shell = Files.readString(content.resolve(DeploymentLogContentWriter.LINKS_FILE));
+
+        assertThat(system).isEqualTo("{\"systems\":{\"shipping\":\"/systems/shipping/\"},"
+                + "\"components\":{\"shipping\":{\"shipping-api\":\"/systems/shipping/components/shipping-api/\"}},"
+                + "\"issues\":{}}");
+        assertThat(shell).isEqualTo("{\"systems\":{},\"components\":{},\"issues\":{}}");
+        assertThat(filesBelow(tree())).doesNotContain(DeploymentLogContentWriter.LINKS_FILE);
+    }
+
+    /**
      * The shell builds no page of a system or a Jira project, so its Systems and Changes categories name them for
      * the sidebar to link to.
      */
