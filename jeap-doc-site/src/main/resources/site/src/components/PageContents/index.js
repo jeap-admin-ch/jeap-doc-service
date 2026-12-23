@@ -41,14 +41,15 @@ export default function PageContents({toc, minHeadingLevel, maxHeadingLevel}) {
         const onFocusOut = (event) => {
             if (event.relatedTarget && !isOurs(event.relatedTarget)) close(false);
         };
-        const current = panel.current;
+        // On the tab too: the keyboard can leave the panel for the tab, and the tab for the page.
+        const watched = [panel.current, toggle.current].filter(Boolean);
         document.addEventListener('keydown', onKey);
         document.addEventListener('pointerdown', onPointer);
-        current?.addEventListener('focusout', onFocusOut);
+        watched.forEach((element) => element.addEventListener('focusout', onFocusOut));
         return () => {
             document.removeEventListener('keydown', onKey);
             document.removeEventListener('pointerdown', onPointer);
-            current?.removeEventListener('focusout', onFocusOut);
+            watched.forEach((element) => element.removeEventListener('focusout', onFocusOut));
         };
     }, [open, close]);
 

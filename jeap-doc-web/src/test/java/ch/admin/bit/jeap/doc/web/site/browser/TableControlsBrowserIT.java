@@ -262,7 +262,7 @@ class TableControlsBrowserIT extends SiteBrowserTestBase {
         assertThat(list).containsText(RULE_RESULT_FIRST_LINE);
 
         Locator endpoints = page.locator("article table").nth(4);
-        assertThat(endpoints.locator("tbody td").last()).containsText("/services/OrderAccompanyingDocumentService/v1");
+        assertThat(endpoints.locator("tbody td").last()).containsText("/services/OrderConfirmationService/v1");
         assertThat(endpoints.locator("xpath=parent::div")).hasClass("tableScroll");
         assertThat((Boolean) endpoints.evaluate("table => {"
                         + " const article = table.closest('article').getBoundingClientRect();"
@@ -283,6 +283,17 @@ class TableControlsBrowserIT extends SiteBrowserTestBase {
         page.keyboard().press("Escape");
         assertThat(contents).isHidden();
         assertThat(toggle).isFocused();
+        // A click outside it closes it, and so does the keyboard leaving it, through its tab as well.
+        toggle.click();
+        page.locator("article h1").click();
+        assertThat(contents).isHidden();
+        toggle.click();
+        assertThat(contents.locator("button")).isFocused();
+        page.keyboard().press("Shift+Tab");
+        assertThat(toggle).isFocused();
+        assertThat(contents).hasAttribute("data-jeap-page-contents", "open");
+        page.keyboard().press("Shift+Tab");
+        assertThat(contents).isHidden();
         toggle.click();
         contents.locator("a[href='#endpoints']").click();
         assertThat(contents).isHidden();

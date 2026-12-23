@@ -96,7 +96,7 @@ function SystemGovernance({excerpt, entry}) {
             {excerpt.rulesOverview && <> · <a href={excerpt.rulesOverview}>Rules overview →</a></>}
         </>}>
             <Score score={excerpt.score} trend={excerpt.trend} history={excerpt.history}/>
-            {rows.length > 0 && <table className={styles.table}>
+            {rows.length > 0 && <div className="tableScroll"><table className={styles.table}>
                 <thead><tr><th>Component</th><th>Score</th><th>Failing rules</th></tr></thead>
                 <tbody>
                 {rows.map(component => (
@@ -118,7 +118,7 @@ function SystemGovernance({excerpt, entry}) {
                     </tr>
                 ))}
                 </tbody>
-            </table>}
+            </table></div>}
         </Frame>
     );
 }
@@ -132,7 +132,7 @@ function ComponentGovernance({excerpt, entry}) {
         }>
             <Score score={component.score} trend={component.trend} history={component.history}/>
             {component.failingRules.length > 0 && (
-                <table className={styles.table}>
+                <div className="tableScroll"><table className={styles.table}>
                     <thead><tr><th>Failing rule</th><th>State</th><th>Comment</th><th>Since</th></tr></thead>
                     <tbody>
                     {component.failingRules.map((rule, index) => {
@@ -149,7 +149,7 @@ function ComponentGovernance({excerpt, entry}) {
                         );
                     })}
                     </tbody>
-                </table>
+                </table></div>
             )}
             <p className={styles.compliance}>{complianceLine(component)}</p>
         </Frame>
@@ -209,7 +209,7 @@ function SystemDeployments({excerpt, entry, columns}) {
                 </React.Fragment>
             ))
         }>
-            <table className={styles.table}>
+            <div className="tableScroll"><table className={styles.table}>
                 <thead>
                 <tr>
                     <th>Component</th>
@@ -230,7 +230,7 @@ function SystemDeployments({excerpt, entry, columns}) {
                     </tr>
                 ))}
                 </tbody>
-            </table>
+            </table></div>
             {newest && (
                 <p className={styles.compliance}>
                     Last deployment: {newest.component} <Link href={newest.details}>{deploymentVersion(newest)}</Link>
@@ -250,7 +250,7 @@ function ComponentDeployments({excerpt, entry, columns}) {
         <Frame title="Deployments" href={component.link} source={deploymentSource('component')} footer={
             <Link className={styles.bottomLink} href={component.link}>{component.name} on the deployments site →</Link>
         }>
-            <table className={styles.table}>
+            <div className="tableScroll"><table className={styles.table}>
                 <thead><tr><th>Environment</th><th>Current version</th><th>Deployed</th><th>State</th></tr></thead>
                 <tbody>
                 {columns.map(column => {
@@ -269,10 +269,10 @@ function ComponentDeployments({excerpt, entry, columns}) {
                     );
                 })}
                 </tbody>
-            </table>
+            </table></div>
             {lastDeployments.length > 0 && <>
                 <h4 className={styles.subheading}>Last deployments</h4>
-                <table className={styles.table}>
+                <div className="tableScroll"><table className={styles.table}>
                     <thead><tr><th>Started</th><th>Environment</th><th>Version</th><th>State</th></tr></thead>
                     <tbody>
                     {lastDeployments.map((deployment, index) => (
@@ -284,7 +284,7 @@ function ComponentDeployments({excerpt, entry, columns}) {
                         </tr>
                     ))}
                     </tbody>
-                </table>
+                </table></div>
             </>}
         </Frame>
     );

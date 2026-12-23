@@ -77,7 +77,10 @@
     font-size: 0.875rem;
 }
 
+/* At least 24px either way, the smallest a target should be. */
 .close {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
     border: none;
     background: none;
     color: var(--ifm-font-color-base);

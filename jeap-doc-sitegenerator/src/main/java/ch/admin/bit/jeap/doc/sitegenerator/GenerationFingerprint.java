@@ -118,12 +118,12 @@ public class GenerationFingerprint {
     /** The hash of npm's record of the installed tree, or {@code none} where there is no such record. */
     String installedDependencies() throws IOException {
         Path nodeModules = properties.getNodeModulesDirectory();
-        Path record = nodeModules == null ? null : nodeModules.resolve(INSTALLED_RECORD);
-        if (record == null || !Files.isRegularFile(record)) {
+        Path installedTree = nodeModules == null ? null : nodeModules.resolve(INSTALLED_RECORD);
+        if (installedTree == null || !Files.isRegularFile(installedTree)) {
             return "none";
         }
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(record)));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(installedTree)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is not available.", e);
         }

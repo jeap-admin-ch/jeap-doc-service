@@ -226,7 +226,7 @@ PUT /api/uploads/docs/{uploadId}?site=handbook&type=site-docs&source-format=mark
   shown as text, and the dry run of `POST /api/uploads/docs/validation?type=site-docs&site=handbook`. What does
   not apply is what belongs to a template: there are no chapters, so a file may lie at the root and in any folder,
   at any depth. A page's front matter keeps what any uploaded page may say about itself - its title, description,
-  sidebar label, tags, keywords and its own `sidebar_position`. The
+  sidebar label, tags, keywords, whether it hides its table of contents, and its own `sidebar_position`. The
   [validation rules](upload-validation.md) list the names a tree may not use.
 - **Only a static site takes it, and a static site takes nothing else.** A site-level upload to a site with
   other content, and a system's upload to a static site, are refused - by the dry run as by the upload, where the
