@@ -1,11 +1,13 @@
 const fold = value => String(value ?? '').toLowerCase();
 const links = value => Array.isArray(value) ? value.filter(link => link && typeof link === 'object') : [];
 
+const ownComponent = (entry, owner) => entry.kind === 'COMPONENT' && fold(entry.system) === fold(owner?.system)
+    && fold(entry.component) === fold(owner?.component);
+
 /** Only use generated component destinations within this site's current environment. */
 export function componentHref(entry, owner, environmentPrefix) {
     if (!owner?.system || !owner?.component) return null;
-    if (entry.kind === 'COMPONENT' && fold(entry.system) === fold(owner.system)
-        && fold(entry.component) === fold(owner.component)) return null;
+    if (ownComponent(entry, owner)) return null;
     const matches = links(entry.componentLinks).filter(link => fold(link.system) === fold(owner.system)
         && fold(link.component) === fold(owner.component));
     const destinations = new Set(matches.map(link => link.href));
@@ -46,6 +48,18 @@ export function documentationDestinations(catalog, owner, node, environmentPrefi
     const result = [...destinations.values()];
     return result.map(({href, label, template}) => ({href,
         label: result.length > 1 && template ? `${label} (${template})` : label}));
+}
+
+/**
+ * A page's viewer prefers the links its page wrote for its own selection. What it reaches by exploring
+ * is linked through the site-wide catalog, except the component whose page it is on.
+ */
+export function viewerDestinations(entry, catalog, owner, node, environmentPrefix) {
+    const own = owner ? {href: componentHref(entry, owner, environmentPrefix), label: 'Go to component documentation'}
+        : interfaceDestination(entry, node, environmentPrefix);
+    if (own.href) return [own];
+    if (owner && ownComponent(entry, owner)) return [];
+    return documentationDestinations(catalog ?? {}, owner, node, environmentPrefix);
 }
 
 function safeHref(href, environmentPrefix) {

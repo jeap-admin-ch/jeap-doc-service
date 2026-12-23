@@ -199,6 +199,9 @@ stays within the current site and environment, and is omitted on that component'
 Message context menus link to the event or command documentation. HTTP context menus link to the provider's
 REST API page when the model identifies one documented provider with a REST API. Unknown or ambiguous targets
 show a disabled “Documentation unavailable” entry. These links also keep the current site and environment.
+A page writes the links of its own selection. What its viewer reaches by exploring, such as a message shown by
+a boundary circle or a group added by expanding paths, is linked through the site-wide catalog that every
+snapshot carries, as in the standalone Explorer.
 Arrows and reaction nodes show hover tooltips with their frequencies. The tooltip disappears when the pointer
 leaves, when a menu opens, or when the viewport changes. Other nodes and groups have no hover tooltips.
 Clicking adds no detail text below the diagram.

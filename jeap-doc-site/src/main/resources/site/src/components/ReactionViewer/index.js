@@ -27,7 +27,7 @@ import ExplorerControls from '../ReactionExplorer/Controls';
 import SearchPicker from './SearchPicker';
 import {entryCandidates} from './search.mjs';
 import {viewSource} from './source.mjs';
-import {componentHref, interfaceDestination, documentationDestinations} from './navigation.mjs';
+import {viewerDestinations} from './navigation.mjs';
 
 function ActionIcon({path}) {
     return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
@@ -313,14 +313,8 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const changeGroup = expanded => applyAction({type: expanded ? 'expand-group' : 'collapse', id: menu.group});
     const menuGroup = menu && snapshot?.graph.groups.get(menu.group);
     const environmentPrefix = url.slice(0, -'reaction-graph.json'.length);
-    const documentation = explorer ? snapshot?.graph.documentation ?? {} : entry;
-    const destination = !menu ? null : menu.kind === 'group'
-        ? {href: componentHref(documentation, menuGroup?.owner, environmentPrefix), label: 'Go to component documentation'}
-        : interfaceDestination(documentation, snapshot?.graph.nodes.get(menu.id), environmentPrefix);
-    const destinations = !menu ? [] : explorer
-        ? documentationDestinations(documentation, menu.kind === 'group' ? menuGroup?.owner : null,
-            snapshot.graph.nodes.get(menu.id), environmentPrefix)
-        : destination?.href ? [destination] : [];
+    const destinations = !menu ? [] : viewerDestinations(explorer ? {} : entry, snapshot?.graph.documentation,
+        menu.kind === 'group' ? menuGroup?.owner : null, snapshot?.graph.nodes.get(menu.id), environmentPrefix);
     if (explorer && failed === 'empty') return <p role="status">No reaction data has been published for this environment yet.</p>;
     if (failed || view?.invalid) return <p role="status">Reaction graph currently unavailable</p>;
     if (!view) return <p role="status">Loading reaction graph …</p>;

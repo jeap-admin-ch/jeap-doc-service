@@ -194,6 +194,34 @@ class ReactionViewerPagesBrowserIT extends SiteBrowserTestBase {
                             || edge.target().id() === messages.first().id());
                 }
                 """)).isEqualTo(true);
+        // The page writes links only for its own message; what its viewer reaches by exploring uses the catalog.
+        String dispatchGroup = groupOfReaction(viewer, String.valueOf(REACTION_ID));
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Fit all")).click();
+        clickGraphNode(viewer, "actions:" + dispatchGroup, false);
+        openInterfaceMenu(viewer, "ShippingDispatchedEvent (Topic unknown)");
+        assertThat(viewer.getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions()
+                .setName("Go to event documentation").setExact(true)))
+                .hasAttribute("href", prefix + "/systems/" + REACTING_SYSTEM
+                        + "/system-architecture/building-block-view/events/shipping-dispatched-event/");
+        page.keyboard().press("Escape");
+        // So is the component of another system that answers it.
+        String consumers = (String) viewer.locator("div[aria-label^='Reaction graph.']").evaluate("""
+                el => {
+                    const cy = el._cyreg.cy;
+                    const event = cy.nodes().filter(node => node.data('label') === 'ShippingDispatchedEvent (Topic unknown)').first();
+                    return cy.nodes('[kind="marker"]').filter(node => node.data('direction') === 'outgoing'
+                        && node.data('explore') && node.data('anchor') === event.id()).first().id();
+                }
+                """);
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Fit all")).click();
+        clickGraphNode(viewer, consumers, false);
+        page.waitForCondition(() -> groupOfReaction(viewer, String.valueOf(OTHER_REACTION_ID)) != null);
+        openGroupMenu(viewer, groupOfReaction(viewer, String.valueOf(OTHER_REACTION_ID)));
+        assertThat(viewer.getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions()
+                .setName("Go to component documentation").setExact(true)))
+                .hasAttribute("href", prefix + "/" + COMPONENT_REACTIONS_ROUTE
+                        .replace(REACTING_SYSTEM + "/", OTHER_SYSTEM + "/").replace(REACTING_COMPONENT, OTHER_COMPONENT) + "/");
+        page.keyboard().press("Escape");
 
         open(prefix + "/reactions/");
         search.fill(REACTING_COMPONENT);

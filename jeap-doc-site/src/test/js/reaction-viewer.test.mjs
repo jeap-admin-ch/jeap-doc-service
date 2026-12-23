@@ -5,7 +5,7 @@ import remarkReactionView from '../../main/resources/site/plugins/remark-reactio
 import {overviewFrame, overviewPoint, overviewSize} from '../../main/resources/site/src/components/ReactionViewer/overview.mjs';
 import {pngFilename} from '../../main/resources/site/src/components/ReactionViewer/pngExport.mjs';
 import {viewSource} from '../../main/resources/site/src/components/ReactionViewer/source.mjs';
-import {componentHref, interfaceDestination, documentationDestinations} from '../../main/resources/site/src/components/ReactionViewer/navigation.mjs';
+import {componentHref, interfaceDestination, documentationDestinations, viewerDestinations} from '../../main/resources/site/src/components/ReactionViewer/navigation.mjs';
 import {readGraph, entryView, supersededControls, expandGroups, setGroupExpanded, project, widthOf, identity, labelOf, focusedReactionCount, visibleReactionRows} from '../../main/resources/site/src/components/ReactionViewer/model.mjs';
 const key = (key, nodeType = 'INTERFACE') => ({nodeType, key});
 const message = name => ({identity: key(name), nodeType: 'MESSAGE', interfaceDetails: {message: {messageType: name, variant: ''}}});
@@ -166,6 +166,39 @@ test('global documentation catalog survives graph reading and refuses ambiguous 
     graph.documentation.componentLinks.push({...owner, href: '/dev/systems/s/other-template/c/'});
     assert.equal(componentHref(graph.documentation, owner, '/dev/'), null);
     assert.equal(componentHref({componentLinks: [null]}, owner, '/dev/'), null);
+});
+test('page viewers link what they reach by exploring through the site-wide catalog', () => {
+    const owner = {system: 'shipping', component: 'dispatch'};
+    const page = {kind: 'MESSAGE', message: 'A', variant: '',
+        interfaceLinks: [{kind: 'EVENT', name: 'A', href: '/dev/systems/shipping/events/a-page/'}], componentLinks: []};
+    const catalog = {interfaceLinks: [
+        {kind: 'EVENT', name: 'A', href: '/dev/systems/shipping/events/a/', templateId: 'arc42'},
+        {kind: 'EVENT', name: 'B', href: '/dev/systems/orders/events/b/', templateId: 'arc42'},
+        {kind: 'REST', name: 'Provider', href: '/dev/systems/orders/components/provider/rest-api/', templateId: 'arc42'}],
+        componentLinks: [{...owner, href: '/dev/systems/shipping/components/dispatch/', templateId: 'arc42'}]};
+    const http = {interfaceDetails: {http: {provider: 'Provider', method: 'GET', path: '/items'}}};
+    assert.deepEqual(viewerDestinations(page, catalog, null, message('A'), '/dev/'),
+        [{href: '/dev/systems/shipping/events/a-page/', label: 'Go to event documentation'}], 'the page link comes first');
+    assert.deepEqual(viewerDestinations(page, catalog, null, message('B'), '/dev/'),
+        [{href: '/dev/systems/orders/events/b/', label: 'Go to event documentation'}]);
+    assert.deepEqual(viewerDestinations(page, catalog, null, http, '/dev/'),
+        [{href: '/dev/systems/orders/components/provider/rest-api/', label: 'Go to REST documentation'}]);
+    assert.deepEqual(viewerDestinations(page, catalog, owner, null, '/dev/'),
+        [{href: '/dev/systems/shipping/components/dispatch/', label: 'Go to component documentation'}]);
+    // A group of another system, reached by exploring from the page's message.
+    const foreign = {system: 'orders', component: 'checkout'};
+    catalog.componentLinks.push({...foreign, href: '/dev/systems/orders/components/checkout/', templateId: 'arc42'});
+    assert.deepEqual(viewerDestinations(page, catalog, foreign, null, '/dev/'),
+        [{href: '/dev/systems/orders/components/checkout/', label: 'Go to component documentation'}]);
+    assert.deepEqual(viewerDestinations(page, catalog, null, message('unknown'), '/dev/'), []);
+    assert.deepEqual(viewerDestinations(page, catalog, null, message('B'), '/prod/'), []);
+    assert.deepEqual(viewerDestinations(page, undefined, null, message('B'), '/dev/'), []);
+    // A component page does not link to itself, not even through the catalog.
+    const componentPage = {kind: 'COMPONENT', system: 'Shipping', component: 'Dispatch', interfaceLinks: [], componentLinks: []};
+    assert.deepEqual(viewerDestinations(componentPage, catalog, owner, null, '/dev/'), []);
+    // The standalone Explorer has no page links and uses the catalog alone.
+    assert.deepEqual(viewerDestinations({}, catalog, null, message('A'), '/dev/'),
+        [{href: '/dev/systems/shipping/events/a/', label: 'Go to event documentation'}]);
 });
 test('alternative templates keep their links while ambiguity within one template remains unavailable', () => {
     const owner = {system: 's', component: 'c'};

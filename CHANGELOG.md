@@ -10,6 +10,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - Reaction viewer: a collapsed reaction group now shows a marker for the triggers of its reactions that are not in the
   view. Clicking it shows them without expanding the group.
+- Reaction viewer: on a documentation page, messages, REST APIs and components reached by exploring link to their
+  documentation instead of showing "Documentation unavailable".
 
 ## [8.3.0] - 2026-12-23
 
