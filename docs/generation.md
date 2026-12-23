@@ -90,6 +90,8 @@ computed once per instance, and logged while it starts, over:
 
 - **the site template**, every file it installs: the application, its plugins, its configuration, its styles and
   the lockfile its dependencies are installed from. A dependency update therefore rebuilds every part;
+- **the dependencies as installed**: npm's record of the installed tree (`node_modules/.package-lock.json`), where
+  the image has one;
 - **the major version of Node** the generator runs on. Its minor and patch releases do not change what the bundler
   emits;
 - **whether the output is minified** (`jeap.doc.build.minify`);
@@ -747,13 +749,16 @@ columns than the article has room for scrolls. The filter bar stays above the bo
 
 ### The contents of a page slide in from the right
 
-**The article always has the whole width.** A page with headings offers its contents through a slim vertical tab
-at the right edge, below the navigation bar, labelled *On this page*; the article keeps a gutter for it, so the
-tab covers nothing. It opens a panel over the content with the page's headings, the one in view highlighted. The
-panel closes on Escape, on a click outside it, on its close button and when a heading is chosen, and the keyboard
-then goes to that heading. The contents need JavaScript: without it, the page reads as written, without them. A column of contents beside the article took a quarter of its width on every page,
-and a wide table ran into it. A page whose front matter says `hide_table_of_contents: true` offers no contents,
-and an uploaded page may say so too - see [custom documentation](custom-documentation.md).
+**The article always has the whole width, and its text a reading width.** Paragraphs, lists, quotes, headings and
+admonitions are at most about 80 characters wide; tables, diagrams, code and embedded components take the whole
+width, which is what it is for. A page with headings offers its contents through a slim vertical tab at the right
+edge, below the navigation bar, labelled *On this page*; the article keeps a gutter for it, so the tab covers
+nothing. It opens a panel over the content with the page's headings, the one in view highlighted. The panel closes
+on Escape, on a click outside it, on its close button and when a heading is chosen, and the keyboard then goes to
+that heading. The contents need JavaScript: without it, the page reads as written, without them. A column of
+contents beside the article took a quarter of its width on every page, and a wide table ran into it. A page whose
+front matter says `hide_table_of_contents: true` offers no contents, and an uploaded page may say so too - see
+[custom documentation](custom-documentation.md).
 
 ### Who is on the other side, on a component's pages
 
@@ -974,13 +979,13 @@ publication, the way an upload is none. Where a step names the whole environment
 landscape that cannot be read, the reactions - every part is asked for, as a publication. See
 [the architecture import](architecture-import.md#what-a-round-asks-to-be-built).
 
-**Once a day per environment, every part.** The first round in which an instance imports an environment, after
-the day changed or after the instance started, asks for every part of every site documenting it, whether or not
+**Once a day per environment, every part.** The first round in which an instance imports an environment, after the
+day changed or after the instance started, asks for every part of every site documenting it, whether or not
 anything moved. That is also what brings a new release's templates to the parts no change asks for, within the
-first round after a deployment. A part whose content has not moved is not generated: the build writes the content, hashes it, finds the hash it already
-published and stops there. So the safety net costs the content of every part - two seconds for a landscape of
-19,000 pages, measured - and never a site rebuilt. An import somebody asked for, and the catch-up at startup,
-ask for every part too.
+first round after a deployment. A part whose content has not moved is not generated: the build writes the content,
+hashes it, finds the hash it already published and stops there. So the safety net costs the content of every part -
+two seconds for a landscape of 19,000 pages, measured - and never a site rebuilt. An import somebody asked for, and
+the catch-up at startup, ask for every part too.
 
 A run that finds the landscape it already had asks for nothing at all: the whole landscape is compared by one
 hash before anything is written, and an unchanged one is not even stored. A run in which only the time

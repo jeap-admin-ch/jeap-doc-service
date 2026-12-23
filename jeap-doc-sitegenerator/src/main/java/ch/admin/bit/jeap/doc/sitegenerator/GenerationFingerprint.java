@@ -26,12 +26,15 @@ import java.util.regex.Pattern;
  * <ul>
  *     <li><b>the site template</b>, every file it installs - the application, its plugins, its configuration
  *     and the lockfile the dependencies were installed from ({@link SiteTemplate#fingerprint()});</li>
+ *     <li><b>the dependencies as installed</b>: npm's record of the installed tree,
+ *     {@code node_modules/.package-lock.json}, where there is one. The startup check holds the image's lockfile
+ *     to the template's, but only where the image kept it; this covers an image that did not;</li>
  *     <li><b>the major version of Node</b> the generator runs on. A patch or minor release of Node does not
  *     change what the bundler emits, and the image takes them often;</li>
  *     <li><b>whether the output is minified</b>;</li>
  *     <li>and <b>{@link #RENDERING_EPOCH}</b>, for what this service changes about the output in Java.</li>
  * </ul>
- * Computed once, the first time a part is prepared, and logged while the service starts.
+ * Computed once, by the startup check, and logged there - before the first part is prepared.
  */
 @Slf4j
 @Component
@@ -54,6 +57,9 @@ public class GenerationFingerprint {
 
     private static final Pattern MAJOR = Pattern.compile("^(\\d+)\\.");
 
+    /** What npm writes into {@code node_modules} about the tree it installed. */
+    static final String INSTALLED_RECORD = ".package-lock.json";
+
     private final SiteTemplate template;
     private final BuildProperties properties;
     private final NodeProcess node;
@@ -69,14 +75,15 @@ public class GenerationFingerprint {
             return known;
         }
         try {
-            fingerprint = hashOf(template.fingerprint(), nodeMajor(nodeVersion()), properties.isMinify());
+            fingerprint = hashOf(template.fingerprint(), installedDependencies(), nodeMajor(nodeVersion()),
+                    properties.isMinify());
         } catch (IOException e) {
             throw new UncheckedIOException("The site template could not be read to fingerprint it.", e);
         }
-        log.info("Parts are compared under the generation fingerprint {}: the site template, Node {}, minify {} "
-                 + "and rendering epoch {}. A part whose content and fingerprint are what it was published with is "
-                 + "not generated again.", fingerprint, nodeMajor(nodeVersion()), properties.isMinify(),
-                RENDERING_EPOCH);
+        log.info("Parts are compared under the generation fingerprint {}: the site template, the installed "
+                 + "dependencies, Node {}, minify {} and rendering epoch {}. A part whose content and fingerprint are "
+                 + "what it was published with is not generated again.", fingerprint, nodeMajor(nodeVersion()),
+                properties.isMinify(), RENDERING_EPOCH);
         return fingerprint;
     }
 
@@ -106,21 +113,36 @@ public class GenerationFingerprint {
         return nodeVersion;
     }
 
+    /** The hash of npm's record of the installed tree, or {@code none} where there is no such record. */
+    String installedDependencies() throws IOException {
+        Path nodeModules = properties.getNodeModulesDirectory();
+        Path record = nodeModules == null ? null : nodeModules.resolve(INSTALLED_RECORD);
+        if (record == null || !Files.isRegularFile(record)) {
+            return "none";
+        }
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(record)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available.", e);
+        }
+    }
+
     /** The major version, or the whole value where it has none: an unexpected answer is still a difference. */
     static String nodeMajor(String version) {
         Matcher major = MAJOR.matcher(version == null ? "" : version);
         return major.find() ? major.group(1) : String.valueOf(version);
     }
 
-    static String hashOf(String templateFingerprint, String nodeMajor, boolean minify) {
+    static String hashOf(String templateFingerprint, String installedDependencies, String nodeMajor,
+                         boolean minify) {
         MessageDigest digest;
         try {
             digest = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is not available.", e);
         }
-        String inputs = "template:" + templateFingerprint + "\u0000node:" + nodeMajor + "\u0000minify:" + minify
-                        + "\u0000epoch:" + RENDERING_EPOCH;
+        String inputs = "template:" + templateFingerprint + "\u0000installed:" + installedDependencies
+                        + "\u0000node:" + nodeMajor + "\u0000minify:" + minify + "\u0000epoch:" + RENDERING_EPOCH;
         return HexFormat.of().formatHex(digest.digest(inputs.getBytes(StandardCharsets.UTF_8)));
     }
 }

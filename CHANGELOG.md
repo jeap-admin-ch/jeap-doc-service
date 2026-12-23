@@ -20,7 +20,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The footer of every page reads the running version of the doc service live, and the About page no longer names
   it, so that a release changes no page.
 - The contents of a page slide in from the right on demand, from a tab labelled *On this page*, instead of taking
-  a column beside the article. The article always has the whole width.
+  a column beside the article. The article always has the whole width for its tables, diagrams and code; its text
+  keeps a reading width of about 80 characters.
 
 ### Fixed
 - A wide table no longer runs over the table of contents beside it. Every table scrolls in its own box where it

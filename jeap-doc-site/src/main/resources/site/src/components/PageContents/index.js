@@ -11,8 +11,9 @@ const LABEL = 'On this page';
 
 /**
  * The table of contents of a page, sliding in from the right on demand instead of taking a column beside the
- * article. A tab at the right edge opens it. It closes on Escape, on a click outside it, on its close button and
- * when a heading is chosen. While closed it is hidden, so it is neither in the tab order nor read out.
+ * article. A tab at the right edge opens it. It closes on Escape while the keyboard is with it, on a click outside
+ * it, when the keyboard leaves it, on its close button and when a heading is chosen. While closed it is hidden, so
+ * it is neither in the tab order nor read out.
  */
 export default function PageContents({toc, minHeadingLevel, maxHeadingLevel}) {
     const [open, setOpen] = useState(false);
@@ -28,17 +29,26 @@ export default function PageContents({toc, minHeadingLevel, maxHeadingLevel}) {
     useEffect(() => {
         if (!open) return undefined;
         panel.current?.querySelector('button, a')?.focus();
+        const isOurs = (node) => Boolean(node) && (panel.current?.contains(node) || toggle.current?.contains(node));
+        // Only while the keyboard is with the panel or its tab: Escape elsewhere belongs to whatever has focus.
         const onKey = (event) => {
-            if (event.key === 'Escape') close(true);
+            if (event.key === 'Escape' && isOurs(document.activeElement)) close(true);
         };
         const onPointer = (event) => {
-            if (!panel.current?.contains(event.target) && !toggle.current?.contains(event.target)) close(false);
+            if (!isOurs(event.target)) close(false);
         };
+        // A panel left open while the keyboard moves on would cover what the keyboard went to.
+        const onFocusOut = (event) => {
+            if (event.relatedTarget && !isOurs(event.relatedTarget)) close(false);
+        };
+        const current = panel.current;
         document.addEventListener('keydown', onKey);
         document.addEventListener('pointerdown', onPointer);
+        current?.addEventListener('focusout', onFocusOut);
         return () => {
             document.removeEventListener('keydown', onKey);
             document.removeEventListener('pointerdown', onPointer);
+            current?.removeEventListener('focusout', onFocusOut);
         };
     }, [open, close]);
 

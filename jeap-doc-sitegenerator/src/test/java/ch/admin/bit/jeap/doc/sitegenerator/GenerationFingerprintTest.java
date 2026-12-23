@@ -29,25 +29,26 @@ import static org.mockito.Mockito.when;
 class GenerationFingerprintTest {
 
     private static final String TEMPLATE = "a-template-hash";
+    private static final String INSTALLED = "an-installed-tree-hash";
 
     @Test
     void hashOf_thenTheSameInputsAlwaysGiveTheSameFingerprint() {
-        assertThat(GenerationFingerprint.hashOf(TEMPLATE, "24", true))
-                .isEqualTo(GenerationFingerprint.hashOf(TEMPLATE, "24", true))
+        assertThat(GenerationFingerprint.hashOf(TEMPLATE, INSTALLED, "24", true))
+                .isEqualTo(GenerationFingerprint.hashOf(TEMPLATE, INSTALLED, "24", true))
                 .hasSize(64);
     }
 
     /** A change to the template - its files, its configuration, its lockfile - rebuilds every part. */
     @Test
     void hashOf_whenTheTemplateChanged_thenTheFingerprintDiffers() {
-        assertThat(GenerationFingerprint.hashOf("another-template-hash", "24", true))
-                .isNotEqualTo(GenerationFingerprint.hashOf(TEMPLATE, "24", true));
+        assertThat(GenerationFingerprint.hashOf("another-template-hash", INSTALLED, "24", true))
+                .isNotEqualTo(GenerationFingerprint.hashOf(TEMPLATE, INSTALLED, "24", true));
     }
 
     @Test
     void hashOf_whenMinificationChanged_thenTheFingerprintDiffers() {
-        assertThat(GenerationFingerprint.hashOf(TEMPLATE, "24", false))
-                .isNotEqualTo(GenerationFingerprint.hashOf(TEMPLATE, "24", true));
+        assertThat(GenerationFingerprint.hashOf(TEMPLATE, INSTALLED, "24", false))
+                .isNotEqualTo(GenerationFingerprint.hashOf(TEMPLATE, INSTALLED, "24", true));
     }
 
     /** The image takes Node's patch and minor releases often, and they do not change what the bundler emits. */
@@ -55,8 +56,10 @@ class GenerationFingerprintTest {
     void nodeMajor_thenOnlyAMajorReleaseOfNodeCounts() {
         assertThat(GenerationFingerprint.nodeMajor("24.18.0")).isEqualTo(GenerationFingerprint.nodeMajor("24.24.1"))
                 .isEqualTo("24");
-        assertThat(GenerationFingerprint.hashOf(TEMPLATE, GenerationFingerprint.nodeMajor("26.0.0"), true))
-                .isNotEqualTo(GenerationFingerprint.hashOf(TEMPLATE, GenerationFingerprint.nodeMajor("24.24.1"), true));
+        String onTheNextMajor = GenerationFingerprint.nodeMajor("26.0.0");
+        String onThisMajor = GenerationFingerprint.nodeMajor("24.24.1");
+        assertThat(GenerationFingerprint.hashOf(TEMPLATE, INSTALLED, onTheNextMajor, true))
+                .isNotEqualTo(GenerationFingerprint.hashOf(TEMPLATE, INSTALLED, onThisMajor, true));
     }
 
     /** An answer Node is not expected to give is still told apart from a real version, and from no answer. */
@@ -85,8 +88,29 @@ class GenerationFingerprintTest {
                 new BuildWorkspaces(properties));
 
         assertThat(generation.get()).isEqualTo(generation.get()).isEqualTo(GenerationFingerprint.hashOf(
-                new SiteTemplate().fingerprint(), "24", properties.isMinify()));
+                new SiteTemplate().fingerprint(), "none", "24", properties.isMinify()));
         verify(node, times(1)).runAndCapture(any(), any());
+    }
+
+    /**
+     * The dependencies as installed count, through npm's record of the tree: an image whose packages differ from the
+     * template's lockfile rebuilds every part, whether or not it kept the lockfile beside them.
+     */
+    @Test
+    void installedDependencies_thenNpmsRecordOfTheInstalledTreeIsHashed(@TempDir Path directory) throws IOException {
+        Path nodeModules = Files.createDirectories(directory.resolve("node_modules"));
+        BuildProperties properties = new BuildProperties();
+        properties.setNodeModulesDirectory(nodeModules);
+        GenerationFingerprint generation = new GenerationFingerprint(new SiteTemplate(), properties, null, null);
+        assertThat(generation.installedDependencies()).isEqualTo("none");
+
+        Files.writeString(nodeModules.resolve(GenerationFingerprint.INSTALLED_RECORD), "{\"packages\": {\"a\": 1}}");
+        String installed = generation.installedDependencies();
+        Files.writeString(nodeModules.resolve(GenerationFingerprint.INSTALLED_RECORD), "{\"packages\": {\"a\": 2}}");
+
+        assertThat(installed).hasSize(64).isNotEqualTo(generation.installedDependencies());
+        assertThat(GenerationFingerprint.hashOf(TEMPLATE, installed, "24", true))
+                .isNotEqualTo(GenerationFingerprint.hashOf(TEMPLATE, "none", "24", true));
     }
 
     /** What production reads, from the jar, hashes as what the build reads from the classes directory. */

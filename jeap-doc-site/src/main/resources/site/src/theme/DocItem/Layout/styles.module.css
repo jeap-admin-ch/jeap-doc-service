@@ -8,3 +8,10 @@
 .besideContentsTab {
     padding-right: calc(var(--jeap-page-contents-tab-width) + 0.5rem);
 }
+
+/* Paper has no tab to make room for. */
+@media print {
+    .besideContentsTab {
+        padding-right: var(--ifm-spacing-horizontal);
+    }
+}

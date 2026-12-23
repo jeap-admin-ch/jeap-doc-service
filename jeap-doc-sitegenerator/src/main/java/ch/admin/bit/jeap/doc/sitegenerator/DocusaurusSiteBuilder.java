@@ -90,7 +90,8 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
         } catch (IOException e) {
             throw new SiteBuildException("The build workspace could not be prepared: " + e.getMessage(), e);
         } catch (UncheckedIOException e) {
-            // The fingerprint, the first time it is asked for: the template or Node could not be read.
+            // Writing the content, or the fingerprint where nothing asked for it yet: a file or Node could not be
+            // read.
             throw new SiteBuildException("The build workspace could not be prepared: " + e.getMessage(), e);
         }
     }

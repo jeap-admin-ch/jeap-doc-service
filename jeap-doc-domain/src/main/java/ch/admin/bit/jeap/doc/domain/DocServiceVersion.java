@@ -12,11 +12,10 @@ import java.util.Properties;
  * <p>
  * Read from a Maven-filtered resource of this module, once, while the class is loaded. <b>Not from Spring
  * Boot's {@code build-info}</b>: an instance repackages its own jar, so that would report the version of the
- * instance rather than of the service whose site generator wrote the page - and not from {@code GitProperties}
- * either, which on this classpath reports the commit of whichever starter contributed one.
+ * instance rather than of the doc service it runs - and not from {@code GitProperties} either, which on this
+ * classpath reports the commit of whichever starter contributed one.
  * <p>
- * A version that cannot be read is not worth a failed build: the page then says nothing about it, which is one
- * row of a table rather than a site nobody can publish.
+ * A version that cannot be read is not worth a failed start: the footer then names the service without it.
  */
 @Slf4j
 public final class DocServiceVersion {
@@ -46,8 +45,8 @@ public final class DocServiceVersion {
             return version == null || version.isBlank() || version.startsWith("@") ? null : version;
             // RuntimeException as well as IOException: Properties.load throws IllegalArgumentException on a
             // malformed escape, and out of a static initialiser that becomes an ExceptionInInitializerError -
-            // after which every build of every site fails on a class that cannot be loaded. One row of one
-            // table is not worth that.
+            // after which every caller fails on a class that cannot be loaded. A version in a footer is not
+            // worth that.
         } catch (IOException | RuntimeException e) {
             log.warn("{} could not be read, so the documentation sites cannot name the version of the doc "
                      + "service.", RESOURCE, e);

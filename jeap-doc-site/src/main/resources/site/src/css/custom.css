@@ -213,6 +213,22 @@ html {
     overflow-wrap: anywhere;
 }
 
+/*
+ * Text keeps a reading width, though the article has the whole width beside the sidebar: a line of 1200 pixels is
+ * hard to follow from its end back to the start of the next. Tables, diagrams, code and the components a page
+ * embeds keep the whole width - they are what the width is for.
+ */
+.theme-doc-markdown > :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6, .theme-admonition) {
+    max-width: 80ch;
+}
+
+/* On paper a wide table is printed whole rather than cut at the edge of its box. */
+@media print {
+    .theme-doc-markdown .tableScroll {
+        overflow: visible;
+    }
+}
+
 .breadcrumbs {
     font-size: 0.8125rem;
 }
