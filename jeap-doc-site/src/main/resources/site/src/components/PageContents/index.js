@@ -1,0 +1,72 @@
+import React, {useCallback, useEffect, useId, useRef, useState} from 'react';
+import clsx from 'clsx';
+import TOCItems from '@theme/TOCItems';
+import styles from './styles.module.css';
+
+/** The classes the theme's table of contents uses, so that the heading in view is highlighted here as there. */
+const LINK_CLASS_NAME = 'table-of-contents__link toc-highlight';
+const LINK_ACTIVE_CLASS_NAME = 'table-of-contents__link--active';
+
+const LABEL = 'On this page';
+
+/**
+ * The table of contents of a page, sliding in from the right on demand instead of taking a column beside the
+ * article. A tab at the right edge opens it. It closes on Escape, on a click outside it, on its close button and
+ * when a heading is chosen. While closed it is hidden, so it is neither in the tab order nor read out.
+ */
+export default function PageContents({toc, minHeadingLevel, maxHeadingLevel}) {
+    const [open, setOpen] = useState(false);
+    const panelId = useId();
+    const toggle = useRef(null);
+    const panel = useRef(null);
+
+    const close = useCallback((returnFocus) => {
+        setOpen(false);
+        if (returnFocus) toggle.current?.focus();
+    }, []);
+
+    useEffect(() => {
+        if (!open) return undefined;
+        panel.current?.querySelector('button, a')?.focus();
+        const onKey = (event) => {
+            if (event.key === 'Escape') close(true);
+        };
+        const onPointer = (event) => {
+            if (!panel.current?.contains(event.target) && !toggle.current?.contains(event.target)) close(false);
+        };
+        document.addEventListener('keydown', onKey);
+        document.addEventListener('pointerdown', onPointer);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            document.removeEventListener('pointerdown', onPointer);
+        };
+    }, [open, close]);
+
+    // A heading chosen is where the reader wants to be: the panel makes way for it.
+    const onPanelClick = (event) => {
+        if (event.target.closest('a')) close(false);
+    };
+
+    return (
+        <>
+            <button ref={toggle} type="button" className={styles.toggle} aria-expanded={open}
+                aria-controls={panelId} onClick={() => setOpen((wasOpen) => !wasOpen)}>
+                <span aria-hidden="true" className={styles.icon}>☰</span>
+                {LABEL}
+            </button>
+            <nav id={panelId} ref={panel} aria-label={LABEL} onClick={onPanelClick}
+                className={clsx(styles.panel, open && styles.open)}
+                data-jeap-page-contents={open ? 'open' : 'closed'}>
+                <div className={styles.header}>
+                    <span className={styles.title}>{LABEL}</span>
+                    <button type="button" className={styles.close} aria-label="Close the contents of this page"
+                        onClick={() => close(true)}>×</button>
+                </div>
+                <div className={clsx(styles.items, 'thin-scrollbar')}>
+                    <TOCItems toc={toc} minHeadingLevel={minHeadingLevel} maxHeadingLevel={maxHeadingLevel}
+                        linkClassName={LINK_CLASS_NAME} linkActiveClassName={LINK_ACTIVE_CLASS_NAME}/>
+                </div>
+            </nav>
+        </>
+    );
+}

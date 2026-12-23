@@ -10,6 +10,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 - `GET /ui-api/service`: the version of the doc service that is running, open and read-only, kept by the browser
   for five minutes.
+- An uploaded page may hide its table of contents with `hide_table_of_contents: true` in its front matter.
 
 ### Changed
 - A release no longer regenerates every part of every site. A part's digest takes a fingerprint of what the site
@@ -18,6 +19,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   only the parts whose content changed.
 - The footer of every page reads the running version of the doc service live, and the About page no longer names
   it, so that a release changes no page.
+- The contents of a page slide in from the right on demand, from a tab labelled *On this page*, instead of taking
+  a column beside the article. The article always has the whole width.
+
+### Fixed
+- A wide table no longer runs over the table of contents beside it. Every table scrolls in its own box where it
+  is wider than the article, and code in a table cell, such as a URL, breaks to fit its column.
 
 ### Security
 - Update the transitive npm packages css-what to 8.1.0, es-toolkit to 1.53.1 and semver to 6.3.2 and 7.8.6.

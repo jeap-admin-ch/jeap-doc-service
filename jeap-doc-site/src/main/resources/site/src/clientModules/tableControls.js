@@ -247,7 +247,9 @@ function enhance(table) {
     field.className = 'jeapTableFilterField';
     field.append(searchIcon(), input, clear);
     bar.append(field, count);
-    table.before(bar);
+    // Above the box a wide table scrolls in, not inside it: the bar would scroll out of sight with the columns.
+    const scrollBox = table.parentElement?.classList.contains('tableScroll') ? table.parentElement : null;
+    (scrollBox ?? table).before(bar);
 
     function filter(query) {
         const words = wordsOf(query);

@@ -117,12 +117,14 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -1487,6 +1489,13 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
 
     /** Where the page with a long and a short table is served - see {@code TableControlsBrowserIT}. */
     protected static final String TABLES_ROUTE = "tables";
+
+    /**
+     * An endpoint as a team's own page names one, in code: one word as long as itself, which set the least width
+     * of its column - and of the table, which then ran over what was beside it.
+     */
+    protected static final String LONG_ENDPOINT =
+            "https://ws.orders-reference.example.com/services/OrderAccompanyingDocumentService/v1";
     protected static final String RULE_RESULT_FIRST_LINE = "Outdated message contracts";
     protected static final List<String> RULE_RESULT_ITEMS = List.of(
             "OrderPlacedEvent (CONSUMER on orders-placed) uses 1.0.0, latest is 1.1.0",
@@ -1578,7 +1587,17 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
                                         Md.text(RULE_RESULT_FIRST_LINE),
                                         Md.listInCell(RULE_RESULT_ITEMS.stream()
                                                 .map(Md::text)
-                                                .toList()))))));
+                                                .toList()))))))
+                // As wide as a team's environment matrix: an endpoint in code in every row of the last column.
+                .heading(2, "Endpoints")
+                .table(List.of("Environment", "Web interface", "mTLS login", "Identity provider", "SOAP endpoint"),
+                        Stream.of("dev", "ref", "abn", "prod")
+                                .map(stage -> List.of(Md.text(stage.toUpperCase(Locale.ROOT)),
+                                        Md.code("https://" + stage + "-orders.example.com/orders-web/"),
+                                        Md.code("https://b2b-mtls.orders-" + stage + ".example.com"),
+                                        Md.text("Keycloak, realm orders, PAMS " + stage.toUpperCase(Locale.ROOT)),
+                                        Md.code(LONG_ENDPOINT.replace("reference", stage + "-reference"))))
+                                .toList());
         Files.writeString(environmentTree.resolve(TABLES_ROUTE + ".md"), page.text(), StandardCharsets.UTF_8);
     }
 

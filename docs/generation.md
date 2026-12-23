@@ -739,6 +739,21 @@ alike - nothing on a page asks for it. It moves the rows and cells a table alrea
 text, so links, code and escaping stay as they were. **A table with a merged cell is left alone**, such as the
 versions of a message page: sorting its rows one by one would tear a sub-row from its version.
 
+**A table never runs over what is beside it.** Every table of a page is in a box of its own, which scrolls
+sideways where the table is wider than the article (`src/theme/MDXComponents`), and the table is as wide as the
+box. Code in a cell may break anywhere: a URL or a version in code is one word as long as itself, and would
+otherwise set the least width of its column. So a table of endpoints wraps its URLs and fits; one with more
+columns than the article has room for scrolls. The filter bar stays above the box.
+
+### The contents of a page slide in from the right
+
+**The article always has the whole width.** A page with headings offers its contents through a tab at the right
+edge, below the navigation bar, labelled *On this page*. It opens a panel over the content with the page's
+headings, the one in view highlighted. The panel closes on Escape, on a click outside it, on its close button
+and when a heading is chosen. A column of contents beside the article took a quarter of its width on every page,
+and a wide table ran into it. A page whose front matter says `hide_table_of_contents: true` offers no contents,
+and an uploaded page may say so too - see [custom documentation](custom-documentation.md).
+
 ### Who is on the other side, on a component's pages
 
 A component's **REST API** page names, per operation, the components known to call it - the **Callers**

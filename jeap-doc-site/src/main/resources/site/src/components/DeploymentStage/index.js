@@ -56,17 +56,20 @@ function StageTableOnce({rows}) {
     useLayoutEffect(() => {
         if (table.current) enhanceTable(table.current);
     }, []);
+    // In the box a wide table scrolls in, as a Markdown table is (src/theme/MDXComponents).
     return (
-        <table ref={table}>
-            <thead><tr>{COLUMNS.map((column) => <th key={column}>{column}</th>)}</tr></thead>
-            <tbody>
-                {rows.map((row) => (
-                    <tr key={row.key}>
-                        {row.cells.map((cell, index) => <td key={COLUMNS[index]}><Cell cell={cell}/></td>)}
-                    </tr>
-                ))}
-            </tbody>
-        </table>
+        <div className="tableScroll">
+            <table ref={table}>
+                <thead><tr>{COLUMNS.map((column) => <th key={column}>{column}</th>)}</tr></thead>
+                <tbody>
+                    {rows.map((row) => (
+                        <tr key={row.key}>
+                            {row.cells.map((cell, index) => <td key={COLUMNS[index]}><Cell cell={cell}/></td>)}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
     );
 }
 

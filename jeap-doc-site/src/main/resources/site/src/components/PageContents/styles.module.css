@@ -1,0 +1,95 @@
+/* The tab at the right edge, below the navigation bar: small, so it takes no column from the article. */
+.toggle {
+    position: fixed;
+    top: calc(var(--ifm-navbar-height) + 0.75rem);
+    right: 0;
+    z-index: calc(var(--ifm-z-index-fixed) - 1);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--ifm-toc-border-color);
+    border-right: none;
+    border-radius: var(--ifm-global-radius) 0 0 var(--ifm-global-radius);
+    background: var(--ifm-background-surface-color);
+    color: var(--ifm-font-color-base);
+    font-size: 0.8125rem;
+    cursor: pointer;
+    box-shadow: var(--ifm-global-shadow-lw);
+}
+
+.toggle:hover,
+.toggle:focus-visible {
+    color: var(--ifm-color-primary);
+}
+
+.icon {
+    font-size: 0.95rem;
+    line-height: 1;
+}
+
+/* The panel slides in over the content from the right, as tall as the window below the navigation bar. */
+.panel {
+    position: fixed;
+    top: var(--ifm-navbar-height);
+    right: 0;
+    bottom: 0;
+    z-index: var(--ifm-z-index-fixed);
+    display: flex;
+    flex-direction: column;
+    width: min(20rem, 85vw);
+    border-left: 1px solid var(--ifm-toc-border-color);
+    background: var(--ifm-background-surface-color);
+    box-shadow: var(--ifm-global-shadow-md);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+}
+
+.open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.2s ease, visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .panel,
+    .open {
+        transition: none;
+    }
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem 0.5rem;
+    border-bottom: 1px solid var(--ifm-toc-border-color);
+}
+
+.title {
+    font-weight: var(--ifm-font-weight-semibold);
+    font-size: 0.875rem;
+}
+
+.close {
+    border: none;
+    background: none;
+    color: var(--ifm-font-color-base);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.items {
+    overflow-y: auto;
+    padding: 0.5rem 0.5rem 1rem;
+    font-size: 0.8125rem;
+}
+
+@media print {
+    .toggle,
+    .panel {
+        display: none;
+    }
+}

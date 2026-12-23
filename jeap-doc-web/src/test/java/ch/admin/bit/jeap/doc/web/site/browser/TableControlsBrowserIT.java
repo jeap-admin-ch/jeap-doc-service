@@ -2,6 +2,7 @@ package ch.admin.bit.jeap.doc.web.site.browser;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -24,8 +25,10 @@ class TableControlsBrowserIT extends SiteBrowserTestBase {
         return page.locator("article table").nth(1);
     }
 
+    /** Above the box the table scrolls in, where a page wraps it in one, and right above it otherwise. */
     private Locator filterOf(Locator table) {
-        return table.locator("xpath=preceding-sibling::*[1][contains(@class, 'jeapTableFilter')]");
+        return table.locator("xpath=(parent::div[contains(@class, 'tableScroll')]/preceding-sibling::*[1]"
+                             + " | preceding-sibling::*[1])[contains(@class, 'jeapTableFilter')]");
     }
 
     private static List<String> column(Locator table, int column) {
@@ -204,6 +207,10 @@ class TableControlsBrowserIT extends SiteBrowserTestBase {
      * A cell of prose is not collapsed however many commas it has, and a bullet list in a cell is a real list:
      * its items are {@code li} elements under the first line, the directive is not left on the page as text,
      * and markup in an item is shown as the text it is.
+     * <p>
+     * <b>And a page of wide tables reads as one.</b> A table of long endpoints in code stays inside the article:
+     * code in a cell breaks, and what is still too wide scrolls in its own box. There is no column of contents
+     * beside the article for it to run into; the contents slide in from the right on demand.
      */
     @Test
     void aCellOfManyCounterparts_showsThreeAndAChipThatOpensTheRest() {
@@ -253,6 +260,33 @@ class TableControlsBrowserIT extends SiteBrowserTestBase {
         assertThat(list).not().containsText(":list");
         assertThat(list).not().containsText(":item");
         assertThat(list).containsText(RULE_RESULT_FIRST_LINE);
+
+        Locator endpoints = page.locator("article table").nth(4);
+        assertThat(endpoints.locator("tbody td").last()).containsText("/services/OrderAccompanyingDocumentService/v1");
+        assertThat(endpoints.locator("xpath=parent::div")).hasClass("tableScroll");
+        assertThat((Boolean) endpoints.evaluate("table => {"
+                        + " const article = table.closest('article').getBoundingClientRect();"
+                        + " const box = table.parentElement.getBoundingClientRect();"
+                        + " return box.right <= article.right + 1"
+                        + " && table.getBoundingClientRect().right <= article.right + 1; }"))
+                .describedAs("the table of endpoints stays inside the article").isTrue();
+
+        assertThat(page.locator(".theme-doc-toc-desktop")).hasCount(0);
+        Locator toggle = page.getByRole(AriaRole.BUTTON,
+                new Page.GetByRoleOptions().setName("On this page"));
+        Locator contents = page.locator("nav[data-jeap-page-contents]");
+        assertThat(toggle).hasAttribute("aria-expanded", "false");
+        assertThat(contents).isHidden();
+        toggle.click();
+        assertThat(contents).hasAttribute("data-jeap-page-contents", "open");
+        assertThat(contents.locator("a[href='#endpoints']")).isVisible();
+        page.keyboard().press("Escape");
+        assertThat(contents).isHidden();
+        assertThat(toggle).isFocused();
+        toggle.click();
+        contents.locator("a[href='#endpoints']").click();
+        assertThat(contents).isHidden();
+        page.waitForURL(url -> url.endsWith("#endpoints"));
         assertNothingWentWrongInTheBrowser();
     }
 }

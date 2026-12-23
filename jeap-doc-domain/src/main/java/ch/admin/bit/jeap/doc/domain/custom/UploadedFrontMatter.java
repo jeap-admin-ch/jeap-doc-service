@@ -53,6 +53,12 @@ public final class UploadedFrontMatter {
     private static final String SIDEBAR_POSITION_KEY = "sidebar_position";
 
     /**
+     * Whether the page offers its table of contents. A team knows best whether a page is one long read or a
+     * table that needs every column, and the button costs a wide page nothing either way.
+     */
+    private static final String HIDE_TOC_KEY = "hide_table_of_contents";
+
+    /**
      * The keys an uploaded page may say about itself.
      * <p>
      * The same list the doc workflow validates against. What is not here is refused there and dropped here,
@@ -66,7 +72,7 @@ public final class UploadedFrontMatter {
      * Docusaurus orders a static site's pages natively, with nothing this service computes.
      */
     public static final Set<String> ALLOWED_KEYS =
-            Set.of("title", "description", "sidebar_label", "tags", "keywords", SIDEBAR_POSITION_KEY);
+            Set.of("title", "description", "sidebar_label", "tags", "keywords", SIDEBAR_POSITION_KEY, HIDE_TOC_KEY);
 
     /** The two the site reads as a list of strings; the rest it reads as one string. */
     private static final Set<String> LIST_KEYS = Set.of("tags", "keywords");
@@ -125,6 +131,9 @@ public final class UploadedFrontMatter {
         if (SIDEBAR_POSITION_KEY.equals(key)) {
             return positionValueOf(value);
         }
+        if (HIDE_TOC_KEY.equals(key)) {
+            return flagValueOf(value);
+        }
         if (LIST_KEYS.contains(key)) {
             if (!(value instanceof List<?> items) || items.stream().anyMatch(UploadedFrontMatter::isNotScalar)) {
                 return Optional.empty();
@@ -138,6 +147,18 @@ public final class UploadedFrontMatter {
         }
         String text = textOf(value);
         return text.isEmpty() ? Optional.empty() : Optional.of(text);
+    }
+
+    /**
+     * {@code hide_table_of_contents} as the boolean Docusaurus needs: the text {@code true} or {@code false} in
+     * any case, as {@link EverythingIsText} reads it. Anything else is dropped, and the page keeps the default.
+     */
+    private static Optional<Object> flagValueOf(Object value) {
+        if (isNotScalar(value)) {
+            return Optional.empty();
+        }
+        String text = textOf(value).toLowerCase(java.util.Locale.ROOT);
+        return "true".equals(text) || "false".equals(text) ? Optional.of(Boolean.valueOf(text)) : Optional.empty();
     }
 
     /**

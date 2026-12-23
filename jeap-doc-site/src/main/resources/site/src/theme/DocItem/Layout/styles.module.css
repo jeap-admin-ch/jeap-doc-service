@@ -1,0 +1,5 @@
+/* As the theme has it: the first element of the article sits at its top. */
+.docItemContainer header + *,
+.docItemContainer article > *:first-child {
+    margin-top: 0;
+}

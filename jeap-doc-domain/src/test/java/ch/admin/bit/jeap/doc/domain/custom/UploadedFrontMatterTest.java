@@ -425,4 +425,22 @@ class UploadedFrontMatterTest {
                 .doesNotContain("title:")
                 .contains("doc_status: custom");
     }
+
+    /** A team may hide the table of contents of its page, as a boolean, which is what Docusaurus takes. */
+    @Test
+    void rewritten_whenThePageHidesItsTableOfContents_thenTheFlagIsKeptAsABoolean() {
+        String rewritten = UploadedFrontMatter.rewritten("---\ntitle: Matrix\nhide_table_of_contents: True\n---\nText\n",
+                generated());
+
+        assertThat(rewritten).contains("hide_table_of_contents: true\n").doesNotContain("'true'", "\"true\"");
+    }
+
+    /** A value that is not a flag is dropped, as a value of the wrong shape is, and the page keeps the default. */
+    @Test
+    void rewritten_whenTheFlagIsNotABoolean_thenItIsDropped() {
+        assertThat(UploadedFrontMatter.rewritten("---\nhide_table_of_contents: sometimes\n---\nText\n", generated()))
+                .doesNotContain("hide_table_of_contents");
+        assertThat(UploadedFrontMatter.rewritten("---\nhide_table_of_contents: [true]\n---\nText\n", generated()))
+                .doesNotContain("hide_table_of_contents");
+    }
 }

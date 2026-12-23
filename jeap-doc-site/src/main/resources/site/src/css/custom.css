@@ -185,16 +185,30 @@ html {
     border-radius: 0 4px 4px 0;
 }
 
-/* Wide content scrolls inside its own box rather than making the page scroll. */
-.theme-doc-markdown table {
-    display: block;
+/*
+ * A table wider than the page scrolls inside its own box (src/theme/MDXComponents) rather than running over what is
+ * beside it. The table stays a table as wide as the box: one displayed as a block could scroll, but would no longer
+ * fill the column, and one displayed as a table cannot scroll.
+ */
+.theme-doc-markdown .tableScroll {
     overflow-x: auto;
+    margin-bottom: var(--ifm-spacing-vertical);
 }
 
-@media (min-width: 997px) {
-    .theme-doc-markdown table {
-        display: table;
-    }
+.theme-doc-markdown table {
+    display: table;
+}
+
+.theme-doc-markdown .tableScroll > table {
+    margin-bottom: 0;
+}
+
+/*
+ * Code in a cell may break anywhere: a URL or a version is one word as long as itself, and would otherwise set the
+ * least width of its column - and with it the table's.
+ */
+.theme-doc-markdown td code {
+    overflow-wrap: anywhere;
 }
 
 .breadcrumbs {

@@ -398,7 +398,9 @@ class DeploymentSiteBrowserIT extends SiteBrowserTestBase {
         PlaywrightAssertions.assertThat(firstRow.locator("td").nth(PROD_COLUMN))
                 .hasClass(Pattern.compile("cellTone--info"));
 
-        table.locator("xpath=preceding-sibling::*[1][contains(@class, 'jeapTableFilter')]").locator("input")
+        // The bar is above the box the table scrolls in.
+        table.locator("xpath=parent::div[contains(@class, 'tableScroll')]/preceding-sibling::*[1]"
+                      + "[contains(@class, 'jeapTableFilter')]").locator("input")
                 .fill("2.4.0");
         PlaywrightAssertions.assertThat(table.locator("tbody tr:visible")).hasCount(1);
         PlaywrightAssertions.assertThat(table.locator("tbody tr:visible td").nth(PROD_COLUMN))
