@@ -96,7 +96,9 @@ class DocusaurusSiteBuilderIT {
         publication.setUrl("https://doc.example.ch");
         SiteUrls urls = new SiteUrls(publication, "/docs");
         DocusaurusSiteBuilder builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties),
-                new SiteTemplate(), new NodeProcess(properties), sourcesReadingALandscape(urls, properties));
+                new SiteTemplate(), new NodeProcess(properties), sourcesReadingALandscape(urls, properties),
+                new GenerationFingerprint(new SiteTemplate(), properties, new NodeProcess(properties),
+                        new BuildWorkspaces(properties)));
 
         shell = builder.generate(builder.prepare(SHELL_BUILD, site, wholeSiteOf(site), GENERATED_AT));
         // The shell has proven the production options; the system part's assertions do not depend on them.

@@ -156,7 +156,8 @@ class SiteGeneratorAvailabilityCheckTest {
 
     private SiteGeneratorAvailabilityCheck checkWith(SiteProperties sites, BuildProperties properties) {
         return new SiteGeneratorAvailabilityCheck(properties, new BuildWorkspaces(properties), new SiteTemplate(),
-                new NodeProcess(properties), new DocumentationSites(sites));
+                new NodeProcess(properties), new DocumentationSites(sites), new GenerationFingerprint(
+                        new SiteTemplate(), properties, new NodeProcess(properties), new BuildWorkspaces(properties)));
     }
 
 }

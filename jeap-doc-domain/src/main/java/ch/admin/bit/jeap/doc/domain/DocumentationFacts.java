@@ -40,12 +40,13 @@ public record DocumentationFacts(
     }
 
     /**
-     * The doc service that generated the documentation.
+     * The doc service that generated the documentation. Its version is not here: a page carrying it would be
+     * generated again by every release. The footer reads it live, see
+     * {@link DocumentationProvenance#serviceVersion()}.
      *
-     * @param version     the version of the doc service, or null where it cannot be read
      * @param generatedAt when this build started, which is when everything else here was read
      */
-    public record Service(String version, Instant generatedAt) {
+    public record Service(Instant generatedAt) {
     }
 
     /**

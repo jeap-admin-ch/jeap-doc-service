@@ -121,7 +121,8 @@ class DeploymentLogSiteBuilderIT {
                 TestProvenance.of(configured, NoArchitectureModel.INSTANCE, new StructureTemplates(List.of())),
                 new AboutThisDocumentation(), new PublicationProperties());
         var builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties), new SiteTemplate(),
-                new NodeProcess(properties), writing);
+                new NodeProcess(properties), writing, new GenerationFingerprint(new SiteTemplate(), properties,
+                        new NodeProcess(properties), new BuildWorkspaces(properties)));
         // The three kinds of part, as a publication builds them: each its own Docusaurus build with the broken-link
         // check on, and side by side, as build slots run them.
         List<String> partIds = List.of(SitePart.SHELL, "system-shipping", "changes-ship");

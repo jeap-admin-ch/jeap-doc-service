@@ -56,8 +56,10 @@ flowchart TB
 **The hash is what makes a part per system affordable.** Writing a part's content is a fraction of a second and
 generating its site is minutes, so the cheap half decides whether the expensive half runs at all. What is
 hashed is the content itself - not the model it came from - so whatever a page is made of is covered: the
-architecture model, a replicated artifact, an uploaded document, a generator that writes something differently,
-a new version of the doc service. What is taken out of the hash first is the build identifier and the timestamps
+architecture model, a replicated artifact, an uploaded document, a generator that writes something differently.
+Beside the content, the hash takes the [generation fingerprint](#what-a-release-rebuilds) - what the site
+generator turns the content into - and not the version of the doc service. What is taken out of the hash first is
+the build identifier and the timestamps
 of generation, architecture import and reaction import, or two runs over documentation nobody changed would differ.
 An environment-wide reaction import can advance because another system changed. That timestamp alone does not
 rebuild an unchanged system part. The shell still hashes the complete reaction graph file, so changed graph
@@ -79,6 +81,30 @@ copied over it**, and everything at the top level of the workspace that is neith
 template's own is removed. The application that runs is therefore the template's, byte for byte and at every
 depth, whatever was generated into the content directory - which is what will keep documentation uploaded by a
 team from being able to become part of the program that builds the site.
+
+### What a release rebuilds
+
+A release regenerates a part only where it changes what the part is built from. The digest of a part takes its
+content and a **generation fingerprint**: what the site generator turns that content into. The fingerprint is
+computed once per instance, and logged while it starts, over:
+
+- **the site template**, every file it installs: the application, its plugins, its configuration, its styles and
+  the lockfile its dependencies are installed from. A dependency update therefore rebuilds every part;
+- **the major version of Node** the generator runs on. Its minor and patch releases do not change what the bundler
+  emits;
+- **whether the output is minified** (`jeap.doc.build.minify`);
+- and a **rendering epoch**, a constant in `GenerationFingerprint` for what this service changes about the output
+  in Java: the arguments the generator runs with, how the template is installed, or what a publication records
+  per part beside its files. A release that changes one of those raises it, and every part is generated once.
+
+**Not the version of the doc service.** A release that changes only the backend regenerates no part whose
+Markdown came out the same. A change of the backend that changes a page changes its Markdown, which the content
+covers. So the version is not written into any page either: the footer of every page reads the running one live,
+from [`GET /ui-api/service`](api.md#the-doc-service), and adds it after the sentence the build wrote. Without
+JavaScript, or where the read fails, the footer names the service without its version.
+
+The fingerprint also sees a change to the template on a developer machine, where a `SNAPSHOT` version stays the
+same from one build to the next.
 
 ### What a part cannot check
 
@@ -948,8 +974,8 @@ documented changed costs one HTTP conversation with the architecture repository 
 
 **A site no import publishes is reconciled on a schedule of its own.** A site whose environments have no
 architecture repository behind them is asked for by no import, so its only other triggers are an upload and an
-operator - and because the content digest covers the service version, it would keep serving what an earlier
-release generated. `jeap.doc.build.reconcile-cron` asks for every part of exactly those sites, every four
+operator - and because the content digest covers the site template and what the generator writes, it would keep
+serving what an earlier release generated. `jeap.doc.build.reconcile-cron` asks for every part of exactly those sites, every four
 hours through the working day by default, and `-` switches it off. It is nearly free: a part whose content has
 not moved is not generated. Those builds carry the trigger `SCHEDULE`.
 

@@ -67,6 +67,7 @@ import ch.admin.bit.jeap.doc.markdown.Md;
 import ch.admin.bit.jeap.doc.sitegenerator.AboutThisDocumentation;
 import ch.admin.bit.jeap.doc.sitegenerator.BuildWorkspaces;
 import ch.admin.bit.jeap.doc.sitegenerator.DocusaurusSiteBuilder;
+import ch.admin.bit.jeap.doc.sitegenerator.GenerationFingerprint;
 import ch.admin.bit.jeap.doc.sitegenerator.EnvironmentModel;
 import ch.admin.bit.jeap.doc.sitegenerator.GeneratorProperties;
 import ch.admin.bit.jeap.doc.sitegenerator.NodeProcess;
@@ -1284,7 +1285,8 @@ public abstract class SiteBrowserTestBase extends BrowserTestBase {
         properties.setWorkspaceDirectory(workspaceRoot);
         SiteSources sources = fixtureSources(urls, properties);
         DocusaurusSiteBuilder builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties),
-                new SiteTemplate(), new NodeProcess(properties), sources);
+                new SiteTemplate(), new NodeProcess(properties), sources, new GenerationFingerprint(new SiteTemplate(),
+                properties, new NodeProcess(properties), new BuildWorkspaces(properties)));
         // One part carrying the whole site: this suite is about what the template does in a browser, and
         // that is the same whichever part a page came out of.
         SitePart whole = new SitePart(

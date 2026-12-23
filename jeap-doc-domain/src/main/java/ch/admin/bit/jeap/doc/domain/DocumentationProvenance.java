@@ -58,11 +58,18 @@ public class DocumentationProvenance {
      * The facts of one site, or empty where no such site is configured.
      *
      * @param siteId      the site to describe
-     * @param version     the version of the doc service, or null where it cannot be read
      * @param generatedAt when the build asking for this started, which is what the page says it was written at
      */
-    public Optional<DocumentationFacts> of(String siteId, String version, Instant generatedAt) {
-        return sites.find(siteId).map(site -> factsOf(site, version, generatedAt));
+    public Optional<DocumentationFacts> of(String siteId, Instant generatedAt) {
+        return sites.find(siteId).map(site -> factsOf(site, generatedAt));
+    }
+
+    /**
+     * The version of the doc service that is running, which the footer of every page reads live: written into the
+     * pages, it would change every part of every site with every release. Empty where it cannot be read.
+     */
+    public Optional<String> serviceVersion() {
+        return Optional.ofNullable(DocServiceVersion.get());
     }
 
     /**
@@ -145,9 +152,9 @@ public class DocumentationProvenance {
         return spelled + " %d minute%s".formatted(rest, rest == 1 ? "" : "s");
     }
 
-    private DocumentationFacts factsOf(Site site, String version, Instant generatedAt) {
+    private DocumentationFacts factsOf(Site site, Instant generatedAt) {
         return new DocumentationFacts(
-                new DocumentationFacts.Service(version, generatedAt),
+                new DocumentationFacts.Service(generatedAt),
                 siteFactsOf(site),
                 environmentsOf(site, imports::state),
                 schedulesOf(site));

@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.3.0] - 2026-12-23
+
+### Added
+- `GET /ui-api/service`: the version of the doc service that is running, open and read-only, kept by the browser
+  for five minutes.
+
+### Changed
+- A release no longer regenerates every part of every site. A part's digest takes a fingerprint of what the site
+  generator turns the content into - the site template with its lockfile, the major version of Node, minification
+  and a rendering epoch - instead of the version of the doc service. A release that leaves those alone regenerates
+  only the parts whose content changed.
+- The footer of every page reads the running version of the doc service live, and the About page no longer names
+  it, so that a release changes no page.
+
+### Security
+- Update the transitive npm packages css-what to 8.1.0, es-toolkit to 1.53.1 and semver to 6.3.2 and 7.8.6.
+- Ignore the domutils findings in `.trivyignore` until 2027-02-23: its only fixed release breaks css-select, and
+  neither of its users in the site template parses uploaded content.
+
 ## [8.2.0] - 2026-12-22
 
 ### Added

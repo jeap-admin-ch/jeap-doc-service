@@ -25,9 +25,15 @@ public final class EntityTagged {
     }
 
     public static ResponseEntity<byte[]> json(byte[] body) {
+        return json(body, CacheControl.noCache());
+    }
+
+    /** The same, for an answer that may be kept a while without asking: one that does not change while the
+     * instance runs. */
+    public static ResponseEntity<byte[]> json(byte[] body, CacheControl cacheControl) {
         return ResponseEntity.ok()
                 .eTag("W/\"sha256:" + sha256(body) + "\"")
-                .cacheControl(CacheControl.noCache())
+                .cacheControl(cacheControl)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body);
     }

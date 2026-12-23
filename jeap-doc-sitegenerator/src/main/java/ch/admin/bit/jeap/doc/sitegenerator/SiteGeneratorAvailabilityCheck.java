@@ -53,6 +53,7 @@ public class SiteGeneratorAvailabilityCheck implements InitializingBean {
     private final SiteTemplate template;
     private final NodeProcess node;
     private final DocumentationSites sites;
+    private final GenerationFingerprint generation;
 
     /**
      * While the context is built, not once it is ready: an instance that cannot generate a site must not have
@@ -65,6 +66,8 @@ public class SiteGeneratorAvailabilityCheck implements InitializingBean {
         checkDependencies();
         checkColorSchemes();
         checkNode();
+        // Here, so that what a release changes for the parts is in the log before the first build.
+        generation.get();
     }
 
     /**
@@ -157,6 +160,7 @@ public class SiteGeneratorAvailabilityCheck implements InitializingBean {
             Files.deleteIfExists(probe);
         }
         requireSupported(version);
+        generation.nodeVersionIs(version);
         log.info("The site generator runs on Node {} at {}.", version, properties.getNodeCommand());
     }
 

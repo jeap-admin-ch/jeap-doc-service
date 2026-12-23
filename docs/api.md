@@ -779,6 +779,7 @@ refused. Nothing below it answers what the open sites would not show.
 | Resource                                                                                 | What it answers                                                                                                                                                                                      |
 |------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `GET /ui-api/sites/{site}/live-status`                                                   | When each environment of the site last read its architecture repository, whether the import is behind, and when each schedule fires next. Never cached (`no-store`); `404` for a site not configured |
+| `GET /ui-api/service`                                                                    | The version of the doc service that is running, which the footer of every page names - see below                                                                                                     |
 | `GET /ui-api/excerpts/governance/systems?system={system}`                                | The governance excerpt of a system, which its architecture pages show - see below                                                                                                                    |
 | `GET /ui-api/excerpts/deployments?component={component}`                                 | The deployment excerpt of components, which their system's and their own architecture pages show - see below                                                                                         |
 | `GET /ui-api/deployment-log/deployments?externalId={externalId}`                         | One deployment of the Deployment Log Service, which the details page of a deployment shows - see below                                                                                               |
@@ -980,6 +981,15 @@ a page that carried it was generated again for every deployment, and with it the
 - A weak `ETag` over the whole body, `Cache-Control: no-cache`, and `304` for a matching `If-None-Match`.
 - `204` without a body where no site shows the deployment log, or the Deployment Log Service lists no environment
   of the name. `400` with a problem document without an `environment`. A page never sends that.
+
+### The doc service
+
+`GET /ui-api/service` answers the version of the doc service that is running, which the footer of every page
+adds after the sentence the build wrote: `{"version": "8.3.0"}`, or `null` where it cannot be read. It is read
+rather than written into the pages so that a release changes no page - see
+[what a release rebuilds](generation.md#what-a-release-rebuilds). The version does not change while an instance
+runs, so the answer carries `Cache-Control: max-age=300` and a weak `ETag`, and a browser asks again at most every
+five minutes. After a deployment, the footers name the new version within that time.
 
 ### When the components were last seen
 

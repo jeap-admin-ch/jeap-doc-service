@@ -71,6 +71,7 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
     private final SiteTemplate template;
     private final NodeProcess node;
     private final SiteSources sources;
+    private final GenerationFingerprint generation;
 
     @Override
     public void abortCurrentBuild() {
@@ -83,7 +84,7 @@ public class DocusaurusSiteBuilder implements SiteBuilder {
             Path workspace = workspaces.create(buildId);
             WrittenContent written = write(buildId, site, part, workspace, generatedAt);
             String digest = ContentDigest.of(workspace.resolve(SiteTemplate.CONTENT_DIRECTORY),
-                    written.volatileTimestamps(), DocServiceVersion.get());
+                    written.volatileTimestamps(), generation.get());
             preparedContent.put(buildId, written);
             return new PreparedPart(buildId, part, workspace, digest);
         } catch (IOException e) {

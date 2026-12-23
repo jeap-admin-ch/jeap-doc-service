@@ -17,14 +17,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Enumeration;
-import java.util.List;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -43,6 +48,9 @@ import java.util.stream.Stream;
 @Slf4j
 @Component
 public class SiteTemplate {
+
+    /** The template's hash, once it has been computed - see {@link #fingerprint()}. */
+    private volatile String fingerprint;
 
     /** The directory the template is packaged under, in the jar and in the classes directory alike. */
     static final String ROOT = "site";
@@ -109,6 +117,51 @@ public class SiteTemplate {
     List<String> copyInto(Path target) throws IOException {
         URL marker = resourceUrl(ROOT + "/package.json");
         return "jar".equals(marker.getProtocol()) ? copyFromJar(marker, target) : copyFromDirectory(marker, target);
+    }
+
+    /**
+     * What the template is, as one hash over every file it installs - their paths and their bytes, the lockfile
+     * among them, in one order. Computed once: the template is fixed while the service runs.
+     * <p>
+     * This, and not the version of the doc service, is what a release changes in a part's digest: a release that
+     * leaves the template alone regenerates only the parts whose content moved. See
+     * {@link GenerationFingerprint}.
+     */
+    String fingerprint() throws IOException {
+        String known = fingerprint;
+        if (known != null) {
+            return known;
+        }
+        Map<String, byte[]> files = new TreeMap<>();
+        URL marker = resourceUrl(ROOT + "/package.json");
+        if ("jar".equals(marker.getProtocol())) {
+            forEachJarEntry(marker, (relative, content) -> files.put(relative, content.readAllBytes()));
+        } else {
+            Path root = directoryRoot(marker);
+            try (Stream<Path> walk = Files.walk(root)) {
+                for (Path file : walk.filter(Files::isRegularFile).toList()) {
+                    files.put(root.relativize(file).toString().replace('\\', '/'), Files.readAllBytes(file));
+                }
+            }
+        }
+        MessageDigest digest = sha256();
+        files.forEach((relative, bytes) -> {
+            // Delimited, as the content digest delimits its fields: a path cannot contain a zero byte.
+            digest.update(relative.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(bytes);
+            digest.update((byte) 0);
+        });
+        fingerprint = HexFormat.of().formatHex(digest.digest());
+        return fingerprint;
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available.", e);
+        }
     }
 
     /**

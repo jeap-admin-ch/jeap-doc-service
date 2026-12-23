@@ -84,7 +84,7 @@ public class SiteSources {
     private static final Set<String> SITE_PROPERTIES = Set.of(
             "id", TITLE, "tagline", "colorScheme", LOGO, FAVICON, "url", "baseUrl", "hasSystems",
             "perEnvironment", "ssgWorkerThreads", "sites", "navigation", "part", "generatedAt",
-            "generatedAtDisplay", "serviceVersion");
+            "generatedAtDisplay");
 
     /**
      * Its own, deliberately not the application's: what is written here is the contract between the generator
@@ -368,9 +368,8 @@ public class SiteSources {
         values.put("part", partOf(part));
         values.put("generatedAt", generatedAt.toString());
         values.put("generatedAtDisplay", DisplayTime.of(generatedAt));
-        // For the footer, which names the service that generated the site. Null where the version cannot be
-        // read, and the footer then says the same sentence without it.
-        values.put("serviceVersion", DocServiceVersion.get());
+        // No version of the doc service: the footer reads the running one live, because written here it would
+        // change every part with every release.
         contentMetadata.forEach((key, value) -> {
             if (SITE_PROPERTIES.contains(key) || values.containsKey(key)) {
                 throw new IllegalArgumentException("Content metadata must not replace the site property '" + key + "'.");
@@ -519,7 +518,7 @@ public class SiteSources {
     private void writeAboutThisDocumentation(long buildId, Site site, SitePart part, Path contentDirectory,
                                              Instant generatedAt, Map<String, EnvironmentModel> models)
             throws IOException {
-        DocumentationFacts facts = provenance.of(site.id(), DocServiceVersion.get(), generatedAt)
+        DocumentationFacts facts = provenance.of(site.id(), generatedAt)
                 .orElseThrow(() -> new SiteBuildException(
                         "The site %s is being built and is not configured, so the page describing the "
                         .formatted(site.id())

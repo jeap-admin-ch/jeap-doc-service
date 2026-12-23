@@ -84,7 +84,8 @@ class GovernanceSiteBuilderIT {
                 TestProvenance.of(configured, NoArchitectureModel.INSTANCE, new StructureTemplates(List.of())),
                 new AboutThisDocumentation(), new PublicationProperties());
         var builder = new DocusaurusSiteBuilder(properties, new BuildWorkspaces(properties), new SiteTemplate(),
-                new NodeProcess(properties), writing);
+                new NodeProcess(properties), writing, new GenerationFingerprint(new SiteTemplate(), properties,
+                        new NodeProcess(properties), new BuildWorkspaces(properties)));
         fillTheSite();
         directory = builder.generate(builder.prepare(1, site, wholeSiteOf(site), GENERATED_AT)).directory();
     }

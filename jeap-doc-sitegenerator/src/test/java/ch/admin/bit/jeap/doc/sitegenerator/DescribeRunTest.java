@@ -33,7 +33,7 @@ class DescribeRunTest {
     Path output;
 
     private final DocusaurusSiteBuilder builder = new DocusaurusSiteBuilder(new BuildProperties(), null, null,
-            null, null);
+            null, null, null);
 
     @Test
     void describeRun_thenTheNumbersLieBesideTheSiteAsJson() throws IOException {

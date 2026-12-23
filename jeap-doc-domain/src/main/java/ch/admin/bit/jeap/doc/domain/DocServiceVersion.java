@@ -1,4 +1,4 @@
-package ch.admin.bit.jeap.doc.sitegenerator;
+package ch.admin.bit.jeap.doc.domain;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -7,7 +7,8 @@ import java.io.InputStream;
 import java.util.Properties;
 
 /**
- * The version of the doc service, as the generated documentation names it.
+ * The version of the doc service, as the footer of every page names it, read live from
+ * {@link DocumentationProvenance#serviceVersion()}.
  * <p>
  * Read from a Maven-filtered resource of this module, once, while the class is loaded. <b>Not from Spring
  * Boot's {@code build-info}</b>: an instance repackages its own jar, so that would report the version of the
@@ -18,7 +19,7 @@ import java.util.Properties;
  * row of a table rather than a site nobody can publish.
  */
 @Slf4j
-final class DocServiceVersion {
+public final class DocServiceVersion {
 
     private static final String RESOURCE = "jeap-doc-version.properties";
     private static final String VERSION = read();
@@ -27,15 +28,15 @@ final class DocServiceVersion {
     }
 
     /** The version of the doc service, or null where the resource is missing or was never filtered. */
-    static String get() {
+    public static String get() {
         return VERSION;
     }
 
     private static String read() {
         try (InputStream resource = DocServiceVersion.class.getResourceAsStream(RESOURCE)) {
             if (resource == null) {
-                log.warn("{} is not on the classpath, so the generated documentation cannot name the version "
-                         + "of the doc service that wrote it.", RESOURCE);
+                log.warn("{} is not on the classpath, so the documentation sites cannot name the version of the "
+                         + "doc service.", RESOURCE);
                 return null;
             }
             Properties properties = new Properties();
@@ -48,8 +49,8 @@ final class DocServiceVersion {
             // after which every build of every site fails on a class that cannot be loaded. One row of one
             // table is not worth that.
         } catch (IOException | RuntimeException e) {
-            log.warn("{} could not be read, so the generated documentation cannot name the version of the doc "
-                     + "service that wrote it.", RESOURCE, e);
+            log.warn("{} could not be read, so the documentation sites cannot name the version of the doc "
+                     + "service.", RESOURCE, e);
             return null;
         }
     }

@@ -78,6 +78,7 @@ class SecurityChainIT extends DocServiceIntegrationTestBase {
     @ParameterizedTest(name = "{0}")
     @CsvSource({
             "/ui-api/sites/default/live-status,                               200",
+            "/ui-api/service,                                                 200",
             "/ui-api/excerpts/governance/systems?system=orders,               204",
             "/ui-api/excerpts/deployments?component=orders-api,               204",
             "/ui-api/deployment-log/deployments?externalId=orders-api-PROD-1, 404",

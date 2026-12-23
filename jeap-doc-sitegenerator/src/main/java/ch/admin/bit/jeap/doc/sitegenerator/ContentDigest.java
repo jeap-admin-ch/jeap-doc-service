@@ -24,7 +24,8 @@ import java.util.stream.Stream;
  * <p>
  * Taken over the <b>content</b> and not over the inputs it was written from, so it is correct by construction:
  * whatever a page is made of - the model, a replicated artifact, an uploaded document, a generator that writes
- * something differently - it is in the page. Nobody has to maintain a list of what a part depends on.
+ * something differently - it is in the page. Nobody has to maintain a list of what a part depends on. What the
+ * site generator makes of the content is the {@link GenerationFingerprint}.
  * <p>
  * <b>The timestamps of the run are taken out first.</b> Every generated page carries when it was built and
  * which import its content came from, so a digest over the bytes as written would differ on every run and
@@ -60,16 +61,14 @@ final class ContentDigest {
      *                           is part of the contract</b>: they are replaced one after the other, so a value
      *                           contained in another one has to come after it or the longer one would no
      *                           longer be there to find
-     * @param generatorVersion   the version of the doc service, so that a new one rebuilds every part. <b>A
-     *                           {@code SNAPSHOT} version does not change between two builds of a developer
-     *                           machine</b>, so a change to the site template is not noticed there - ask for
-     *                           the build with {@code force} while working on it
+     * @param generation         what the site generator turns the content into - the site template, Node and
+     *                           how it is run ({@link GenerationFingerprint}) - so that a change to it rebuilds
+     *                           every part, and a release that leaves it alone rebuilds only what moved
      */
-    static String of(Path contentDirectory, SequencedSet<String> volatileTimestamps,
-                     String generatorVersion) {
+    static String of(Path contentDirectory, SequencedSet<String> volatileTimestamps, String generation) {
         MessageDigest digest = sha256();
-        digest.update(bytesOf("generator:" + generatorVersion));
-        // Delimited like every other field: a version ending in one more character and a first path starting
+        digest.update(bytesOf("generation:" + generation));
+        // Delimited like every other field: a fingerprint ending in one more character and a first path starting
         // with one fewer would otherwise hash alike.
         digest.update(FIELD_END);
         for (Path file : filesOf(contentDirectory)) {

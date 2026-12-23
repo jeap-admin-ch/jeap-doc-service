@@ -25,6 +25,9 @@ public final class UiApiPaths {
     /** The environment and the system are query parameters, like the excerpts' system. */
     public static final String COMPONENT_SIGHTINGS = UI_API + "/architecture/component-sightings";
 
+    /** The doc service itself: the version that is running, which the footer of every page names. */
+    public static final String SERVICE = UI_API + "/service";
+
     /** Spelled in the domain, because the site generator writes it into the About page as well. */
     public static final String LIVE_STATUS = DocumentationLiveStatus.PATH;
 

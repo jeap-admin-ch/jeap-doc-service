@@ -68,16 +68,22 @@ class DocumentationProvenanceTest {
                 new ArchitectureImportProperties(), new UploadProperties(), new CustomProperties(), CLOCK);
     }
 
+    /** The version Maven filtered into this module's resource, not its placeholder. */
+    @Test
+    void serviceVersion_thenTheVersionThisModuleWasBuiltAs() {
+        assertThat(provenance.serviceVersion()).hasValueSatisfying(version -> assertThat(version)
+                .isNotBlank().doesNotStartWith("@").matches("\\d+\\.\\d+\\.\\d+.*"));
+    }
+
     @Test
     void of_whenNoSuchSiteIsConfigured_thenNothing() {
-        assertThat(provenance.of("governance", "1.2.3", NOW)).isEmpty();
+        assertThat(provenance.of("governance", NOW)).isEmpty();
     }
 
     @Test
     void of_thenTheSiteAndItsEnvironmentsAsConfigured() {
-        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, "1.2.3", NOW).orElseThrow();
+        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow();
 
-        assertThat(facts.service().version()).isEqualTo("1.2.3");
         assertThat(facts.service().generatedAt()).isEqualTo(NOW);
         assertThat(facts.site().title()).isEqualTo("Documentation");
         assertThat(facts.site().templates()).containsExactly("System Architecture");
@@ -94,7 +100,7 @@ class DocumentationProvenanceTest {
      */
     @Test
     void of_thenOnlyTheEnvironmentsWithAnArchitectureRepositorySayTheyHaveOne() {
-        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, null, NOW).orElseThrow();
+        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow();
 
         assertThat(facts.environments())
                 .filteredOn(DocumentationFacts.EnvironmentFacts::modelConfigured)
@@ -107,7 +113,7 @@ class DocumentationProvenanceTest {
                 NOW.minus(Duration.ofMinutes(45)), NOW.minus(Duration.ofMinutes(45)), ImportOutcome.UNCHANGED,
                 null));
 
-        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, null, NOW).orElseThrow();
+        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow();
 
         DocumentationFacts.EnvironmentFacts prod = facts.environments().stream()
                 .filter(environment -> environment.id().equals("prod")).findFirst().orElseThrow();
@@ -123,7 +129,7 @@ class DocumentationProvenanceTest {
         imports.save(new ArchitectureImportState("prod", ArchitectureImportKind.MODEL, "hash", null, true, 12,
                 NOW.minus(Duration.ofHours(3)), NOW.minus(Duration.ofHours(3)), ImportOutcome.REPLACED, null));
 
-        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, null, NOW).orElseThrow();
+        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow();
 
         assertThat(facts.environments()).filteredOn(environment -> environment.id().equals("prod"))
                 .singleElement().satisfies(prod -> assertThat(prod.importIsBehind(NOW)).isTrue());
@@ -135,7 +141,7 @@ class DocumentationProvenanceTest {
     /** Every job that runs on a schedule, the import first, each with the moment it fires next. */
     @Test
     void of_thenTheSchedulesAndWhenTheyFireNext() {
-        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, null, NOW).orElseThrow();
+        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow();
 
         assertThat(facts.schedules()).extracting(DocumentationFacts.Schedule::job)
                 .containsExactly(DocumentationFacts.ScheduledJob.ARCHITECTURE_IMPORT,
@@ -161,7 +167,7 @@ class DocumentationProvenanceTest {
                 new StructureTemplates(List.of(new SilentTemplate())), new BuildProperties(),
                 new ArchitectureImportProperties(), new UploadProperties(), custom, CLOCK);
 
-        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, null, NOW).orElseThrow();
+        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow();
 
         assertThat(facts.schedules()).filteredOn(schedule ->
                         schedule.job() == DocumentationFacts.ScheduledJob.CUSTOM_SWEEP)
@@ -181,7 +187,7 @@ class DocumentationProvenanceTest {
         architectureModel = new StubModel(Set.of());
         provenance = provenance(new SiteProperties());
 
-        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, null, NOW).orElseThrow();
+        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow();
 
         assertThat(facts.schedules().getFirst().job())
                 .isEqualTo(DocumentationFacts.ScheduledJob.ARCHITECTURE_IMPORT);
@@ -205,10 +211,10 @@ class DocumentationProvenanceTest {
         imports.save(new ArchitectureImportState("prod", ArchitectureImportKind.MODEL, "a-content-hash", null,
                 false, 12, NOW, NOW.minus(Duration.ofHours(1)), ImportOutcome.FAILED, FAILURE_REASON));
 
-        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, "1.2.3", NOW).orElseThrow();
+        DocumentationFacts facts = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow();
 
         assertThat(facts).hasToString("DocumentationFacts["
-                + "service=Service[version=1.2.3, generatedAt=2026-09-03T07:30:00Z], "
+                + "service=Service[generatedAt=2026-09-03T07:30:00Z], "
                 + "site=SiteFacts[id=default, title=Documentation, templates=[System Architecture], "
                 + "architectureModelRequired=true, publishOnUpload=true, retainedPublications=3], "
                 + "environments=["
@@ -238,7 +244,7 @@ class DocumentationProvenanceTest {
         imports.save(new ArchitectureImportState("prod", ArchitectureImportKind.MODEL, "hash", null, false, 0,
                 NOW, null, ImportOutcome.FAILED, FAILURE_REASON));
 
-        String rendered = provenance.of(Site.DEFAULT_SITE, "1.2.3", NOW).orElseThrow().toString();
+        String rendered = provenance.of(Site.DEFAULT_SITE, NOW).orElseThrow().toString();
 
         assertThat(rendered).doesNotContain(FAILURE_REASON, "archrepo.internal.admin.ch", "could not be reached")
                 .describedAs("that it failed is publishable; why it failed is not")

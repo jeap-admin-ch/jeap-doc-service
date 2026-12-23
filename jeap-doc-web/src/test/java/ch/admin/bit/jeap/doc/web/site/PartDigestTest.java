@@ -36,6 +36,7 @@ import ch.admin.bit.jeap.doc.domain.upload.UploadProperties;
 import ch.admin.bit.jeap.doc.sitegenerator.AboutThisDocumentation;
 import ch.admin.bit.jeap.doc.sitegenerator.BuildWorkspaces;
 import ch.admin.bit.jeap.doc.sitegenerator.DocusaurusSiteBuilder;
+import ch.admin.bit.jeap.doc.sitegenerator.GenerationFingerprint;
 import ch.admin.bit.jeap.doc.sitegenerator.GeneratorProperties;
 import ch.admin.bit.jeap.doc.sitegenerator.NodeProcess;
 import ch.admin.bit.jeap.doc.sitegenerator.ReactionNetworkFiles;
@@ -168,7 +169,9 @@ class PartDigestTest {
                 sites, partition, buildProperties, provenance(siteProperties, templates),
                 new AboutThisDocumentation(), publication);
         builder = new DocusaurusSiteBuilder(buildProperties, new BuildWorkspaces(buildProperties),
-                new SiteTemplate(), new NodeProcess(buildProperties), sources);
+                new SiteTemplate(), new NodeProcess(buildProperties), sources, new GenerationFingerprint(
+                        new SiteTemplate(), buildProperties, new NodeProcess(buildProperties),
+                        new BuildWorkspaces(buildProperties)));
     }
 
     @ParameterizedTest

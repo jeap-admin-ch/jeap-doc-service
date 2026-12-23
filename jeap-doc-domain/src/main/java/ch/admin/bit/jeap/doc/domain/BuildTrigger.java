@@ -28,8 +28,8 @@ public enum BuildTrigger {
     /**
      * The reconcile schedule found a site nothing else publishes. A site with no architecture repository
      * behind it is never asked for by an import, so without this it would keep serving what the release
-     * before last generated until somebody uploaded to it - the content digest covers the service version, so
-     * a template or a generator change is a content change nobody asks about.
+     * before last generated until somebody uploaded to it - the content digest covers the site template and what
+     * the generator writes, so a change to either is a content change nobody asks about.
      */
     SCHEDULE,
 

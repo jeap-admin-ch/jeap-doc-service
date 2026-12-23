@@ -127,6 +127,18 @@ class SiteSourcesTest {
         assertThat(siteJson().path("ssgWorkerThreads").asBoolean()).isTrue();
     }
 
+    /**
+     * No version of the doc service: written into every part, it would change all of them with every release. The
+     * footer reads the running one live.
+     */
+    @Test
+    void write_thenTheSiteDescriptionNamesNoVersionOfTheService() throws IOException {
+        Site site = siteOf("default");
+        sources.write(1L, site, wholeSiteOf(site), content, GENERATED_AT);
+
+        assertThat(siteJson().has("serviceVersion")).isFalse();
+    }
+
     @Test
     void write_thenOnlyConfiguredReactionEnvironmentsAreAdvertisedInEveryPart() throws IOException {
         Site site = siteOf("default");

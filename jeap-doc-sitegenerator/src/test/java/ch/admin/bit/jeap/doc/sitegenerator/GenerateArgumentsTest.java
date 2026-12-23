@@ -50,7 +50,7 @@ class GenerateArgumentsTest {
         properties.setNodeModulesDirectory(nodeModules);
         doAnswer(invocation -> Files.createDirectories(workspace.resolve(DocusaurusSiteBuilder.OUTPUT_DIRECTORY)))
                 .when(node).run(any(), any(), any(String[].class));
-        new DocusaurusSiteBuilder(properties, null, mock(SiteTemplate.class), node, null)
+        new DocusaurusSiteBuilder(properties, null, mock(SiteTemplate.class), node, null, null)
                 .generate(new PreparedPart(1, null, workspace, "digest"));
     }
 }
