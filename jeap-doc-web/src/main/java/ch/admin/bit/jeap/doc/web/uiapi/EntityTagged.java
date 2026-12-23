@@ -9,7 +9,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 /**
- * A JSON answer of the UI API with a <b>weak</b> entity tag over its body, revalidated on every use.
+ * A JSON answer of the UI API with a <b>weak</b> entity tag over its body - revalidated on every use, or kept for a
+ * while where the answer does not change while an instance runs.
  * <p>
  * Weak, like the files of the sites: the container does not compress a response that carries a strong tag, and
  * nothing reads these answers in byte ranges, so the only thing a strong one would add is the refusal to
@@ -28,8 +29,10 @@ public final class EntityTagged {
         return json(body, CacheControl.noCache());
     }
 
-    /** The same, for an answer that may be kept a while without asking: one that does not change while the
-     * instance runs. */
+    /**
+     * The same, with the caching the answer allows - {@code max-age} for one that does not change while an
+     * instance runs, such as the version of the service.
+     */
     public static ResponseEntity<byte[]> json(byte[] body, CacheControl cacheControl) {
         return ResponseEntity.ok()
                 .eTag("W/\"sha256:" + sha256(body) + "\"")

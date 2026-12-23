@@ -16,7 +16,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A release no longer regenerates every part of every site. A part's digest takes a fingerprint of what the site
   generator turns the content into - the site template with its lockfile, the major version of Node, minification
   and a rendering epoch - instead of the version of the doc service. A release that leaves those alone regenerates
-  only the parts whose content changed.
+  only the parts whose content changed. Upgrading to this version still regenerates every part once.
 - The footer of every page reads the running version of the doc service live, and the About page no longer names
   it, so that a release changes no page.
 - The contents of a page slide in from the right on demand, from a tab labelled *On this page*, instead of taking
@@ -28,8 +28,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 - Update the transitive npm packages css-what to 8.1.0, es-toolkit to 1.53.1 and semver to 6.3.2 and 7.8.6.
-- Ignore the domutils findings in `.trivyignore` until 2027-02-23: its only fixed release breaks css-select, and
-  neither of its users in the site template parses uploaded content.
+- Ignore the domutils findings in `.trivyignore` until 2027-02-23: its only fixed release breaks cheerio, and none
+  of its users in the site template parses uploaded content.
 
 ## [8.2.0] - 2026-12-22
 

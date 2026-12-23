@@ -182,10 +182,10 @@ public class DocumentationBuildTrigger {
     /**
      * Asks for every part of every site that no import publishes, and reports how many parts that was.
      * <p>
-     * A site whose environments have no architecture repository behind them is asked for by no import, so its
-     * only other triggers are an upload and an operator. The content digest covers the site template and what
-     * the generator writes, so such a site would keep serving what an earlier release generated - a template change would reach it only
-     * when somebody uploaded something. Nearly free all the same: a part whose content has not moved is not
+     * A site whose environments have no architecture repository behind them is asked for by no import, so its only
+     * other triggers are an upload and an operator. The content digest covers the site template and what the generator
+     * writes, so such a site would keep serving what an earlier release generated - a template change would reach it
+     * only when somebody uploaded something. Nearly free all the same: a part whose content has not moved is not
      * generated.
      * <p>
      * Sites an import does publish are left alone here, so that a landscape is not asked for twice.

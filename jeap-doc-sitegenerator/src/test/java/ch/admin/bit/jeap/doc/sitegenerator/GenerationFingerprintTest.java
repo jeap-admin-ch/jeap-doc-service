@@ -2,10 +2,25 @@ package ch.admin.bit.jeap.doc.sitegenerator;
 
 import ch.admin.bit.jeap.doc.domain.BuildProperties;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * What a release changes in the digest of every part: what the site generator turns content into, and not the
@@ -59,14 +74,76 @@ class GenerationFingerprintTest {
         assertThat(new SiteTemplate().fingerprint()).isEqualTo(once).hasSize(64);
     }
 
-    /** The startup check hands over the version it asked Node for, so that Node is not asked twice. */
+    /** Node is asked once, and only its major version counts. */
     @Test
-    void get_withTheVersionTheStartupCheckReported_thenNodeIsNotAskedAgain() throws IOException {
-        GenerationFingerprint generation = new GenerationFingerprint(new SiteTemplate(), new BuildProperties(),
-                null, null);
-        generation.nodeVersionIs("24.24.0");
+    void get_thenTheTemplateNodesMajorAndMinificationAreHashed(@TempDir Path workspaces) throws IOException {
+        BuildProperties properties = new BuildProperties();
+        properties.setWorkspaceDirectory(workspaces);
+        NodeProcess node = mock(NodeProcess.class);
+        when(node.runAndCapture(any(), any())).thenReturn("24.24.0\n");
+        GenerationFingerprint generation = new GenerationFingerprint(new SiteTemplate(), properties, node,
+                new BuildWorkspaces(properties));
 
-        assertThat(generation.get()).isEqualTo(GenerationFingerprint.hashOf(new SiteTemplate().fingerprint(),
-                "24", new BuildProperties().isMinify()));
+        assertThat(generation.get()).isEqualTo(generation.get()).isEqualTo(GenerationFingerprint.hashOf(
+                new SiteTemplate().fingerprint(), "24", properties.isMinify()));
+        verify(node, times(1)).runAndCapture(any(), any());
+    }
+
+    /** What production reads, from the jar, hashes as what the build reads from the classes directory. */
+    @Test
+    void fingerprintAt_thenAJarAndADirectoryOfTheSameTemplateAgree(@TempDir Path directory) throws IOException {
+        Path template = templateIn(directory);
+
+        assertThat(SiteTemplate.fingerprintAt(jarOf(template, directory.resolve("template.jar"))))
+                .isEqualTo(SiteTemplate.fingerprintAt(markerOf(template)));
+    }
+
+    /** A file of the template changed, its lockfile changed, or a file moved: every part is rebuilt. */
+    @Test
+    void fingerprintAt_whenAFileOfTheTemplateChanged_thenTheFingerprintDiffers(@TempDir Path directory)
+            throws IOException {
+        Path template = templateIn(directory);
+        String before = SiteTemplate.fingerprintAt(markerOf(template));
+
+        Files.writeString(template.resolve("src/theme/Root.js"),
+                "export default function Root() { return 2; }\n");
+        String afterAFile = SiteTemplate.fingerprintAt(markerOf(template));
+        Files.writeString(template.resolve("package-lock.json"),
+                "{\"lockfileVersion\": 3, \"packages\": {\"a\": 2}}\n");
+        String afterTheLockfile = SiteTemplate.fingerprintAt(markerOf(template));
+        Files.move(template.resolve("src/theme/Root.js"), template.resolve("src/theme/Root.mjs"));
+        String afterAMove = SiteTemplate.fingerprintAt(markerOf(template));
+
+        assertThat(List.of(before, afterAFile, afterTheLockfile, afterAMove)).doesNotHaveDuplicates();
+    }
+
+    private static Path templateIn(Path directory) throws IOException {
+        Path template = Files.createDirectories(directory.resolve(SiteTemplate.ROOT));
+        Files.writeString(template.resolve("package.json"), "{\"name\": \"jeap-doc-site\"}\n");
+        Files.writeString(template.resolve("package-lock.json"), "{\"lockfileVersion\": 3, \"packages\": {}}\n");
+        Files.createDirectories(template.resolve("src/theme"));
+        Files.writeString(template.resolve("src/theme/Root.js"),
+                "export default function Root() { return 1; }\n");
+        return template;
+    }
+
+    private static URL markerOf(Path template) throws IOException {
+        return template.resolve("package.json").toUri().toURL();
+    }
+
+    /** The template packed as the jeap-doc-site artifact packs it: its files under {@code site/}. */
+    private static URL jarOf(Path template, Path jar) throws IOException {
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar));
+             Stream<Path> files = Files.walk(template)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                String relative = template.getParent().relativize(file).toString().replace('\\', '/');
+                out.putNextEntry(new JarEntry(Files.isDirectory(file) ? relative + "/" : relative));
+                if (Files.isRegularFile(file)) {
+                    out.write(Files.readAllBytes(file));
+                }
+                out.closeEntry();
+            }
+        }
+        return URI.create("jar:" + jar.toUri() + "!/" + SiteTemplate.ROOT + "/package.json").toURL();
     }
 }

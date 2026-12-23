@@ -1,4 +1,5 @@
 import React from 'react';
+import clsx from 'clsx';
 import {useDoc} from '@docusaurus/plugin-content-docs/client';
 import DocItemPaginator from '@theme/DocItem/Paginator';
 import DocVersionBanner from '@theme/DocVersionBanner';
@@ -20,7 +21,7 @@ export default function DocItemLayout({children}) {
     const offersContents = !frontMatter.hide_table_of_contents && toc.length > 0;
     return (
         <div className="row">
-            <div className="col">
+            <div className={clsx('col', offersContents && styles.besideContentsTab)}>
                 <ContentVisibility metadata={metadata}/>
                 <DocVersionBanner/>
                 <div className={styles.docItemContainer}>

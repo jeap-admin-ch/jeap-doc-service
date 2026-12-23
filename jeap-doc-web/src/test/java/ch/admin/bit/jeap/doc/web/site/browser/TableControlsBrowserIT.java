@@ -287,6 +287,8 @@ class TableControlsBrowserIT extends SiteBrowserTestBase {
         contents.locator("a[href='#endpoints']").click();
         assertThat(contents).isHidden();
         page.waitForURL(url -> url.endsWith("#endpoints"));
+        // The keyboard goes where the reader went, not back to the top of the page with the hidden link.
+        assertThat(page.locator("h2#endpoints")).isFocused();
         assertNothingWentWrongInTheBrowser();
     }
 }

@@ -26,9 +26,12 @@ const HEADING_ID = 'the-publication-you-are-reading';
 /** Marks what this module inserted, so that a second visit replaces it instead of adding another. */
 const MARKER = 'data-jeap-doc-publication';
 
+/** The table, in the box a wide table scrolls in, as every table of a page is (src/theme/MDXComponents). */
 function tableOf(status) {
+    const box = document.createElement('div');
+    box.className = 'tableScroll';
+    box.setAttribute(MARKER, 'true');
     const table = document.createElement('table');
-    table.setAttribute(MARKER, 'true');
     const body = document.createElement('tbody');
     for (const [label, value] of rowsOf(status)) {
         const row = document.createElement('tr');
@@ -40,7 +43,8 @@ function tableOf(status) {
         body.append(row);
     }
     table.append(body);
-    return table;
+    box.append(table);
+    return box;
 }
 
 async function fill() {

@@ -406,8 +406,8 @@ class DocumentationBuildTriggerTest {
 
     /**
      * A site with no architecture repository has no import to publish it, so the reconcile asks for every part
-     * of it. Not forced: what this exists for is a content change nobody asks about - the service version is
-     * in the digest - and a part whose content really has not moved is still skipped.
+     * of it. Not forced: what this exists for is a content change nobody asks about - the site template is in
+     * the digest - and a part whose content really has not moved is still skipped.
      */
     @Test
     void requestBecauseNothingElsePublishesTheSite_whenNoImportPublishesIt_thenEveryPartIsAskedFor() {

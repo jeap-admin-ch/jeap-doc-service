@@ -11,6 +11,7 @@ import org.yaml.snakeyaml.resolver.Resolver;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -157,7 +158,7 @@ public final class UploadedFrontMatter {
         if (isNotScalar(value)) {
             return Optional.empty();
         }
-        String text = textOf(value).toLowerCase(java.util.Locale.ROOT);
+        String text = textOf(value).toLowerCase(Locale.ROOT);
         return "true".equals(text) || "false".equals(text) ? Optional.of(Boolean.valueOf(text)) : Optional.empty();
     }
 

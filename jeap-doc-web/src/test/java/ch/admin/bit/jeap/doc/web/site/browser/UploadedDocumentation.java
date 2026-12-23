@@ -133,6 +133,17 @@ final class UploadedDocumentation {
     /** An uploaded page with a table of 18 terms, in the constraints chapter - see {@code TableControlsBrowserIT}. */
     static final String TERMS_PAGE = "terms";
 
+    /** A page with headings whose team hid its contents: it offers no tab, though it has something to list. */
+    static final String GIVEN_BODY = """
+            ## The budget
+
+            Fixed for the year.
+
+            ## The deadline
+
+            The end of the quarter.
+            """;
+
     private static final String TERMS_BODY = """
             | Term | Meaning | Since |
             | ---- | ------- | ----- |
@@ -268,7 +279,7 @@ final class UploadedDocumentation {
                 "12-glossary", List.of(
                         new Page("zzz-first.md", "A " + GLOSSARY_WORD + " and what it is"),
                         new Page("aaa-second.md", "Z is for the last word")),
-                "2-constraints", List.of(new Page("given.md", "What was given"),
+                "2-constraints", List.of(new Page("given.md", "What was given", GIVEN_BODY, OrderHint.NONE, true),
                         new Page(RAW_HTML_PAGE + ".md", "Raw HTML as it was uploaded", RAW_HTML_BODY),
                         new Page(TERMS_PAGE + ".md", "Terms of the trade", TERMS_BODY)),
                 GROUP_CHAPTER, List.of(
@@ -483,15 +494,17 @@ final class UploadedDocumentation {
             generated.put("doc_source_revision", REVISION);
             generated.put("doc_uploaded_at", UPLOADED_AT.toString());
             generated.put("doc_uploaded_at_display", DisplayTime.of(UPLOADED_AT));
+            // A team may hide its page's contents, which the front matter keeps as the boolean Docusaurus reads.
             String uploaded = """
                     ---
                     title: %s
-                    ---
+                    %s---
 
                     # %s
 
                     %s
-                    """.formatted(page.title(), page.title(), page.body());
+                    """.formatted(page.title(), page.hidesContents() ? "hide_table_of_contents: true\n" : "",
+                    page.title(), page.body());
             try {
                 Files.createDirectories(directory);
                 Files.writeString(directory.resolve(page.fileName()),
@@ -506,7 +519,11 @@ final class UploadedDocumentation {
      * One uploaded page: what it is called on disk, what it says it is, what a team wrote in it, and where its
      * front matter asked to be placed.
      */
-    private record Page(String fileName, String title, String body, OrderHint hint) {
+    private record Page(String fileName, String title, String body, OrderHint hint, boolean hidesContents) {
+
+        Page(String fileName, String title, String body, OrderHint hint) {
+            this(fileName, title, body, hint, false);
+        }
 
         Page(String fileName, String title) {
             this(fileName, title, "Written by the team that owns this documentation.");

@@ -132,8 +132,17 @@ public class SiteTemplate {
         if (known != null) {
             return known;
         }
+        fingerprint = fingerprintAt(resourceUrl(ROOT + "/package.json"));
+        return fingerprint;
+    }
+
+    /**
+     * The hash of the template whose {@code package.json} lies at the given location, in a jar as an instance
+     * reads it or in a directory as the build does: every file under the template's root, by its path relative to
+     * it, in one order. Two instances of one release agree, and so do the two ways of packaging it.
+     */
+    static String fingerprintAt(URL marker) throws IOException {
         Map<String, byte[]> files = new TreeMap<>();
-        URL marker = resourceUrl(ROOT + "/package.json");
         if ("jar".equals(marker.getProtocol())) {
             forEachJarEntry(marker, (relative, content) -> files.put(relative, content.readAllBytes()));
         } else {
@@ -152,8 +161,7 @@ public class SiteTemplate {
             digest.update(bytes);
             digest.update((byte) 0);
         });
-        fingerprint = HexFormat.of().formatHex(digest.digest());
-        return fingerprint;
+        return HexFormat.of().formatHex(digest.digest());
     }
 
     private static MessageDigest sha256() {

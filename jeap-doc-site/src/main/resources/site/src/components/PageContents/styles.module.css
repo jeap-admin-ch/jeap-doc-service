@@ -1,4 +1,7 @@
-/* The tab at the right edge, below the navigation bar: small, so it takes no column from the article. */
+/*
+ * The tab at the right edge, below the navigation bar: a slim vertical strip, as wide as the gutter the article
+ * keeps beside it (see DocItem/Layout), so it never covers what the article shows.
+ */
 .toggle {
     position: fixed;
     top: calc(var(--ifm-navbar-height) + 0.75rem);
@@ -7,7 +10,9 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.35rem 0.7rem;
+    width: var(--jeap-page-contents-tab-width);
+    padding: 0.7rem 0;
+    writing-mode: vertical-rl;
     border: 1px solid var(--ifm-toc-border-color);
     border-right: none;
     border-radius: var(--ifm-global-radius) 0 0 var(--ifm-global-radius);

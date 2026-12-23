@@ -115,29 +115,36 @@ function Details({deployment, links, baseUrl, timeZone}) {
     const changelog = changelogOf(deployment, links, baseUrl);
     return (
         <>
-            <table className={styles.fields}>
-                <tbody>
-                    {rows.map((row) => (
-                        <tr key={row.label}>
-                            <th scope="row">{row.label}</th>
-                            <td><Value value={row.value}/></td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+            {/* In the box a wide table scrolls in, as every table of a page is (src/theme/MDXComponents). */}
+            <div className="tableScroll">
+                <table className={styles.fields}>
+                    <tbody>
+                        {rows.map((row) => (
+                            <tr key={row.label}>
+                                <th scope="row">{row.label}</th>
+                                <td><Value value={row.value}/></td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
             {otherLinks.length > 0 && <><h2>Links</h2><LinkList entries={otherLinks}/></>}
             {buildJobs.length > 0 && <><h2>Build jobs</h2><LinkList entries={buildJobs}/></>}
             {properties.length > 0 && (
                 <>
                     <h2>Properties</h2>
-                    <table>
-                        <thead><tr><th>Key</th><th>Value</th></tr></thead>
-                        <tbody>
-                            {properties.map((property) => (
-                                <tr key={property.key}><td><code>{property.key}</code></td><td>{property.value}</td></tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    <div className="tableScroll">
+                        <table>
+                            <thead><tr><th>Key</th><th>Value</th></tr></thead>
+                            <tbody>
+                                {properties.map((property) => (
+                                    <tr key={property.key}>
+                                        <td><code>{property.key}</code></td><td>{property.value}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </>
             )}
             {/* An undeployment brings no change, so it has no changelog to show or explain. */}

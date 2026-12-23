@@ -24,8 +24,8 @@ import java.util.Set;
  * published once.
  * <p>
  * The one thing that follows: the fixed-name files are identical only while every part is built from the same
- * template, so a new version of the service or of the template has to rebuild every part. The content digest
- * covers the version for exactly that reason.
+ * template, so a change to the template has to rebuild every part. The content digest covers the template for
+ * exactly that reason, through the generation fingerprint of the site generator.
  */
 public final class SharedAssets {
 

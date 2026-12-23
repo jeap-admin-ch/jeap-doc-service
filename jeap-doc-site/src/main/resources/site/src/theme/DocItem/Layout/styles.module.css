@@ -3,3 +3,8 @@
 .docItemContainer article > *:first-child {
     margin-top: 0;
 }
+
+/* The gutter the tab of the page's contents sits in, so that the tab never covers the article. */
+.besideContentsTab {
+    padding-right: calc(var(--jeap-page-contents-tab-width) + 0.5rem);
+}

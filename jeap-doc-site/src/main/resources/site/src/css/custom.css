@@ -11,6 +11,8 @@ html {
 }
 
 :root {
+    /* The width of the tab that opens the contents of a page, and of the gutter the article keeps for it. */
+    --jeap-page-contents-tab-width: 2rem;
     --ifm-font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans',
         sans-serif;
     --ifm-font-family-monospace: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',

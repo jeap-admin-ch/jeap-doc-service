@@ -81,8 +81,8 @@ public class GenerationFingerprint {
     }
 
     /**
-     * The version of Node the generator runs on, as {@code process.versions.node} reports it. Asked once; the
-     * startup check hands over what it asked already, see {@link #nodeVersionIs}.
+     * The version of Node the generator runs on, as {@code process.versions.node} reports it. Asked once, by the
+     * startup check, which also compares it with the oldest one supported.
      */
     String nodeVersion() {
         String known = nodeVersion;
@@ -90,6 +90,7 @@ public class GenerationFingerprint {
             return known;
         }
         try {
+            Files.createDirectories(workspaces.root());
             Path probe = Files.createTempDirectory(workspaces.root(), "node-version");
             try {
                 Files.writeString(probe.resolve(VERSION_SCRIPT), "console.log(process.versions.node)\n",
@@ -103,11 +104,6 @@ public class GenerationFingerprint {
             throw new UncheckedIOException("Node could not be asked for its version.", e);
         }
         return nodeVersion;
-    }
-
-    /** What the startup check learnt, so that Node is not asked twice. */
-    void nodeVersionIs(String version) {
-        nodeVersion = version;
     }
 
     /** The major version, or the whole value where it has none: an unexpected answer is still a difference. */

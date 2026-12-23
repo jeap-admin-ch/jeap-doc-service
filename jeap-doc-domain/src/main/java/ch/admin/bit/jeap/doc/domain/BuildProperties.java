@@ -220,9 +220,9 @@ public class BuildProperties {
      * When to ask for the sites nothing else publishes, in the time zone of the service. Every four hours
      * during the working day by default; {@code "-"} switches it off.
      * <p>
-     * A site whose environments have no architecture repository is asked for by no import, so the only other
-     * triggers it has are an upload and an operator. The content digest covers the site template and what the
-     * generator writes, so such a site would keep serving what the release before last generated. Asking for every part of it is nearly
+     * A site whose environments have no architecture repository is asked for by no import, so the only other triggers
+     * it has are an upload and an operator. The content digest covers the site template and what the generator writes,
+     * so such a site would keep serving what the release before last generated. Asking for every part of it is nearly
      * free: a part whose content has not moved is not generated.
      */
     private String reconcileCron = "0 15 6-18/4 * * *";

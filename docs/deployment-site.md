@@ -252,11 +252,11 @@ after an upgrade from a whole-site publication: without it, the first webhook ca
 with only the parts it named.
 
 The hourly and the full import ask every time, even when no data changed: the windows a page shows move at
-midnight. A part over content that did not move is skipped by its digest, so an hour rebuilds only the parts
-whose data changed, and the first run of a day also the parts whose windows moved. **A full publication** -
-after a release that changes the site template or what is written, since the digest covers both - builds every
-part. A release that changes neither builds none - see
-[what a release rebuilds](generation.md#what-a-release-rebuilds). The earlier publication of each part is served until its new one is published.
+midnight. A part over content that did not move is skipped by its digest, so an hour rebuilds only the parts whose
+data changed, and the first run of a day also the parts whose windows moved. **A full publication** - after a
+release that changes the site template or what is written, since the digest covers both - builds every part. A
+release that changes neither builds none - see [what a release rebuilds](generation.md#what-a-release-rebuilds).
+The earlier publication of each part is served until its new one is published.
 
 **A build that a webhook call asked for is started first**, before builds asked for without one. A deployment
 reported during a full publication is therefore built before the remaining parts of the publication - see

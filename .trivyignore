@@ -12,14 +12,16 @@
 CVE-2026-93687 exp:2026-12-15
 
 # domutils 2.8.0 and 3.2.2 are pulled in by css-select 4 and 5, through renderkid (html-webpack-plugin's error
-# formatting) and cheerio (the blog plugin's feed). The only fixed release, 4.1.0, changes the API both of them
-# use: with it, cheerio fails with "adapter.isTag is not a function". So the findings cannot be resolved by an
-# override, only by new releases of those packages.
+# formatting), cheerio (the blog plugin's feed) and svgo (the SVG optimisation of @docusaurus/plugin-svgr and of
+# cssnano). The only fixed release, 4.1.0, changes the API css-select uses: with it, cheerio fails with
+# "adapter.isTag is not a function". So the findings cannot be resolved by an override, only by new releases of
+# those packages.
 #
-# Not exploitable here: the site template disables the blog (blog: false), so cheerio is never loaded, and
-# renderkid only formats the bundler's own error messages when the template's HTML fails to compile. Neither
-# parses an uploaded system's content, so an attacker cannot supply the document these denial-of-service
-# findings need.
+# Not exploitable here: the site template disables the blog (blog: false), so cheerio is never loaded; renderkid
+# only formats the bundler's own error messages when the template's HTML fails to compile; and svgo only sees the
+# SVG files the template's own code imports and the template's CSS - an image in a page goes through the url
+# loader, never through svgr. None of them parses an uploaded system's content, so an attacker cannot supply the
+# document these denial-of-service findings need.
 #
 # The entries expire, so that this is rechecked rather than left standing.
 # Last checked 2026-12-23: domutils 4.1.0 is the only fixed release; css-select 5.2.2 and cheerio 1.0.0-rc.12 still

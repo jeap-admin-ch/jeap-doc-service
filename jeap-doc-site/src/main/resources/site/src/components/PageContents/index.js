@@ -42,9 +42,19 @@ export default function PageContents({toc, minHeadingLevel, maxHeadingLevel}) {
         };
     }, [open, close]);
 
-    // A heading chosen is where the reader wants to be: the panel makes way for it.
+    // A heading chosen is where the reader wants to be: the panel makes way for it, and the keyboard goes there
+    // too - the link it was on is hidden with the panel. Without scrolling: the theme has scrolled to it already.
     const onPanelClick = (event) => {
-        if (event.target.closest('a')) close(false);
+        const link = event.target.closest('a');
+        if (!link) return;
+        close(false);
+        const id = decodeURIComponent((link.getAttribute('href') ?? '').replace(/^#/, ''));
+        requestAnimationFrame(() => {
+            const heading = id ? document.getElementById(id) : null;
+            if (!heading) return;
+            if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+            heading.focus({preventScroll: true});
+        });
     };
 
     return (

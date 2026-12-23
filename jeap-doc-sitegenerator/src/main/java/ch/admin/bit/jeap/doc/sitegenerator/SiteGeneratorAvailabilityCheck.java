@@ -28,9 +28,6 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class SiteGeneratorAvailabilityCheck implements InitializingBean {
 
-    /** The script the startup check runs to find out whether Node is there and new enough. */
-    private static final String VERSION_SCRIPT = "version.mjs";
-
     /**
      * The oldest Node the doc service runs the site generator on: the current LTS, and deliberately newer than
      * what the template's plugins would still tolerate. An instance of this service is a container someone else
@@ -51,7 +48,6 @@ public class SiteGeneratorAvailabilityCheck implements InitializingBean {
     private final BuildProperties properties;
     private final BuildWorkspaces workspaces;
     private final SiteTemplate template;
-    private final NodeProcess node;
     private final DocumentationSites sites;
     private final GenerationFingerprint generation;
 
@@ -148,19 +144,9 @@ public class SiteGeneratorAvailabilityCheck implements InitializingBean {
      * actually compared, because a Node that is too old fails deep inside the bundler on the first build, with a
      * message that names none of this.
      */
-    private void checkNode() throws IOException {
-        Path probe = Files.createTempDirectory(workspaces.root(), "node-check");
-        String version;
-        try {
-            Files.writeString(probe.resolve(VERSION_SCRIPT),
-                    "console.log(process.versions.node)\n", StandardCharsets.UTF_8);
-            version = node.runAndCapture(probe, VERSION_SCRIPT).strip();
-        } finally {
-            Files.deleteIfExists(probe.resolve(VERSION_SCRIPT));
-            Files.deleteIfExists(probe);
-        }
+    private void checkNode() {
+        String version = generation.nodeVersion();
         requireSupported(version);
-        generation.nodeVersionIs(version);
         log.info("The site generator runs on Node {} at {}.", version, properties.getNodeCommand());
     }
 

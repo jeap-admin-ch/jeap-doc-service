@@ -747,10 +747,11 @@ columns than the article has room for scrolls. The filter bar stays above the bo
 
 ### The contents of a page slide in from the right
 
-**The article always has the whole width.** A page with headings offers its contents through a tab at the right
-edge, below the navigation bar, labelled *On this page*. It opens a panel over the content with the page's
-headings, the one in view highlighted. The panel closes on Escape, on a click outside it, on its close button
-and when a heading is chosen. A column of contents beside the article took a quarter of its width on every page,
+**The article always has the whole width.** A page with headings offers its contents through a slim vertical tab
+at the right edge, below the navigation bar, labelled *On this page*; the article keeps a gutter for it, so the
+tab covers nothing. It opens a panel over the content with the page's headings, the one in view highlighted. The
+panel closes on Escape, on a click outside it, on its close button and when a heading is chosen, and the keyboard
+then goes to that heading. The contents need JavaScript: without it, the page reads as written, without them. A column of contents beside the article took a quarter of its width on every page,
 and a wide table ran into it. A page whose front matter says `hide_table_of_contents: true` offers no contents,
 and an uploaded page may say so too - see [custom documentation](custom-documentation.md).
 
@@ -990,9 +991,9 @@ documented changed costs one HTTP conversation with the architecture repository 
 **A site no import publishes is reconciled on a schedule of its own.** A site whose environments have no
 architecture repository behind them is asked for by no import, so its only other triggers are an upload and an
 operator - and because the content digest covers the site template and what the generator writes, it would keep
-serving what an earlier release generated. `jeap.doc.build.reconcile-cron` asks for every part of exactly those sites, every four
-hours through the working day by default, and `-` switches it off. It is nearly free: a part whose content has
-not moved is not generated. Those builds carry the trigger `SCHEDULE`.
+serving what an earlier release generated. `jeap.doc.build.reconcile-cron` asks for every part of exactly those
+sites, every four hours through the working day by default, and `-` switches it off. It is nearly free: a part
+whose content has not moved is not generated. Those builds carry the trigger `SCHEDULE`.
 
 **Every step that stored something asks.** The OpenAPI specifications, the database schemas and the message
 schemas are replicated by steps of their own, and a component that publishes a new specification while its

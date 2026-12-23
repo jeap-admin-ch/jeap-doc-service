@@ -88,6 +88,11 @@ class ChapterContentsBrowserIT extends SiteBrowserTestBase {
                 served("a chapter of only the page generated for a subject the model does not hold lists it",
                         INTRO_ROUTE, html -> assertThat(labelsOf(chapterContents(html)))
                                 .containsExactly("Not in the Architecture Model")),
+                served("an uploaded page that hides its contents offers no tab, though it has headings to list",
+                        CONSTRAINTS_ROUTE + "/given", html -> {
+                            assertThat(html).contains(">The budget<", ">The deadline<");
+                            assertThat(html).doesNotContain("data-jeap-page-contents", "On this page");
+                        }),
                 served("a page that is not a chapter's landing page carries no flag and shows no list",
                         UPLOADED_PAGE_ROUTE, html -> assertThat(html).doesNotContain("In this chapter")),
                 served("an uploaded page is served in its chapter and says which repository it came from",

@@ -1,8 +1,8 @@
 /*
  * The pages of a site whose content is tables - the deployment site's - take the whole width beside the sidebar
  * instead of the theme's reading width, so that their columns wrap as little as possible. Only a site whose
- * content asks for it (`wideContent` in site.json) loads this sheet; its pages hide the table of contents, which
- * would take the right-hand side otherwise.
+ * content asks for it (`wideContent` in site.json) loads this sheet; its pages offer no table of contents, which
+ * would list only a few headings.
  *
  * From 997px up, where the theme shows the docs sidebar; below that the page is one column already.
  *
