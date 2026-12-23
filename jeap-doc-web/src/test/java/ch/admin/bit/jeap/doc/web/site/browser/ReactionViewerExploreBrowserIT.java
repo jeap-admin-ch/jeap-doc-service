@@ -223,10 +223,12 @@ class ReactionViewerExploreBrowserIT extends SiteBrowserTestBase {
                     const cy = el._cyreg.cy, bounds = {includeLabels: false, includeOverlays: false};
                     const marker = cy.nodes('[kind="marker"]').filter(node => node.data('anchor') === groupId
                         && node.data('direction') === 'incoming' && node.data('explore')).first();
-                    return {id: marker.id(), label: marker.data('label'),
+                    return {id: marker.id(), label: marker.data('label'), action: marker.data('explore').type,
                         outside: marker.boundingBox(bounds).x2 < cy.getElementById(groupId).boundingBox(bounds).x1};
                 }
                 """, group);
+        Assertions.assertThat(marker.get("id")).isEqualTo("triggers:" + group);
+        Assertions.assertThat(marker.get("action")).isEqualTo("show-triggers");
         Assertions.assertThat(marker.get("label")).isEqualTo("1");
         Assertions.assertThat(marker.get("outside")).isEqualTo(true);
         viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Fit all")).click();

@@ -275,7 +275,7 @@ function EnvironmentReactionViewer({entry, environment, explorer}) {
     const applyAction = (action, anchor = action.id) => {
         shareRequest.current++; setSharing(false); setCopyFeedback(null);
         const beforePresentation = controls.current?.viewport();
-        const actionFocus = anchor ? controls.current?.actionFocus(anchor, ['expand', 'expand-group', 'show', 'show-actions'].includes(action.type),
+        const actionFocus = anchor ? controls.current?.actionFocus(anchor, ['expand', 'expand-group', 'show', 'show-actions', 'show-triggers'].includes(action.type),
             ['hide', 'outgoing', 'connected'].includes(action.type)) : null;
         setEditedView(previous => {
             const current = previous?.key === viewKey ? previous.session : session;

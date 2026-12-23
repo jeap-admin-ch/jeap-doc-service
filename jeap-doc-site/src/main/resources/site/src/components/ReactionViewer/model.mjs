@@ -250,6 +250,26 @@ export function missingGroupActions(graph, state, groupId) {
     return edges;
 }
 
+/** Triggers of selected, available, collapsed members; never pull sibling reactions into a partial view. */
+export function missingGroupTriggers(graph, state, groupId) {
+    const edges = new Set();
+    if (!state.selected.has(groupId) || state.hidden.has(groupId)) return edges;
+    for (const member of graph.groups.get(groupId).members) {
+        if (!state.reactions.has(member) || !availableReaction(graph, state, member) || state.visible.has(member)) continue;
+        for (const edgeId of graph.incoming.get(member) ?? []) {
+            const edge = graph.flow.get(edgeId);
+            if (!state.edges.has(edgeId) || !state.visible.has(edge.source)) edges.add(edgeId);
+        }
+    }
+    return edges;
+}
+
+function groupOpener(id, type, direction, count, noun) {
+    return {data: {id: (type === 'show-actions' ? 'actions:' : 'triggers:') + id, kind: 'marker', label: String(count),
+        anchor: id, direction, explore: {type, id},
+        tooltip: `Show ${count} ${direction} ${noun} without expanding the group`}};
+}
+
 // Only the displayed projection can supply the provider name omitted from an HTTP label.
 function shortenHttpLabels(graph, elements) {
     const nodes = new Map(elements.filter(element => !element.data.source).map(({data}) => [data.id, data]));
@@ -283,7 +303,7 @@ function shortenHttpLabels(graph, elements) {
 export function project(graph, state) {
     const elements = [], bundles = new Map();
     const foreign = system => Boolean(state.system && system && fold(system) !== fold(state.system));
-    const superseded = new Set(), collapsedMembers = new Map();
+    const superseded = new Set();
     for (const id of state.selected) {
         const group = graph.groups.get(id);
         const members = membersOf(graph, state, id);
@@ -299,11 +319,11 @@ export function project(graph, state) {
         if (hiddenMembers.length) elements.push({data: {id: 'hidden:' + id, parent: id, kind: 'marker',
             label: String(hiddenMembers.length), restore: hiddenMembers}});
         if (active.some(member => !state.visible.has(member))) {
-            collapsedMembers.set(id, active.filter(member => !state.visible.has(member)));
             const targets = new Set([...missingGroupActions(graph, state, id)].map(edgeId => graph.flow.get(edgeId).target));
-            if (targets.size) elements.push({data: {id: 'actions:' + id, kind: 'marker', label: String(targets.size),
-                anchor: id, direction: 'outgoing', explore: {type: 'show-actions', id},
-                tooltip: `Show ${targets.size} outgoing actions without expanding the group`}});
+            if (targets.size) elements.push(groupOpener(id, 'show-actions', 'outgoing', targets.size, 'actions'));
+            // Collapsed reactions have no row for a boundary circle, so the frame offers their triggers.
+            const sources = new Set([...missingGroupTriggers(graph, state, id)].map(edgeId => graph.flow.get(edgeId).source));
+            if (sources.size) elements.push(groupOpener(id, 'show-triggers', 'incoming', sources.size, 'triggers'));
         }
     }
     for (const id of state.visible) {
@@ -355,15 +375,6 @@ export function project(graph, state) {
                 kind: 'marker', label: String(hidden.size), anchor: id, direction,
                 explore: {id, direction, depth: 1}, tooltip: `Show ${hidden.size} ${direction} connections`}});
         }
-    }
-    // Collapsed reactions have no row for a marker, so their group frame shows their missing triggers.
-    // The outgoing side needs none: the action opener already covers it.
-    for (const [id, members] of collapsedMembers) {
-        const hidden = new Set(members.flatMap(member => [...graph.incoming.get(member) ?? []])
-            .filter(edgeId => !state.edges.has(edgeId)).map(edgeId => graph.flow.get(edgeId).source));
-        if (hidden.size) elements.push({data: {id: 'boundary:' + JSON.stringify([id, 'incoming']),
-            kind: 'marker', label: String(hidden.size), anchor: id, direction: 'incoming',
-            explore: {id, direction: 'incoming', depth: 1}, tooltip: `Show ${hidden.size} incoming connections`}});
     }
     for (const id of state.revealed) superseded.delete(id);
     return {elements, superseded: superseded.size, supersededIds: [...superseded]};

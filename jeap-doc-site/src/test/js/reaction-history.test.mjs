@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readGraph, identity, project, missingGroupActions} from '../../main/resources/site/src/components/ReactionViewer/model.mjs';
+import {readGraph, identity, project, missingGroupActions, missingGroupTriggers} from '../../main/resources/site/src/components/ReactionViewer/model.mjs';
 import {hiddenMarkers} from '../../main/resources/site/src/components/ReactionViewer/visibility.mjs';
 import {startHistory, advanceHistory, backHistory, HISTORY_LIMIT} from '../../main/resources/site/src/components/ReactionViewer/history.mjs';
 import {shareLink, restoreLink, LINK_PREFIX, MAX_LINK_LENGTH, referenceOf} from '../../main/resources/site/src/components/ReactionViewer/sharing.mjs';
@@ -543,15 +543,17 @@ test('hiding a revealed action leaves one outgoing opener and keeps old restore 
     }
     assert.deepEqual((await restore(g, link(g, session, selected), selected)).state, session.state);
     assert.deepEqual(advanceHistory(g, session, {type: 'reset'}).state, initial.state);
-    // Expanded reactions still need their own restore markers, as do hidden triggers.
+    // Expanded reactions still need their own restore markers; a collapsed group's hidden trigger uses its trigger opener.
     const expanded = apply(g, session, 'expand-group', group);
     const hiddenAction = apply(g, expanded, 'hide', iid('http'));
     assert.ok(hiddenMarkers(g, hiddenAction.state).some(e => e.data.anchor === rid('r1')
         && e.data.direction === 'outgoing' && e.data.restore.includes(iid('http'))));
     const unpinned = apply(g, session, 'pin', iid('A'));
     const hiddenTrigger = apply(g, unpinned, 'hide', iid('A'));
-    assert.ok(hiddenMarkers(g, hiddenTrigger.state).some(e => e.data.anchor === group
-        && e.data.direction === 'incoming' && e.data.restore.includes(iid('A'))));
+    const incoming = [...project(g, hiddenTrigger.state).elements, ...hiddenMarkers(g, hiddenTrigger.state)]
+        .map(e => e.data).filter(data => data.anchor === group && data.direction === 'incoming');
+    assert.deepEqual(incoming.map(data => [data.label, data.explore]), [['1', {type: 'show-triggers', id: group}]]);
+    assert.ok(advanceHistory(g, hiddenTrigger, incoming[0].explore).state.visible.has(iid('A')));
 });
 
 test('a single action opener covers hidden and unexplored targets together', () => {
@@ -571,87 +573,129 @@ test('a single action opener covers hidden and unexplored targets together', () 
     assert.ok(!shown.state.visible.has(rid('r1')));
 });
 
-// A producer of A triggered by the REST operation, and a reaction reached only by exploring: message B -> later -> http.
-function triggerFixture() {
+// A group "produce" whose reactions answer with A: p1 triggered by the REST operation, p2 by message B,
+// p4 superseded with its own trigger E, and p3 outside every A view (C -> p3 -> D). Group "later": G -> later -> http.
+function triggerFixture({hiddenCandidate = false} = {}) {
     const payload = fixture();
     const template = payload.graph.nodes.find(n => n.identity.key === 'r1');
-    const reactionNode = (key, groupKey) => {
+    const reactionNode = (key, groupKey, status = 'ACTIVE') => {
         const node = structuredClone(template);
         node.identity.key = key;
         node.reaction.groupKey = groupKey;
+        node.reaction.status = status;
         return node;
     };
-    const messageNode = structuredClone(payload.graph.nodes.find(n => n.identity.key === 'A'));
-    messageNode.identity.key = 'B';
-    messageNode.interfaceDetails.message.messageType = 'B';
+    const messageNode = key => {
+        const node = structuredClone(payload.graph.nodes.find(n => n.identity.key === 'A'));
+        node.identity.key = key;
+        node.interfaceDetails.message.messageType = key;
+        return node;
+    };
     const flow = (edgeType, source, target) => ({edgeType,
         source: {nodeType: edgeType === 'ACTION' ? 'REACTION' : 'INTERFACE', key: source},
         target: {nodeType: edgeType === 'TRIGGER' ? 'REACTION' : 'INTERFACE', key: target}});
-    payload.graph.nodes.push(reactionNode('producer', 'produce'), reactionNode('later', 'later'), messageNode);
-    payload.graph.edges.push(flow('TRIGGER', 'http', 'producer'), flow('ACTION', 'producer', 'A'),
-        flow('TRIGGER', 'B', 'later'), flow('ACTION', 'later', 'http'));
+    const chains = [['http', 'p1', 'A'], ['B', 'p2', 'A'], ['C', 'p3', 'D'], ['E', 'p4', 'A'], ['G', 'later', 'http'],
+        ...(hiddenCandidate ? [['F', 'p5', 'A']] : [])];
+    payload.graph.nodes.push(...['B', 'C', 'D', 'E', 'F', 'G'].map(messageNode),
+        ...chains.map(([, key]) => reactionNode(key, key === 'later' ? 'later' : 'produce', key === 'p4' ? 'SUPERSEDED' : 'ACTIVE')));
+    payload.graph.edges.push(...chains.flatMap(([trigger, key, action]) => [flow('TRIGGER', trigger, key), flow('ACTION', key, action)]));
     return read(payload);
 }
+const messageEntry = {kind: 'MESSAGE', message: 'A', variant: ''};
 const incomingMarkers = (g, state, anchor) => [...project(g, state).elements, ...hiddenMarkers(g, state)]
     .map(e => e.data).filter(data => data.kind === 'marker' && data.anchor === anchor && data.direction === 'incoming');
+const triggerSources = (g, state, group) => new Set([...missingGroupTriggers(g, state, group)].map(edgeId => g.flow.get(edgeId).source));
 
-test('a collapsed group shows the triggers of its reactions that the view does not contain yet', async () => {
-    const g = triggerFixture(), selected = {kind: 'MESSAGE', message: 'A', variant: ''};
-    const initial = startHistory(g, selected), group = g.groupOf.get(rid('producer'));
-    const [marker] = incomingMarkers(g, initial.state, group);
-    assert.equal(marker.label, '1');
-    assert.deepEqual(marker.explore, {id: group, direction: 'incoming', depth: 1});
+test('a collapsed group offers exactly the triggers of its collapsed reactions in the view', async () => {
+    const g = triggerFixture(), initial = startHistory(g, messageEntry), group = g.groupOf.get(rid('p1'));
+    assert.equal(g.groupOf.get(rid('p3')), group, 'p3 belongs to the group but not to the view');
+    const markers = incomingMarkers(g, initial.state, group);
+    assert.equal(markers.length, 1);
+    assert.equal(markers[0].id, 'triggers:' + group);
+    assert.equal(markers[0].label, '2', 'http and B; neither C of p3 outside the view nor E of the superseded p4');
+    assert.deepEqual(markers[0].explore, {type: 'show-triggers', id: group});
+    assert.deepEqual(triggerSources(g, initial.state, group), new Set([iid('http'), iid('B')]));
     assert.equal(incomingMarkers(g, initial.state, g.groupOf.get(rid('r1'))).length, 0, 'its trigger A is shown');
-    // Opening the group moves the same marker to the reaction's row.
+    // Opening the group moves the same triggers to the reactions' rows.
     const opened = apply(g, initial, 'expand-group', group);
     assert.equal(incomingMarkers(g, opened.state, group).length, 0);
-    assert.equal(incomingMarkers(g, opened.state, rid('producer'))[0].label, '1');
-    // The marker shows the REST trigger without opening the group, like its menu action.
-    const shown = advanceHistory(g, initial, {type: 'expand', ...marker.explore});
-    assert.ok(shown.state.visible.has(iid('http')));
-    assert.ok(!shown.state.visible.has(rid('producer')));
-    assert.ok(project(g, shown.state).elements.some(e => e.data.source === iid('http') && e.data.target === group));
+    for (const reaction of ['p1', 'p2']) assert.equal(incomingMarkers(g, opened.state, rid(reaction))[0].label, '1');
+    // The opener reveals exactly the counted triggers and their arrows, and adds no reaction.
+    const shown = advanceHistory(g, initial, markers[0].explore);
+    for (const id of ['http', 'B']) {
+        assert.ok(shown.state.visible.has(iid(id)));
+        assert.ok(project(g, shown.state).elements.some(e => e.data.source === iid(id) && e.data.target === group));
+    }
+    for (const id of ['C', 'E']) assert.ok(!shown.state.visible.has(iid(id)));
+    assert.deepEqual(shown.state.reactions, initial.state.reactions);
+    assert.ok(!shown.state.visible.has(rid('p1')) && !shown.state.visible.has(rid('p2')));
     assert.equal(incomingMarkers(g, shown.state, group).length, 0);
     assert.deepEqual(backHistory(shown), initial);
     assert.deepEqual(advanceHistory(g, shown, {type: 'reset'}).state, initial.state);
-    assert.deepEqual((await restore(g, link(g, shown, selected), selected)).state, shown.state);
+    assert.deepEqual((await restore(g, link(g, shown, messageEntry), messageEntry)).state, shown.state);
+    assert.strictEqual(advanceHistory(g, shown, markers[0].explore), shown, 'nothing left to show');
 });
 
-test('a group reached by exploring shows the trigger of its collapsed reaction', () => {
-    const g = triggerFixture(), selected = {kind: 'MESSAGE', message: 'A', variant: ''};
-    const group = g.groupOf.get(rid('later'));
-    const withHttp = advanceHistory(g, startHistory(g, selected),
-        {type: 'expand', id: g.groupOf.get(rid('producer')), direction: 'incoming', depth: 1});
+test('the trigger opener neither counts nor reveals explicitly hidden reactions', async () => {
+    const g = triggerFixture({hiddenCandidate: true}), group = g.groupOf.get(rid('p1'));
+    const initial = startHistory(g, messageEntry);
+    assert.equal(incomingMarkers(g, initial.state, group)[0].label, '3');
+    const opened = apply(g, initial, 'expand-group', group);
+    const hidden = apply(g, opened, 'hide', rid('p5'));
+    const collapsed = apply(g, hidden, 'collapse', group);
+    assert.ok(collapsed.state.hidden.has(rid('p5')));
+    assert.deepEqual(triggerSources(g, collapsed.state, group), new Set([iid('http'), iid('B')]));
+    const shown = advanceHistory(g, collapsed, {type: 'show-triggers', id: group});
+    assert.ok(!shown.state.visible.has(iid('F')));
+    assert.ok(shown.state.hidden.has(rid('p5')) && !shown.state.visible.has(rid('p5')));
+    assert.deepEqual((await restore(g, link(g, shown, messageEntry), messageEntry)).state, shown.state);
+});
+
+test('a hidden trigger and an unexplored one share one opener', () => {
+    const g = triggerFixture(), group = g.groupOf.get(rid('p1'));
+    const opened = apply(g, startHistory(g, messageEntry), 'expand-group', group);
+    const triggered = apply(g, opened, 'expand', rid('p1'), {direction: 'incoming', depth: 1});
+    const collapsed = apply(g, triggered, 'collapse', group);
+    assert.equal(incomingMarkers(g, collapsed.state, group)[0].label, '1', 'only B is still missing');
+    const hidden = apply(g, collapsed, 'hide', iid('http'));
+    const markers = incomingMarkers(g, hidden.state, group);
+    assert.equal(markers.length, 1, 'no separate restore marker beside the opener');
+    assert.equal(markers[0].label, '2');
+    assert.equal(markers[0].explore.type, 'show-triggers');
+    const shown = advanceHistory(g, hidden, markers[0].explore);
+    assert.ok(shown.state.visible.has(iid('http')) && !shown.state.hidden.has(iid('http')));
+    assert.ok(shown.state.visible.has(iid('B')));
+});
+
+test('a group reached by exploring offers the trigger of its collapsed reaction', () => {
+    const g = triggerFixture(), produce = g.groupOf.get(rid('p1')), group = g.groupOf.get(rid('later'));
+    const withHttp = apply(g, startHistory(g, messageEntry), 'show-triggers', produce);
     const reached = apply(g, withHttp, 'expand', iid('http'), {direction: 'incoming', depth: 1});
-    assert.ok(reached.state.reactions.has(rid('later')));
-    assert.ok(!reached.state.visible.has(rid('later')));
+    assert.ok(reached.state.reactions.has(rid('later')) && !reached.state.visible.has(rid('later')));
     const [marker] = incomingMarkers(g, reached.state, group);
     assert.equal(marker.label, '1');
-    const shown = advanceHistory(g, reached, {type: 'expand', ...marker.explore});
-    assert.ok(shown.state.visible.has(iid('B')));
+    const shown = advanceHistory(g, reached, marker.explore);
+    assert.ok(shown.state.visible.has(iid('G')));
     assert.ok(!shown.state.visible.has(rid('later')));
 });
 
-test('an explicitly hidden trigger of a collapsed group keeps its single restore marker', () => {
-    const g = triggerFixture(), selected = {kind: 'MESSAGE', message: 'A', variant: ''};
-    const group = g.groupOf.get(rid('producer'));
-    const opened = apply(g, startHistory(g, selected), 'expand-group', group);
-    const triggered = apply(g, opened, 'expand', rid('producer'), {direction: 'incoming', depth: 1});
-    const collapsed = apply(g, triggered, 'collapse', group);
-    assert.equal(incomingMarkers(g, collapsed.state, group).length, 0);
-    const hidden = apply(g, collapsed, 'hide', iid('http'));
-    const markers = incomingMarkers(g, hidden.state, group);
-    assert.equal(markers.length, 1);
-    assert.deepEqual(markers[0].restore, [iid('http')]);
+test('a pinned reaction of a collapsed group keeps its own circle while the opener counts the others', () => {
+    const g = triggerFixture(), group = g.groupOf.get(rid('p1'));
+    const opened = apply(g, startHistory(g, messageEntry), 'expand-group', group);
+    const pinned = apply(g, opened, 'pin', rid('p1'));
+    const collapsed = apply(g, pinned, 'collapse', group);
+    assert.ok(collapsed.state.visible.has(rid('p1')), 'a pinned reaction stays visible');
+    assert.deepEqual(triggerSources(g, collapsed.state, group), new Set([iid('B')]));
+    assert.equal(incomingMarkers(g, collapsed.state, group)[0].label, '1');
+    assert.equal(incomingMarkers(g, collapsed.state, rid('p1'))[0].label, '1');
 });
 
-test('a group with only pinned, visible reactions or without unknown triggers shows no frame marker', () => {
-    const g = triggerFixture(), selected = {kind: 'MESSAGE', message: 'A', variant: ''};
-    const group = g.groupOf.get(rid('producer'));
-    const opened = apply(g, startHistory(g, selected), 'expand-group', group);
-    const pinned = apply(g, opened, 'pin', rid('producer'));
-    const collapsed = apply(g, pinned, 'collapse', group);
-    assert.ok(collapsed.state.visible.has(rid('producer')), 'a pinned reaction stays visible');
-    assert.equal(incomingMarkers(g, collapsed.state, group).length, 0);
-    assert.equal(incomingMarkers(g, collapsed.state, rid('producer'))[0].label, '1');
+test('the trigger opener gets its own link step and existing steps keep theirs', async () => {
+    const g = triggerFixture(), group = g.groupOf.get(rid('p1'));
+    const actions = apply(g, startHistory(g, messageEntry), 'show-actions', g.groupOf.get(rid('r1')));
+    const triggers = apply(g, actions, 'show-triggers', group);
+    const compact = JSON.parse(await decodeLinkText(new URL(await link(g, triggers, messageEntry)).hash.slice(LINK_PREFIX.length)));
+    assert.deepEqual(compact.s.map(step => step[0]), [12, 13]);
+    assert.deepEqual((await payloadOf(link(g, triggers, messageEntry))).steps.map(step => step.type), ['show-actions', 'show-triggers']);
+    assert.deepEqual((await restore(g, link(g, triggers, messageEntry), messageEntry)).state, triggers.state);
 });

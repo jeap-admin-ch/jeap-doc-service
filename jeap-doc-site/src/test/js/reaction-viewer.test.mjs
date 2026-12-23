@@ -1000,7 +1000,7 @@ test('restore markers are placed on their anchor\'s row, incoming on the left an
     assert.deepEqual(positions.get('g'), {x: 400, y: 200});
 });
 
-test('hidden trigger markers anchor each visible reaction and collapse to one group marker labelled with the hidden interface count', () => {
+test('hidden trigger markers anchor each visible reaction and collapse to one group opener labelled with the hidden interface count', () => {
     const data = payload();
     data.graph.nodes = [message('A'), message('B'), reaction('r1'), reaction('r2', 's', 80), reaction('r3', 's', 5)];
     data.graph.edges = [edge('A', 'r1', 'TRIGGER'), edge('A', 'r2', 'TRIGGER'), edge('A', 'r3', 'TRIGGER'), edge('r1', 'B', 'ACTION')];
@@ -1012,8 +1012,10 @@ test('hidden trigger markers anchor each visible reaction and collapse to one gr
     assert.deepEqual(hiddenMarkers(graph, hidden).map(({data}) => [data.anchor, data.direction, data.label, data.restore]), [
         [rid('r1'), 'incoming', '1', [mid('A')]], [rid('r2'), 'incoming', '1', [mid('A')]], [rid('r3'), 'incoming', '1', [mid('A')]]]);
     const collapsed = act(graph, hidden, 'collapse', group);
-    assert.deepEqual(hiddenMarkers(graph, collapsed).map(({data}) => [data.anchor, data.direction, data.label, data.restore]),
-        [[group, 'incoming', '1', [mid('A')]]]);
+    // The collapsed group's trigger opener covers the hidden trigger; no restore marker stands beside it.
+    assert.deepEqual(hiddenMarkers(graph, collapsed), []);
+    assert.deepEqual(project(graph, collapsed).elements.filter(({data}) => data.kind === 'marker' && data.anchor === group
+        && data.direction === 'incoming').map(({data}) => [data.label, data.explore]), [['1', {type: 'show-triggers', id: group}]]);
 });
 
 test('hiding focuses the nearest surviving upstream node, then downstream, then the group frame, never a marker', () => {

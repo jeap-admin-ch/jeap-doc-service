@@ -1,4 +1,4 @@
-import {copyView, createView, entryView, labelOf, missingGroupActions, reactionOf} from './model.mjs';
+import {copyView, createView, entryView, labelOf, missingGroupActions, missingGroupTriggers, reactionOf} from './model.mjs';
 import {changeVisibility} from './visibility.mjs';
 
 const eligible = (graph, state, id) => graph.nodes.get(id).reaction?.status !== 'SUPERSEDED' || state.revealed.has(id);
@@ -149,6 +149,17 @@ export function changeView(graph, previous, action, options) {
         for (const edgeId of edges) {
             const target = graph.flow.get(edgeId).target;
             state.edges.add(edgeId); state.visible.add(target); state.hidden.delete(target);
+        }
+        return {...state, explored: true};
+    }
+    if (action.type === 'show-triggers') {
+        if (!graph.groups.has(action.id)) throw new Error('Select a reaction group.');
+        const edges = missingGroupTriggers(graph, previous, action.id);
+        if (!edges.size) return previous;
+        const state = copyView(previous);
+        for (const edgeId of edges) {
+            const source = graph.flow.get(edgeId).source;
+            state.edges.add(edgeId); state.visible.add(source); state.hidden.delete(source);
         }
         return {...state, explored: true};
     }

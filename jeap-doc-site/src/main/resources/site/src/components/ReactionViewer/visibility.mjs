@@ -129,16 +129,16 @@ export function hiddenMarkers(graph, state) {
         || graph.nodes.get(id).reaction.status !== 'SUPERSEDED' || state.revealed.has(id))) full.visible.add(id);
     const elements = project(graph, state).elements;
     const displayed = topology(elements);
-    // The collapsed group's action opener already reveals its hidden outgoing interfaces.
-    const actionAnchors = new Set(elements.filter(({data}) => data.explore?.type === 'show-actions')
-        .map(({data}) => data.anchor));
+    // A collapsed group's openers already reveal its hidden action and trigger interfaces.
+    const openers = new Set(elements.filter(({data}) => ['show-actions', 'show-triggers'].includes(data.explore?.type))
+        .map(({data}) => JSON.stringify([data.anchor, data.direction])));
     const hiddenByAnchor = new Map();
     for (const {data} of project(graph, full).elements) {
         if (!data.source) continue;
         for (const [anchor, target, direction] of [[data.source, data.target, 'outgoing'], [data.target, data.source, 'incoming']]) {
             if (!displayed.has(anchor) || displayed.has(target) || !state.hidden.has(target)) continue;
-            if (direction === 'outgoing' && actionAnchors.has(anchor)) continue;
             const key = JSON.stringify([anchor, direction]);
+            if (openers.has(key)) continue;
             if (!hiddenByAnchor.has(key)) hiddenByAnchor.set(key, {anchor, direction, ids: new Set()});
             hiddenByAnchor.get(key).ids.add(target);
         }

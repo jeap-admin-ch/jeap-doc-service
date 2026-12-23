@@ -193,7 +193,7 @@ function decodeAction(graph, state, step) {
     if (!step || typeof step !== 'object') return fail();
     if (step.type === 'reset') { fields(step, ['type']); return {type: 'reset'}; }
     if (step.type === 'entry') { fields(step, ['type', 'entry']); return {type: 'entry', entry: resolveEntry(graph, step.entry)}; }
-    if (!['paths', 'show', 'expand', 'focus', 'pin', 'hide', 'outgoing', 'connected', 'collapse', 'expand-group', 'show-actions'].includes(step.type)) fail();
+    if (!['paths', 'show', 'expand', 'focus', 'pin', 'hide', 'outgoing', 'connected', 'collapse', 'expand-group', 'show-actions', 'show-triggers'].includes(step.type)) fail();
     fields(step, ['type', 'target', 'targets', ...(step.type === 'expand' ? ['direction', 'depth'] : [])]);
     if (step.type === 'paths' || step.type === 'show' && step.targets) {
         if (!Array.isArray(step.targets) || !step.targets.length || step.target) fail();

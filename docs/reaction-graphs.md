@@ -160,10 +160,12 @@ PREDECESSOR history participates in none of these operations.
 Circular restore markers sit beside the visible neighbours of hidden content: incoming on the left,
 outgoing on the right. Clicking one restores the indicated neighbours. Counts and arrow widths are recalculated from the current state. Boundary circles count direct neighbours outside the current selection. Clicking one adds those neighbours
 and their connecting edges; successive clicks follow the chain one edge at a time.
-A collapsed reaction has no row to carry a circle, so its group frame carries the incoming circle for the triggers of
-its collapsed reactions, just outside the frame's left edge. Clicking it works like **Expand incoming paths** at depth
-one: it shows the triggers without unfolding the group, and it can add the group's other reactions to the selection,
-collapsed. Collapsed reactions need no outgoing circle: the action opener covers that side.
+A collapsed reaction has no row to carry a circle, so its group frame carries a trigger opener instead, just outside
+the frame's left edge. It counts the distinct triggers of the group's selected, available, collapsed reactions that
+are not shown: not yet explored or explicitly hidden. Clicking it shows exactly those triggers and their arrows without
+unfolding the group, like the action opener on the outgoing side. It adds no reactions, leaves hidden reactions hidden
+and never reveals superseded ones. One opener per side covers both cases, without an additional restore marker beside
+the group. Back and Reset view undo it.
 
 Superseded reactions start hidden. Open their count hint to reveal a chosen reaction and its flow connections.
 A revealed superseded reaction can be pinned and collapsed like an active reaction. Shared interfaces remain
@@ -261,6 +263,8 @@ reactions. A separate marker on the outgoing side, also available as **Show outg
 menu, reveals the direct action interfaces of its selected, available reactions without unfolding the group.
 It does not add sibling reactions or follow downstream reactions. Hidden action interfaces use the same
 opener, without an additional restore marker beside the group. Back and Reset view undo this action.
+The trigger opener on the incoming side does the same for the triggers of the group's collapsed reactions; it has no
+menu entry.
 
 **Expand incoming paths** and **Expand outgoing paths** add directed connections at a chosen edge depth,
 from one to the reachable depth, capped at 50. Existing contents and pins remain. Group expansion starts

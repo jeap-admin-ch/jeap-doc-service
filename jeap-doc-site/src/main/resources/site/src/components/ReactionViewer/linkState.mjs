@@ -1,5 +1,5 @@
 export const MAX_REPLAY_STEPS = 2048;
-const actions = ['reset', 'entry', 'paths', 'show', 'expand', 'focus', 'pin', 'hide', 'outgoing', 'connected', 'collapse', 'expand-group', 'show-actions'];
+const actions = ['reset', 'entry', 'paths', 'show', 'expand', 'focus', 'pin', 'hide', 'outgoing', 'connected', 'collapse', 'expand-group', 'show-actions', 'show-triggers'];
 const invalid = () => { throw new Error('Invalid compact view state'); };
 
 function fields(value, keys) {
