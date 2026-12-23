@@ -83,12 +83,13 @@ export function render(container, elements, dark, onZoom, {onNodeMenu, onDismiss
             ...graphStyle(dark),
             {selector: '.newlyExpanded', style: {'underlay-color': '#e8a23b', 'underlay-opacity': 0.35, 'underlay-padding': 7}},
         ]});
-    // Group padding grows with its title; keep the action opener outside the actual frame.
+    // Group padding grows with its title; keep the group's openers outside the actual frame.
     cy.nodes('[kind="marker"]').forEach(marker => {
-        if (marker.data('explore')?.type !== 'show-actions') return;
         const group = cy.getElementById(marker.data('anchor'));
+        if (!marker.data('explore') || group.data('kind') !== 'group') return;
         const bounds = group.boundingBox({includeLabels: false, includeOverlays: false});
-        marker.position('x', bounds.x2 + marker.outerWidth() / 2 + 6);
+        marker.position('x', marker.data('direction') === 'incoming'
+            ? bounds.x1 - marker.outerWidth() / 2 - 6 : bounds.x2 + marker.outerWidth() / 2 + 6);
     });
     let activeGroup = viewport?.group, activeNode = viewport?.node;
     const groupOf = node => node.data('kind') === 'group' ? node : node.parent();

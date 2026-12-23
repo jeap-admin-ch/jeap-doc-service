@@ -160,6 +160,10 @@ PREDECESSOR history participates in none of these operations.
 Circular restore markers sit beside the visible neighbours of hidden content: incoming on the left,
 outgoing on the right. Clicking one restores the indicated neighbours. Counts and arrow widths are recalculated from the current state. Boundary circles count direct neighbours outside the current selection. Clicking one adds those neighbours
 and their connecting edges; successive clicks follow the chain one edge at a time.
+A collapsed reaction has no row to carry a circle, so its group frame carries the incoming circle for the triggers of
+its collapsed reactions, just outside the frame's left edge. Clicking it works like **Expand incoming paths** at depth
+one: it shows the triggers without unfolding the group, and it can add the group's other reactions to the selection,
+collapsed. Collapsed reactions need no outgoing circle: the action opener covers that side.
 
 Superseded reactions start hidden. Open their count hint to reveal a chosen reaction and its flow connections.
 A revealed superseded reaction can be pinned and collapsed like an active reaction. Shared interfaces remain

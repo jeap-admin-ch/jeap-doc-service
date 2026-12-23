@@ -202,4 +202,40 @@ class ReactionViewerExploreBrowserIT extends SiteBrowserTestBase {
         awaitGraphKeys(List.of("old"), true);
         assertNothingWentWrongInTheBrowser();
     }
+
+    @Test
+    void collapsedGroupShowsAndRevealsTheTriggerOfItsReactionOutsideItsFrame() {
+        installVisibilityFixture();
+        open("/" + SYSTEM_REACTIONS_ROUTE + "/");
+        showReactionViewer(0);
+        var viewer = page.locator("section[aria-label='Reaction chains']");
+        awaitGraphKeys(List.of("r1", "r2", "r4"), false);
+        // Focusing C selects r2 collapsed, without its trigger B.
+        openFixtureInterfaceMenu(viewer, "C");
+        menuAction(viewer, "Focus");
+        awaitGraphKeys(List.of("C"), true);
+        awaitGraphKeys(List.of("B", "r2"), false);
+        String focused = semanticProjection(viewer);
+        String group = groupOfReaction(viewer, "r2");
+        var canvas = viewer.locator("div[aria-label^='Reaction graph.']");
+        var marker = (Map<?, ?>) canvas.evaluate("""
+                (el, groupId) => {
+                    const cy = el._cyreg.cy, bounds = {includeLabels: false, includeOverlays: false};
+                    const marker = cy.nodes('[kind="marker"]').filter(node => node.data('anchor') === groupId
+                        && node.data('direction') === 'incoming' && node.data('explore')).first();
+                    return {id: marker.id(), label: marker.data('label'),
+                        outside: marker.boundingBox(bounds).x2 < cy.getElementById(groupId).boundingBox(bounds).x1};
+                }
+                """, group);
+        Assertions.assertThat(marker.get("label")).isEqualTo("1");
+        Assertions.assertThat(marker.get("outside")).isEqualTo(true);
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Fit all")).click();
+        clickGraphNode(viewer, (String) marker.get("id"), false);
+        awaitGraphKeys(List.of("B", "C"), true);
+        awaitGraphKeys(List.of("r2"), false);
+        awaitGroupMembers(group, 0);
+        viewer.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Back").setExact(true)).click();
+        awaitSemanticProjection(page, 0, focused);
+        assertNothingWentWrongInTheBrowser();
+    }
 }

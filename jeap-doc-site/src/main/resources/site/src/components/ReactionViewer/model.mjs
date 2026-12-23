@@ -283,7 +283,7 @@ function shortenHttpLabels(graph, elements) {
 export function project(graph, state) {
     const elements = [], bundles = new Map();
     const foreign = system => Boolean(state.system && system && fold(system) !== fold(state.system));
-    const superseded = new Set();
+    const superseded = new Set(), collapsedMembers = new Map();
     for (const id of state.selected) {
         const group = graph.groups.get(id);
         const members = membersOf(graph, state, id);
@@ -299,6 +299,7 @@ export function project(graph, state) {
         if (hiddenMembers.length) elements.push({data: {id: 'hidden:' + id, parent: id, kind: 'marker',
             label: String(hiddenMembers.length), restore: hiddenMembers}});
         if (active.some(member => !state.visible.has(member))) {
+            collapsedMembers.set(id, active.filter(member => !state.visible.has(member)));
             const targets = new Set([...missingGroupActions(graph, state, id)].map(edgeId => graph.flow.get(edgeId).target));
             if (targets.size) elements.push({data: {id: 'actions:' + id, kind: 'marker', label: String(targets.size),
                 anchor: id, direction: 'outgoing', explore: {type: 'show-actions', id},
@@ -354,6 +355,15 @@ export function project(graph, state) {
                 kind: 'marker', label: String(hidden.size), anchor: id, direction,
                 explore: {id, direction, depth: 1}, tooltip: `Show ${hidden.size} ${direction} connections`}});
         }
+    }
+    // Collapsed reactions have no row for a marker, so their group frame shows their missing triggers.
+    // The outgoing side needs none: the action opener already covers it.
+    for (const [id, members] of collapsedMembers) {
+        const hidden = new Set(members.flatMap(member => [...graph.incoming.get(member) ?? []])
+            .filter(edgeId => !state.edges.has(edgeId)).map(edgeId => graph.flow.get(edgeId).source));
+        if (hidden.size) elements.push({data: {id: 'boundary:' + JSON.stringify([id, 'incoming']),
+            kind: 'marker', label: String(hidden.size), anchor: id, direction: 'incoming',
+            explore: {id, direction: 'incoming', depth: 1}, tooltip: `Show ${hidden.size} incoming connections`}});
     }
     for (const id of state.revealed) superseded.delete(id);
     return {elements, superseded: superseded.size, supersededIds: [...superseded]};
