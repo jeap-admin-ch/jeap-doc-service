@@ -35,7 +35,7 @@
     "sockjs": {
       "uuid": "14.0.3"
     },
-    "dompurify": "3.5.1",
+    "dompurify": "3.5.2",
     "http-cache-semantics": "4.3.0",
     "open": "11.0.4",
     "body-parser": "2.4.0",
@@ -51,7 +51,7 @@
     "parse5": "8.1.1",
     "image-size": "2.4.0",
     "css-what": "8.1.0",
-    "es-toolkit": "1.53.1",
+    "es-toolkit": "1.54.0",
     "semver@^6": "6.3.2",
     "semver@^7": "7.8.6"
   },
