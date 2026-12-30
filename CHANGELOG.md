@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.6.0] - 2026-12-30
+
+### Fixed
+- Serving: when the cached publication of a site expires under load, one request reads it again and the others are
+  served the earlier read, instead of each asking the database. A failed read keeps the earlier one serving.
+- Serving: the published build of each part is now read from a table with one row per part, instead of being
+  searched for among every succeeded build in the history. The transaction that records a build's success writes
+  that row. **Stop all instances before deploying this version:** an instance of an earlier version records a
+  success without that row, and the part would go on serving its previous build. To roll back to 8.5.1, drop the
+  table `documentation_published_part` and remove the `1.18.0` row from `flyway_schema_history` first.
+
 ## [8.5.1] - 2026-12-30
 
 ### Security
