@@ -15,6 +15,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.invocation.InvocationOnMock;
+import org.mockito.stubbing.Answer;
 
 import java.io.ByteArrayInputStream;
 import java.time.Clock;
@@ -22,12 +24,22 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -230,6 +242,94 @@ class PublishedDocumentationTest {
     }
 
     /**
+     * When the cached entry of a site expires under load, one request reads it again and the others are served
+     * what was read before. They neither ask the database too nor wait for the one that does.
+     */
+    @Test
+    void open_whenTheRefreshIsUnderWay_thenTheOtherRequestsAreServedTheEarlierRead() throws Exception {
+        published(part(SitePart.SHELL, 42L));
+        when(storage.open(any(), any())).thenReturn(Optional.of(object()));
+        documentation.open(SITE, "index.html");
+        clock.advance(properties.getRefresh().plusSeconds(1));
+        BlockingRead read = new BlockingRead(List.of(part(SitePart.SHELL, 43L)));
+        doAnswer(read).when(builds).publishedPartsOf(SITE);
+
+        Thread refreshing = Thread.ofPlatform().start(() -> documentation.open(SITE, "index.html"));
+        read.awaitEntered();
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> documentation.open(SITE, "systems/index.html"));
+        read.release();
+        refreshing.join(Duration.ofSeconds(5));
+
+        verify(storage).open("default/42", "systems/index.html");
+        verify(storage).open("default/43", "index.html");
+        verify(builds, times(2)).publishedPartsOf(SITE);
+    }
+
+    /**
+     * A site that has never been read has nothing to serve meanwhile, so the requests that find it so wait for
+     * the one read - and the database is asked once rather than once per request.
+     */
+    @Test
+    void isPublished_whenManyRequestsFindASiteNotReadYet_thenItIsReadOnce() throws Exception {
+        BlockingRead read = new BlockingRead(List.of(part(SitePart.SHELL, 42L)));
+        doAnswer(read).when(builds).publishedPartsOf(SITE);
+        Queue<Boolean> answers = new ConcurrentLinkedQueue<>();
+
+        Thread first = Thread.ofPlatform().start(() -> answers.add(documentation.isPublished(SITE)));
+        read.awaitEntered();
+        List<Thread> waiting = new ArrayList<>();
+        for (int request = 0; request < 5; request++) {
+            waiting.add(Thread.ofPlatform().start(() -> answers.add(documentation.isPublished(SITE))));
+        }
+        awaitWaiting(waiting);
+        read.release();
+        first.join(Duration.ofSeconds(5));
+        for (Thread thread : waiting) {
+            thread.join(Duration.ofSeconds(5));
+        }
+
+        assertThat(answers).hasSize(6).containsOnly(true);
+        verify(builds, times(1)).publishedPartsOf(SITE);
+    }
+
+    /**
+     * A database that does not answer does not take the documentation down with it: what was read before goes on
+     * being served, and the next attempt waits for another interval rather than coming with the next request.
+     */
+    @Test
+    void open_whenTheRefreshFails_thenWhatWasReadBeforeIsServedUntilTheNextAttempt() {
+        published(part(SitePart.SHELL, 42L));
+        when(storage.open(any(), any())).thenReturn(Optional.of(object()));
+        documentation.open(SITE, "index.html");
+        clock.advance(properties.getRefresh().plusSeconds(1));
+        doThrow(new IllegalStateException("the database did not answer")).when(builds).publishedPartsOf(SITE);
+
+        assertThat(documentation.open(SITE, "index.html")).isPresent();
+        documentation.open(SITE, "index.html");
+        verify(builds, times(2)).publishedPartsOf(SITE);
+
+        doReturn(List.of(part(SitePart.SHELL, 43L))).when(builds).publishedPartsOf(SITE);
+        clock.advance(properties.getRefresh().plusSeconds(1));
+        documentation.open(SITE, "index.html");
+
+        verify(storage, times(3)).open("default/42", "index.html");
+        verify(storage).open("default/43", "index.html");
+    }
+
+    /** Without an earlier read there is nothing to serve instead, so the failure is the answer - and not cached. */
+    @Test
+    void isPublished_whenTheFirstReadFails_thenItFailsAndTheNextRequestReadsAgain() {
+        doThrow(new IllegalStateException("the database did not answer")).when(builds).publishedPartsOf(SITE);
+
+        assertThatThrownBy(() -> documentation.isPublished(SITE))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("the database did not answer");
+
+        doReturn(List.of(part(SitePart.SHELL, 42L))).when(builds).publishedPartsOf(SITE);
+        assertThat(documentation.isPublished(SITE)).isTrue();
+    }
+
+    /**
      * An index belongs to no part and has a prefix of its own, so it is read from there alone - with no fallback
      * to a part's publication, because an index is whole or it is not there.
      */
@@ -261,6 +361,42 @@ class PublishedDocumentationTest {
 
     private void published(PublishedPart... parts) {
         when(builds.publishedPartsOf(SITE)).thenReturn(List.of(parts));
+    }
+
+    /** Waits until every request is parked on the read another request is doing. */
+    private static void awaitWaiting(List<Thread> requests) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (requests.stream().anyMatch(request -> request.getState() != Thread.State.WAITING)) {
+            assertThat(System.nanoTime()).describedAs("the requests waiting for the read").isLessThan(deadline);
+            Thread.sleep(5);
+        }
+    }
+
+    /** A read of the published parts that does not return until the test lets it. */
+    private static final class BlockingRead implements Answer<List<PublishedPart>> {
+
+        private final List<PublishedPart> parts;
+        private final CountDownLatch entered = new CountDownLatch(1);
+        private final CountDownLatch released = new CountDownLatch(1);
+
+        private BlockingRead(List<PublishedPart> parts) {
+            this.parts = parts;
+        }
+
+        @Override
+        public List<PublishedPart> answer(InvocationOnMock invocation) throws InterruptedException {
+            entered.countDown();
+            assertThat(released.await(5, TimeUnit.SECONDS)).describedAs("the read was released").isTrue();
+            return parts;
+        }
+
+        void awaitEntered() throws InterruptedException {
+            assertThat(entered.await(5, TimeUnit.SECONDS)).describedAs("the read was started").isTrue();
+        }
+
+        void release() {
+            released.countDown();
+        }
     }
 
     private static PublishedPart part(String part, long buildId) {

@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -45,6 +47,15 @@ public class PublishedDocumentation {
     private final Clock clock;
 
     private final Map<String, CachedParts> published = new ConcurrentHashMap<>();
+
+    /**
+     * The read of a site that is under way, at most one per site.
+     * <p>
+     * <b>One read rather than one per request.</b> A page is many requests, and when the cached entry of a site
+     * expires under load every one of them would otherwise ask the database at the same moment - each holding a
+     * connection while the others wait for one.
+     */
+    private final Map<String, CompletableFuture<CachedParts>> reading = new ConcurrentHashMap<>();
 
     /**
      * Reads one file of a site's published documentation, if the part that owns it has been published and holds
@@ -132,20 +143,74 @@ public class PublishedDocumentation {
      * Both halves are cached together for the same few seconds: they are read on every request that the cache
      * does not answer, and a partition that disagreed with the publications it was matched against would serve
      * one part's page out of another's publication.
+     * <p>
+     * <b>A site is read by one request at a time.</b> While it is read again, the other requests are served what
+     * was read before; only while a site has never been read do they wait for that one read.
      */
     private CachedParts partsOf(String site) {
         CachedParts cached = published.get(site);
-        Instant now = clock.instant();
-        if (cached != null && cached.readAt.plus(properties.getRefresh()).isAfter(now)) {
+        if (cached != null && isFresh(cached)) {
             return cached;
         }
-        CachedParts read = read(site, now);
+        CompletableFuture<CachedParts> mine = new CompletableFuture<>();
+        CompletableFuture<CachedParts> running = reading.putIfAbsent(site, mine);
+        if (running != null) {
+            // Another request is reading this site already. What was read before is still a publication that
+            // exists, so it is served rather than waited for; only a site read for the first time has to wait.
+            return cached != null ? cached : awaited(running);
+        }
+        try {
+            CachedParts read = readAgain(site, cached);
+            mine.complete(read);
+            return read;
+        } catch (RuntimeException e) {
+            mine.completeExceptionally(e);
+            if (cached == null) {
+                throw e;
+            }
+            // Serving from what was read before beats failing a page because the database did not answer. The
+            // next attempt waits for another interval, so a database that is down is not asked on every request.
+            log.warn("The published parts of the documentation site {} could not be read again. It is served from "
+                     + "what was read before until the next attempt.", site, e);
+            published.put(site, cached.triedAt(clock.instant()));
+            return cached;
+        } finally {
+            reading.remove(site, mine);
+            // Only an Error leaves the future open here, and the requests waiting for it must not wait for ever.
+            mine.completeExceptionally(new IllegalStateException(
+                    "The read of the published parts of the documentation site " + site + " did not finish."));
+        }
+    }
+
+    private CachedParts readAgain(String site, CachedParts cached) {
+        // Another request may have finished its read between the look into the cache and the claim of the read.
+        CachedParts current = published.get(site);
+        if (current != null && isFresh(current)) {
+            return current;
+        }
+        CachedParts read = read(site, clock.instant());
         if (cached == null || cached.prefixByPart.size() != read.prefixByPart.size()) {
             log.info("The documentation site {} is now served from {} published part(s).",
                     site, read.prefixByPart.size());
         }
         published.put(site, read);
         return read;
+    }
+
+    private boolean isFresh(CachedParts parts) {
+        return parts.readAt.plus(properties.getRefresh()).isAfter(clock.instant());
+    }
+
+    /** What the read of another request produced, or the exception it failed with. */
+    private static CachedParts awaited(CompletableFuture<CachedParts> running) {
+        try {
+            return running.join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw e;
+        }
     }
 
     private CachedParts read(String site, Instant now) {
@@ -180,9 +245,14 @@ public class PublishedDocumentation {
      * @param owners            the published parts that claim paths, most specific first. The shell is not
      *                          among them: it is what answers when none of these does
      * @param searchIndexPrefix where the current search index is, or null while a site has never been indexed
+     * @param readAt            when it was read, or when a read was last attempted - what the refresh counts from
      */
     private record CachedParts(Map<String, String> prefixByPart, List<SitePart> owners, String searchIndexPrefix,
                                Instant readAt) {
+
+        CachedParts triedAt(Instant attempt) {
+            return new CachedParts(prefixByPart, owners, searchIndexPrefix, attempt);
+        }
 
         Optional<String> owning(String path) {
             String withinSite = "/" + path;

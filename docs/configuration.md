@@ -646,6 +646,10 @@ jeap:
 The path below the origin is derived rather than configured: it is `server.servlet.context-path`, and below it
 the site. A path that has to agree with another value is computed, not written twice.
 
+An instance reads a site again on one request at a time. Until that read finishes, the other requests for the site
+are served what was read before. Only a site that has not been read yet makes them wait, and then for that one read.
+If the read fails, the instance goes on serving what it read before and tries again after another `refresh`.
+
 ### Several sites in one header bar
 
 An instance that serves **more than one site** shows one tab per site on the left of the header bar of every
