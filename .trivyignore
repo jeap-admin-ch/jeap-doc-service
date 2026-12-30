@@ -19,3 +19,15 @@ CVE-2026-145165 exp:2027-02-23
 CVE-2026-145166 exp:2027-02-23
 CVE-2026-145167 exp:2027-02-23
 CVE-2026-145168 exp:2027-02-23
+
+# html-minifier-terser 7.2.0 and 6.1.0 are pulled in by @docusaurus/bundler (its Terser HTML minifier) and by
+# html-webpack-plugin. No release is fixed, so the findings cannot be resolved by an override.
+#
+# Not exploitable here: the site template sets future.faster.swcHtmlMinimizer, so Docusaurus minifies the generated
+# pages with @swc/html, and html-minifier-terser never sees a page. Docusaurus uses html-webpack-plugin only for
+# `docusaurus start`, the development server, never for a build.
+#
+# The entries expire, so that this is rechecked rather than left standing.
+# Last checked 2026-12-30: the advisories list html-minifier-terser 8.0.0, the latest release, as still affected.
+CVE-2026-162103 exp:2027-02-28
+CVE-2026-162110 exp:2027-02-28
