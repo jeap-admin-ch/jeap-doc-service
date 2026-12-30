@@ -16,7 +16,7 @@ import java.util.Optional;
  * The record of the search index runs, on PostgreSQL.
  * <p>
  * Moving a run to {@link SearchIndexState#PUBLISHED} is the publication of its index, the way a build's success
- * is the publication of its part: one row in one transaction, and no second table that could disagree with it.
+ * is the publication of its part: one row in one transaction.
  */
 @Repository
 @RequiredArgsConstructor

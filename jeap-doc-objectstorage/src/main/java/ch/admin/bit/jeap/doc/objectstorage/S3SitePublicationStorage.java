@@ -49,7 +49,7 @@ import java.util.stream.Stream;
  * <p>
  * A site is written under the identifier of the build that produced it, and the build is recorded as succeeded
  * only afterwards - so nothing that is being read is ever written to, and the switch from one site to the next is
- * one row in the database. That is the only part of publishing that has to be atomic, and it is the only part
+ * one database transaction. That is the only part of publishing that has to be atomic, and it is the only part
  * that can be: the object storage has no transaction to borrow.
  */
 @Slf4j

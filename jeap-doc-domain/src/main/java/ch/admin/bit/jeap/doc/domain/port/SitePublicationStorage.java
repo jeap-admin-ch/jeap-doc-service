@@ -7,7 +7,7 @@ import java.util.Optional;
  * The object storage the generated sites are published to and served from.
  * <p>
  * A part is written under the identifier of the build that produced it and is referenced only once it is
- * complete, so publishing never touches what is being read: the switch is one row in the database, and that is
+ * complete, so publishing never touches what is being read: the switch is one database transaction, and that is
  * the only part of publishing that has to be - and can be - atomic.
  * <p>
  * The exception is the shared files - see {@link ch.admin.bit.jeap.doc.domain.SharedAssets}. They go to one

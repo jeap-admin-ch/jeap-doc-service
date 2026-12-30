@@ -29,8 +29,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * whatever no other part claims, and the shared files of a site (see {@link SharedAssets}) come from one prefix
  * of their own.
  * <p>
- * What is published for a part is the newest successful build of it - there is no second place saying so, and
- * therefore no second place that could disagree with it. It is looked up rather than pushed, and cached for a
+ * What is published for a part is the newest successful build of it, which the repository records in the
+ * transaction of that success. It is looked up rather than pushed, and cached for a
  * few seconds, so that an instance picks up what another instance published without asking the database for
  * every file of every page.
  */

@@ -10,15 +10,31 @@ import ch.admin.bit.jeap.doc.domain.port.CompletedPublication;
 import ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRepository;
 import ch.admin.bit.jeap.doc.domain.port.PublicationTotals;
 import ch.admin.bit.jeap.doc.domain.port.PublishedPart;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 
 class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
 
@@ -31,6 +47,13 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
     /** A publication is not over while one of its parts is still owed a build, which needs the requests. */
     @Autowired
     private ch.admin.bit.jeap.doc.domain.port.DocumentationBuildRequestRepository requests;
+
+    /** For what the adapter does not do: deleting a build outright, and reading what the database is waiting on. */
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
 
     @Test
@@ -88,7 +111,7 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
      * What is served for a site: the newest succeeded build of <b>each</b> part, with its prefix, its digest
      * and its page count in the right components.
      * <p>
-     * The three publication queries all rest on one correlated subquery, and their projections put same-typed
+     * The three publication queries all read the published parts, and their projections put same-typed
      * values next to each other - a swapped {@code part} and {@code objectPrefix} would pass validation and
      * serve the wrong prefix.
      */
@@ -151,6 +174,205 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(builds.oldestPublicationAt(site)).contains(NOW.plusSeconds(1));
     }
 
+    /**
+     * A build whose lease was lost can still succeed, and after a newer build of the same part has. The newer one
+     * stays the publication: it is the newest succeeded build by id that is served, not the one that finished last.
+     */
+    @Test
+    void publishedPartsOf_whenAnOlderBuildSucceedsAfterANewerOne_thenTheNewerStaysPublished() {
+        String site = site("late-success-" + UUID.randomUUID());
+        DocumentationBuild older = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
+        DocumentationBuild newer = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW.plusSeconds(60), null);
+        builds.succeeded(newer.id(), site + "/" + newer.id(), 1, 1, 1, "newer", NOW.plusSeconds(90));
+        builds.succeeded(older.id(), site + "/" + older.id(), 1, 1, 1, "older", NOW.plusSeconds(120));
+
+        assertThat(builds.publishedPartsOf(site)).extracting(PublishedPart::objectPrefix)
+                .containsExactly(site + "/" + newer.id());
+        assertThat(builds.published(shell(site))).get().extracting(DocumentationBuild::id).isEqualTo(newer.id());
+    }
+
+    /**
+     * Two builds of one part that succeed at the same time: the second success waits for the first to commit,
+     * and the build with the higher id is published whichever of them commits first. For the first publication
+     * of a part the wait is on the unique index, for any later one on the row that is there.
+     */
+    @ParameterizedTest(name = "newer commits first: {0}, part published before: {1}")
+    @CsvSource({"true, false", "false, false", "true, true", "false, true"})
+    void succeeded_whenTwoBuildsOfAPartSucceedAtOnce_thenTheNewerIsPublished(boolean newerCommitsFirst,
+                                                                            boolean publishedBefore)
+            throws Exception {
+        String site = site("concurrent-success-" + UUID.randomUUID());
+        if (publishedBefore) {
+            superseded(shell(site));
+        }
+        DocumentationBuild older = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
+        DocumentationBuild newer = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW.plusSeconds(1), null);
+
+        race(site, newerCommitsFirst ? newer : older, newerCommitsFirst ? older : newer, false);
+
+        assertThat(builds.publishedPartsOf(site)).extracting(PublishedPart::objectPrefix)
+                .containsExactly(site + "/" + newer.id());
+        assertThat(builds.publishedTotalsOf(site)).extracting(PublicationTotals::parts).isEqualTo(1);
+    }
+
+    /**
+     * The newer success rolls back while the older one waits for it. The older one then publishes: the waiting
+     * insert takes the place of the one that never committed, or updates the row that was there before.
+     */
+    @ParameterizedTest(name = "part published before: {0}")
+    @CsvSource({"false", "true"})
+    void succeeded_whenTheSuccessItWaitsForRollsBack_thenItIsPublished(boolean publishedBefore) throws Exception {
+        String site = site("rolled-back-success-" + UUID.randomUUID());
+        if (publishedBefore) {
+            superseded(shell(site));
+        }
+        DocumentationBuild older = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
+        DocumentationBuild newer = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW.plusSeconds(1), null);
+
+        race(site, newer, older, true);
+
+        assertThat(builds.publishedPartsOf(site)).extracting(PublishedPart::objectPrefix)
+                .containsExactly(site + "/" + older.id());
+        assertThat(builds.published(shell(site))).get().extracting(DocumentationBuild::id).isEqualTo(older.id());
+    }
+
+    /**
+     * A success that reached the database although the caller saw it fail is then recorded as failed, and its
+     * objects are deleted. The part falls back to its previous publication rather than naming objects that are
+     * gone, and the next build of unchanged content is not skipped because of it.
+     */
+    @Test
+    void failed_afterItsSuccessWasCommitted_thenThePartFallsBackToThePreviousPublication() {
+        String site = site("undone-success-" + UUID.randomUUID());
+        DocumentationBuild previous = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
+        succeed(site, previous);
+        DocumentationBuild undone = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW.plusSeconds(1), null);
+        succeed(site, undone);
+
+        builds.failed(undone.id(), "the commit's answer was lost", NOW.plusSeconds(120));
+
+        assertThat(builds.publishedPartsOf(site)).extracting(PublishedPart::objectPrefix)
+                .containsExactly(site + "/" + previous.id());
+        assertThat(builds.published(shell(site))).get().extracting(DocumentationBuild::id).isEqualTo(previous.id());
+    }
+
+    /** Without an earlier publication to fall back to, the part has none, as before it was ever built. */
+    @Test
+    void aborted_afterTheOnlySuccessOfThePartWasCommitted_thenThePartHasNoPublication() {
+        String site = site("undone-only-success-" + UUID.randomUUID());
+        DocumentationBuild undone = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
+        succeed(site, undone);
+
+        builds.aborted(undone.id(), "this instance is stopping", NOW.plusSeconds(120));
+
+        assertThat(builds.publishedPartsOf(site)).isEmpty();
+        assertThat(builds.published(shell(site))).isEmpty();
+    }
+
+    /**
+     * Runs two successes of one part at once. The first holds its transaction open until the second is waiting
+     * for its lock, then commits or rolls back.
+     */
+    private void race(String site, DocumentationBuild first, DocumentationBuild second, boolean firstRollsBack)
+            throws Exception {
+        CountDownLatch succeededFirst = new CountDownLatch(1);
+        CountDownLatch endFirst = new CountDownLatch(1);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> firstEnds = executor.submit(() -> transaction.executeWithoutResult(status -> {
+                succeed(site, first);
+                if (firstRollsBack) {
+                    status.setRollbackOnly();
+                }
+                succeededFirst.countDown();
+                awaitQuietly(endFirst);
+            }));
+            assertThat(succeededFirst.await(10, TimeUnit.SECONDS)).isTrue();
+            Future<?> secondEnds = executor.submit(() -> succeed(site, second));
+            await().atMost(Duration.ofSeconds(10)).until(this::aSuccessIsWaitingOnALock);
+            endFirst.countDown();
+            firstEnds.get(10, TimeUnit.SECONDS);
+            secondEnds.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /** The build that serves a part cannot be deleted while it does: the reference fails the transaction. */
+    @Test
+    void deletingThePublishedBuild_thenTheReferenceRefusesIt() {
+        String site = site("referenced-" + UUID.randomUUID());
+        DocumentationBuild build = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
+        succeed(site, build);
+
+        assertThatThrownBy(() -> jdbc.update("delete from documentation_build where id = ?", build.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(builds.publishedPartsOf(site)).hasSize(1);
+    }
+
+    /**
+     * The one-off fill of the table picks the newest succeeded build of each part by id, and nothing of a part
+     * that has never succeeded.
+     */
+    @Test
+    void migration_thenEachPartIsServedFromItsNewestSucceededBuild() {
+        String schema = "published_part_migration";
+        jdbc.execute("drop schema if exists " + schema + " cascade");
+        try {
+            migrate(schema, "1.17.0");
+            jdbc.update("insert into " + schema + ".documentation_build (id, site, part, trigger_kind, state, "
+                        + "started_at, finished_at, instance, object_prefix, content_digest, page_count, "
+                        + "size_in_bytes) values "
+                        + "(51, 'catalog', 'shell', 'IMPORT', 'SUCCEEDED', now(), now(), 'test', 'catalog/51', 'a', 1, 10), "
+                        + "(52, 'catalog', 'shell', 'IMPORT', 'SUCCEEDED', now(), now(), 'test', 'catalog/52', 'b', 2, 20), "
+                        + "(53, 'catalog', 'shell', 'IMPORT', 'FAILED', now(), now(), 'test', null, null, 0, 0), "
+                        + "(54, 'catalog', 'system-orders', 'IMPORT', 'SUCCEEDED', now(), now(), 'test', 'catalog/54', 'c', 3, 30), "
+                        + "(55, 'catalog', 'system-shipping', 'IMPORT', 'FAILED', now(), now(), 'test', null, null, 0, 0)");
+
+            migrate(schema, "latest");
+
+            assertThat(jdbc.queryForList("select part, build_id, object_prefix, content_digest, page_count, "
+                                         + "size_in_bytes from " + schema + ".documentation_published_part "
+                                         + "where site = 'catalog' order by part"))
+                    .containsExactly(
+                            Map.of("part", "shell", "build_id", 52L, "object_prefix", "catalog/52",
+                                    "content_digest", "b", "page_count", 2, "size_in_bytes", 20L),
+                            Map.of("part", "system-orders", "build_id", 54L, "object_prefix", "catalog/54",
+                                    "content_digest", "c", "page_count", 3, "size_in_bytes", 30L));
+        } finally {
+            jdbc.execute("drop schema if exists " + schema + " cascade");
+        }
+    }
+
+    /** On connections of its own, so that the schema it works in is not left set on those of the pool. */
+    private static void migrate(String schema, String target) {
+        PostgreSQLContainer container = DocPostgresTestContainer.container();
+        Flyway.configure().dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword())
+                .schemas(schema).target(target).load().migrate();
+    }
+
+    private void succeed(String site, DocumentationBuild build) {
+        builds.succeeded(build.id(), site + "/" + build.id(), 1, 1, 1, "digest-" + build.id(), NOW.plusSeconds(60));
+    }
+
+    /** Whether a statement on the published parts is waiting for another transaction's lock. */
+    private boolean aSuccessIsWaitingOnALock() {
+        Integer waiting = jdbc.queryForObject("""
+                select count(*) from pg_stat_activity
+                 where datname = current_database() and wait_event_type = 'Lock'
+                   and query like '%insert into documentation_published_part%'
+                """, Integer.class);
+        return waiting != null && waiting > 0;
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** A build of the part that succeeded and was then superseded by a later one. */
     private void superseded(PartKey part) {
         DocumentationBuild old = builds.start(part, BuildTrigger.IMPORT, INSTANCE, NOW, null);
@@ -174,7 +396,7 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
     /**
      * The newest succeeded build of a part is not only a record, it is the publication - and a part whose
      * content does not move is not rebuilt at all, so its publication is routinely older than the retention.
-     * The rule is in the statement: nothing has to name the row to spare.
+     * The statement spares the build each published part names, so no caller has to name the rows to spare.
      */
     @Test
     void deleteFinishedBefore_thenWhatEachPartPublishedIsKeptWhateverItsAge() {
@@ -241,6 +463,19 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
         assertThat(builds.published(shell(site))).isPresent();
     }
 
+    /** The copy that serving reads forgets the prefix too, so it never names objects that are gone. */
+    @Test
+    void forgetObjectPrefix_whenItIsThePublishedOne_thenServingNoLongerNamesIt() {
+        String site = site("forgotten-published-" + UUID.randomUUID());
+        DocumentationBuild build = builds.start(shell(site), BuildTrigger.IMPORT, INSTANCE, NOW, null);
+        succeed(site, build);
+
+        builds.forgetObjectPrefix(site + "/" + build.id());
+
+        assertThat(builds.publishedPartsOf(site)).singleElement()
+                .satisfies(part -> assertThat(part.objectPrefix()).isNull());
+    }
+
     @Test
     void forgetPart_thenTheBuildsOfThatPartGoAndNoOthers() {
         String site = site("forget-part-" + UUID.randomUUID());
@@ -261,6 +496,7 @@ class DocumentationBuildRepositoryAdapterIT extends PostgresTestContainerBase {
 
         assertThat(builds.recentOf(orders, 10)).isEmpty();
         assertThat(builds.published(orders)).isEmpty();
+        assertThat(builds.publishedPartsOf(site)).isEmpty();
         assertThat(builds.recentOf(shipping, 10)).extracting(DocumentationBuild::id)
                 .containsExactly(ofShipping.id());
         assertThat(builds.recentOf(ordersElsewhere, 10)).extracting(DocumentationBuild::id)

@@ -32,7 +32,10 @@ class DocumentationBuildRepositoryAdapterTest {
     private static final PartKey SHELL = PartKey.shellOf(SITE);
 
     private final DocumentationBuildJpaRepository rows = mock(DocumentationBuildJpaRepository.class);
-    private final DocumentationBuildRepositoryAdapter adapter = new DocumentationBuildRepositoryAdapter(rows);
+    private final DocumentationPublishedPartJpaRepository publishedParts =
+            mock(DocumentationPublishedPartJpaRepository.class);
+    private final DocumentationBuildRepositoryAdapter adapter =
+            new DocumentationBuildRepositoryAdapter(rows, publishedParts);
 
     @BeforeEach
     void saveReturnsTheRow() {

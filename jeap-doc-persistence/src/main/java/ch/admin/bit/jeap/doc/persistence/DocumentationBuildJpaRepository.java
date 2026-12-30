@@ -15,13 +15,6 @@ import java.util.Optional;
 
 interface DocumentationBuildJpaRepository extends JpaRepository<DocumentationBuildEntity, Long> {
 
-    /**
-     * What is published for one part: the newest build of it that succeeded. By id rather than by
-     * {@code finished_at}, because the sequence is monotonic where the clocks of two instances are not.
-     */
-    Optional<DocumentationBuildEntity> findFirstBySiteAndPartAndStateOrderByIdDesc(String site, String part,
-                                                                                   BuildState state);
-
     List<DocumentationBuildEntity> findBySiteAndPartAndStateOrderByIdDesc(String site, String part,
                                                                           BuildState state, Limit limit);
 
@@ -43,42 +36,6 @@ interface DocumentationBuildJpaRepository extends JpaRepository<DocumentationBui
 
     /** The history of one part, newest first. */
     List<DocumentationBuildEntity> findBySiteAndPartOrderByIdDesc(String site, String part, Limit limit);
-
-    /**
-     * What is published for every part of a site, as the projection that serving a request needs: the newest
-     * succeeded build of each part.
-     * <p>
-     * The subquery is what makes it *the newest per part* rather than the newest of the site. It is one
-     * statement and it runs behind the publication cache, so a request pays for it only when that cache is
-     * cold.
-     */
-    @Query("""
-            select new ch.admin.bit.jeap.doc.domain.port.PublishedPart(
-                       b.part, b.objectPrefix, b.finishedAt, b.contentDigest, b.pageCount)
-              from DocumentationBuildEntity b
-             where b.site = :site
-               and b.state = ch.admin.bit.jeap.doc.domain.BuildState.SUCCEEDED
-               and b.id = (select max(o.id) from DocumentationBuildEntity o
-                            where o.site = b.site and o.part = b.part
-                              and o.state = ch.admin.bit.jeap.doc.domain.BuildState.SUCCEEDED)
-            """)
-    List<ch.admin.bit.jeap.doc.domain.port.PublishedPart> findPublishedParts(@Param("site") String site);
-
-    /**
-     * What the published parts of a site add up to: how many there are, their pages and their size.
-     */
-    @Query("""
-            select new ch.admin.bit.jeap.doc.domain.port.PublicationTotals(
-                       cast(count(b) as integer), cast(coalesce(sum(b.pageCount), 0) as integer),
-                       coalesce(sum(b.sizeInBytes), 0))
-              from DocumentationBuildEntity b
-             where b.site = :site
-               and b.state = ch.admin.bit.jeap.doc.domain.BuildState.SUCCEEDED
-               and b.id = (select max(o.id) from DocumentationBuildEntity o
-                            where o.site = b.site and o.part = b.part
-                              and o.state = ch.admin.bit.jeap.doc.domain.BuildState.SUCCEEDED)
-            """)
-    ch.admin.bit.jeap.doc.domain.port.PublicationTotals findPublishedTotals(@Param("site") String site);
 
     /**
      * The full publications of a site that are <b>over</b>, newest first - what the publication gauges read.
@@ -135,20 +92,6 @@ interface DocumentationBuildJpaRepository extends JpaRepository<DocumentationBui
            + "where b.site = :site and b.publicationId is not null")
     Optional<Instant> newestPublicationRequestedAt(@Param("site") String site);
 
-    /**
-     * When the oldest published part of a site was published. It is what says whether a part has quietly
-     * stopped being rebuilt, which the newest publication cannot.
-     */
-    @Query("""
-            select min(b.finishedAt) from DocumentationBuildEntity b
-             where b.site = :site
-               and b.state = ch.admin.bit.jeap.doc.domain.BuildState.SUCCEEDED
-               and b.id = (select max(o.id) from DocumentationBuildEntity o
-                            where o.site = b.site and o.part = b.part
-                              and o.state = ch.admin.bit.jeap.doc.domain.BuildState.SUCCEEDED)
-            """)
-    Optional<Instant> findOldestPublicationOf(@Param("site") String site);
-
     /** One build of one site - by both, because the sequence handing out the identifiers is shared. */
     Optional<DocumentationBuildEntity> findByIdAndSite(long id, String site);
 
@@ -197,8 +140,8 @@ interface DocumentationBuildJpaRepository extends JpaRepository<DocumentationBui
     int forgetObjectPrefix(@Param("objectPrefix") String objectPrefix);
 
     /**
-     * Deletes the finished builds older than the given instant, except the newest succeeded one of each part -
-     * the row that is that part's publication.
+     * Deletes the finished builds older than the given instant, except the build each part is served from. The
+     * anti-join is one lookup per row in the unique index on {@code documentation_published_part.build_id}.
      */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -206,11 +149,7 @@ interface DocumentationBuildJpaRepository extends JpaRepository<DocumentationBui
             delete from DocumentationBuildEntity b
             where b.finishedAt is not null
               and b.finishedAt < :finishedBefore
-              and (b.state <> ch.admin.bit.jeap.doc.domain.BuildState.SUCCEEDED
-                   or exists (select 1 from DocumentationBuildEntity newer
-                              where newer.site = b.site and newer.part = b.part
-                                and newer.state = ch.admin.bit.jeap.doc.domain.BuildState.SUCCEEDED
-                                and newer.id > b.id))
+              and not exists (select 1 from DocumentationPublishedPartEntity p where p.buildId = b.id)
             """)
     int deleteFinishedBefore(@Param("finishedBefore") Instant finishedBefore);
 

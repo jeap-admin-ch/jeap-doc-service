@@ -1116,9 +1116,11 @@ Every run is a row in `documentation_build`, and it is what to read first:
 | `failure_reason`              | what went wrong, with the last lines of the generator's output when that is what went wrong                                       |
 | `content_digest`              | what the content it published hashed to. The next build of that part compares its own content with this, and publishes nothing if they agree - unless the request that led to it was **forced**, which is what an operator asking for a build by hand sets |
 
-**What is published for a part is its newest `SUCCEEDED` row.** There is no second place saying which files are
-served, so there is no second place that can disagree with it. A site is therefore published when its shell
-part is, and a page of it is served out of the publication of the part that owns that page.
+**What is published for a part is its newest `SUCCEEDED` row, by id.** The transaction that records a success
+also writes that build to `documentation_published_part`, one row per part with the columns serving reads. That
+write is skipped if a newer build of the part is already published, which happens when a build whose lease was
+lost succeeds late. Serving reads one row per part, however long the history is. A site is therefore published
+when its shell part is, and a page of it is served out of the publication of the part that owns that page.
 
 Old rows are removed nightly, after `jeap.doc.build.history-retention` - a fortnight by default, because a
 part per system writes a row per part per import - **except the published one of each part**, which is kept
@@ -1158,7 +1160,8 @@ The object storage has no transaction to borrow, so the design does not ask it f
    publication emits the same ninety-odd names, and the stored entity tag is what decides - not that the key
    exists, because a new version of the template does change the fixed-name files there. `sites` is
    `jeap.doc.storage.site-prefix`, and an instance may set it to something else;
-2. **one row** moves the build to `SUCCEEDED` - and that is the publication of that part;
+2. **one transaction** moves the build to `SUCCEEDED` and records it as the published build of its part - and that
+   is the publication of that part;
 3. only then are the publications of that part past `jeap.doc.build.retention` deleted.
 
 A reader therefore sees the whole previous publication of a part or the whole new one, never a mixture and

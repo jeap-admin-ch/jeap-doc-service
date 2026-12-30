@@ -24,9 +24,10 @@ import java.util.Set;
 /**
  * The record of the documentation builds, on PostgreSQL.
  * <p>
- * Moving a build to {@link BuildState#SUCCEEDED} is the publication of its part: there is no second table saying
- * which files are served, so the state and the prefix cannot disagree, and the switch is one row in one
- * transaction - the only thing about publishing that S3 cannot make atomic.
+ * Moving a build to {@link BuildState#SUCCEEDED} is the publication of its part. The same transaction records
+ * the build in {@code documentation_published_part}, the one row per part that serving reads, unless a newer
+ * build of the part is published already. The switch is therefore atomic in the database - the only part of
+ * publishing that S3 cannot make atomic.
  */
 @Repository
 @RequiredArgsConstructor
@@ -46,6 +47,7 @@ class DocumentationBuildRepositoryAdapter implements DocumentationBuildRepositor
             "[... truncated; the full output is in the log of the instance that ran this build]%n".formatted();
 
     private final DocumentationBuildJpaRepository builds;
+    private final DocumentationPublishedPartJpaRepository publishedParts;
 
     @Override
     @Transactional
@@ -82,7 +84,10 @@ class DocumentationBuildRepositoryAdapter implements DocumentationBuildRepositor
         entity.setDocusaurusMillis(docusaurusMillis);
         entity.setContentDigest(contentDigest);
         entity.setFinishedAt(finishedAt);
-        return toDomain(builds.saveAndFlush(entity));
+        DocumentationBuild succeeded = toDomain(builds.saveAndFlush(entity));
+        // After the flush, because the statement copies the published columns from the row just written.
+        publishedParts.publish(id);
+        return succeeded;
     }
 
     @Override
@@ -92,7 +97,7 @@ class DocumentationBuildRepositoryAdapter implements DocumentationBuildRepositor
         entity.setState(BuildState.FAILED);
         entity.setFailureReason(shortened(failureReason));
         entity.setFinishedAt(finishedAt);
-        return toDomain(builds.saveAndFlush(entity));
+        return notPublished(entity);
     }
 
     @Override
@@ -101,7 +106,7 @@ class DocumentationBuildRepositoryAdapter implements DocumentationBuildRepositor
         DocumentationBuildEntity entity = require(id);
         entity.setState(BuildState.SKIPPED);
         entity.setFinishedAt(finishedAt);
-        return toDomain(builds.saveAndFlush(entity));
+        return notPublished(entity);
     }
 
     @Override
@@ -111,7 +116,23 @@ class DocumentationBuildRepositoryAdapter implements DocumentationBuildRepositor
         entity.setState(BuildState.ABORTED);
         entity.setFailureReason(shortened(reason));
         entity.setFinishedAt(finishedAt);
-        return toDomain(builds.saveAndFlush(entity));
+        return notPublished(entity);
+    }
+
+    /**
+     * Writes an outcome other than success, and makes sure the build is not what its part is served from.
+     * <p>
+     * A success can reach the database although the caller saw it fail, for example when the commit's answer is
+     * lost. The caller then records the build as failed and deletes its objects. Without this the part would go
+     * on naming that build, serve nothing and skip every rebuild of unchanged content. The part falls back to
+     * its newest remaining succeeded build instead, as it did when the history was searched.
+     */
+    private DocumentationBuild notPublished(DocumentationBuildEntity entity) {
+        DocumentationBuild build = toDomain(builds.saveAndFlush(entity));
+        if (publishedParts.withdraw(entity.getId()) > 0) {
+            publishedParts.publishNewestOf(entity.getSite(), entity.getPart());
+        }
+        return build;
     }
 
     @Override
@@ -174,14 +195,18 @@ class DocumentationBuildRepositoryAdapter implements DocumentationBuildRepositor
     @Override
     @Transactional(readOnly = true)
     public Optional<DocumentationBuild> published(PartKey part) {
-        return builds.findFirstBySiteAndPartAndStateOrderByIdDesc(part.site(), part.part(), BuildState.SUCCEEDED)
+        // Through the published part, the row serving reads, so that deciding whether a build may be skipped and
+        // serving can never name two different builds.
+        return publishedParts.findBySiteAndPart(part.site(), part.part())
+                .flatMap(published -> builds.findById(published.getBuildId()))
+                .filter(build -> build.getState() == BuildState.SUCCEEDED)
                 .map(DocumentationBuildRepositoryAdapter::toDomain);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PublishedPart> publishedPartsOf(String site) {
-        return builds.findPublishedParts(site);
+        return publishedParts.findPublishedParts(site);
     }
 
     /**
@@ -229,14 +254,14 @@ class DocumentationBuildRepositoryAdapter implements DocumentationBuildRepositor
     @Override
     @Transactional(readOnly = true)
     public PublicationTotals publishedTotalsOf(String site) {
-        PublicationTotals totals = builds.findPublishedTotals(site);
+        PublicationTotals totals = publishedParts.findPublishedTotals(site);
         return totals == null ? PublicationTotals.none() : totals;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Instant> oldestPublicationAt(String site) {
-        return builds.findOldestPublicationOf(site);
+        return publishedParts.findOldestPublicationOf(site);
     }
 
     @Override
@@ -258,13 +283,17 @@ class DocumentationBuildRepositoryAdapter implements DocumentationBuildRepositor
     @Override
     @Transactional
     public int forgetPart(PartKey part) {
-        return builds.deletePart(part.site(), part.part());
+        // The builds first, then the publication: the order a success locks the two rows in.
+        int removed = builds.deletePart(part.site(), part.part());
+        publishedParts.deletePart(part.site(), part.part());
+        return removed;
     }
 
     @Override
     @Transactional
     public void forgetObjectPrefix(String objectPrefix) {
         builds.forgetObjectPrefix(objectPrefix);
+        publishedParts.forgetObjectPrefix(objectPrefix);
     }
 
     @Override

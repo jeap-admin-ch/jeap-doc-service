@@ -193,8 +193,8 @@ system - on a deployment site also a part per Jira project - and a shell part fo
 3. `jeap-doc-sitegenerator` installs the site template **over** that content and runs the generator as a child
    process. The technology - Docusaurus, Node - lives in this module and nowhere else.
 4. `jeap-doc-objectstorage` writes the output under the identifier of the build - and the files every part
-   emits identically under one prefix of the site - and **one row** in `documentation_build` then makes it what
-   is served for that part.
+   emits identically under one prefix of the site - and **one transaction** on `documentation_build` and
+   `documentation_published_part` then makes it what is served for that part.
 5. `jeap-doc-web` serves the site to a browser: a path is answered out of the publication of the part that owns
    it, reading the rows and the objects.
 
